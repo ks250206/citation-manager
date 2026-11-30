@@ -730,7 +730,15 @@ impl LibraryView {
             .collect()
     }
 
+    /// The destination is fixed while an operation runs: the request already carries it.
+    pub(super) fn add_destination_locked(&self) -> bool {
+        matches!(self.add.stage, Stage::Working(_))
+    }
+
     pub(super) fn add_toggle_tag(&mut self, tag: TagId, cx: &mut Context<Self>) {
+        if self.add_destination_locked() {
+            return;
+        }
         let tags = &mut self.add.destination.tags;
         if let Some(i) = tags.iter().position(|t| *t == tag) {
             tags.remove(i);
@@ -964,6 +972,9 @@ impl LibraryView {
                 let id = tag.id;
                 filter_chip(format!("add-tag-{}", tag.id.0), format!("#{}", tag.name)).build(
                     cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        if this.add_destination_locked() {
+                            return;
+                        }
                         let at = event.position();
                         this.open_menu(menu_ui::MenuKind::AddTags, at, window, cx);
                     }),

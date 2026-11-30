@@ -462,8 +462,10 @@ impl LibraryView {
             MenuAction::SearchEditChip(kind) => self.edit_search_chip(kind, window, cx),
             MenuAction::SearchRecall(spec) => self.recall_search(spec, cx),
             MenuAction::AddCollection(collection) => {
-                self.add.destination.collection = collection;
-                cx.notify();
+                if !self.add_destination_locked() {
+                    self.add.destination.collection = collection;
+                    cx.notify();
+                }
             }
             MenuAction::AddTag(tag) => self.add_toggle_tag(tag, cx),
             MenuAction::HasPdf(choice) => {
