@@ -454,6 +454,14 @@ impl LibraryClient for InProcessLibraryClient {
             settings::save_session(&w.settings_path, &value)
         })
     }
+    fn load_drafts(&self, complete: Reply<Option<String>>) -> Result<(), ServiceError> {
+        self.enqueue(complete, |w| settings::load_drafts(&w.settings_path))
+    }
+    fn save_drafts(&self, value: String, complete: Reply<()>) -> Result<(), ServiceError> {
+        self.enqueue(complete, move |w| {
+            settings::save_drafts(&w.settings_path, &value)
+        })
+    }
     fn import(
         &self,
         request: ImportRequestUi,

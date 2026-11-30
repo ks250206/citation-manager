@@ -104,6 +104,15 @@ pub trait LibraryClient: Send + Sync + 'static {
     fn save_session(&self, _session: String, _complete: Reply<()>) -> Result<(), ServiceError> {
         Err(ServiceError::Unavailable)
     }
+    /// #89 the private editing drafts text (`None` when none was saved yet).
+    fn load_drafts(&self, _complete: Reply<Option<String>>) -> Result<(), ServiceError> {
+        Err(ServiceError::Unavailable)
+    }
+    /// #89 replace the private editing drafts text (at most
+    /// [`crate::settings::MAX_DRAFTS_BYTES`]).
+    fn save_drafts(&self, _drafts: String, _complete: Reply<()>) -> Result<(), ServiceError> {
+        Err(ServiceError::Unavailable)
+    }
     fn import(
         &self,
         _request: crate::exchange::ImportRequestUi,
