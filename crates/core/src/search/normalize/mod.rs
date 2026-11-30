@@ -321,6 +321,40 @@ pub fn normalize(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// `normalize`, stopping once the output reaches `max_bytes` (cut at the last character
+/// boundary within it): no segment after the bound is normalized or allocated.
+pub fn normalize_bounded(text: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(text.len().min(max_bytes));
+    segments_while(text, |_, piece| {
+        out.push_str(piece);
+        out.len() < max_bytes
+    });
+    truncate_at_boundary(&mut out, max_bytes);
+    out
+}
+
+/// `scan_text` under the same bound as `normalize_bounded`.
+pub fn scan_text_bounded(text: &str, max_bytes: usize) -> String {
+    let normalized = normalize_bounded(text, max_bytes);
+    let mut out = if normalized.is_ascii() {
+        normalized.to_ascii_lowercase()
+    } else {
+        normalized.chars().flat_map(char::to_lowercase).collect()
+    };
+    truncate_at_boundary(&mut out, max_bytes);
+    out
+}
+
+fn truncate_at_boundary(text: &mut String, max_bytes: usize) {
+    if text.len() > max_bytes {
+        let mut end = max_bytes;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+}
+
 /// Text compared by the short-term literal scan: `normalize`, then the Unicode lowercase
 /// of every character (context-free, so `Σ` and `σ` compare equal everywhere).
 pub fn scan_text(text: &str) -> String {

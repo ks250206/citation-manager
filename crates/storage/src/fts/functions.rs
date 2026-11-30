@@ -29,27 +29,17 @@ fn text_function(ctx: &Context<'_>, f: fn(&str) -> String) -> rusqlite::Result<V
 /// indexed. Deterministic, so FTS 'delete' recomputes exactly what was inserted.
 pub const MAX_INDEXED_BYTES: usize = 4 * MAX_CHARS_PER_PAGE as usize;
 
-/// `normalize`, cut at the last character boundary within `MAX_INDEXED_BYTES`.
+/// `normalize`, cut at the last character boundary within `MAX_INDEXED_BYTES`; nothing past
+/// the bound is normalized at all.
 fn indexed_text(text: &str) -> String {
-    bounded(normalize::normalize(text).into_owned())
+    normalize::normalize_bounded(text, MAX_INDEXED_BYTES)
 }
 
 /// `normalize::scan_text` under the same bound: the short-term scan materializes this for
 /// every row of a chunk, so a row costs no more than the raw text of a maximal page (as the
 /// version-0 `lower()` scan already did), whatever NFKC expands.
 fn scan_text(text: &str) -> String {
-    bounded(normalize::scan_text(text))
-}
-
-fn bounded(mut out: String) -> String {
-    if out.len() > MAX_INDEXED_BYTES {
-        let mut end = MAX_INDEXED_BYTES;
-        while !out.is_char_boundary(end) {
-            end -= 1;
-        }
-        out.truncate(end);
-    }
-    out
+    normalize::scan_text_bounded(text, MAX_INDEXED_BYTES)
 }
 
 /// Registers the search normalization functions on `db`. A connection without them cannot

@@ -199,3 +199,17 @@ fn nfkc_grows_text_by_at_most_eleven_bytes_per_byte() {
     }
     assert_eq!(worst, (33, 3, '\u{FDFA}'));
 }
+
+#[test]
+fn bounded_normalization_stops_at_the_bound() {
+    // U+FDFA expands to 33 bytes: only the segments needed to reach the bound are produced.
+    let text = "\u{FDFA}".repeat(100_000);
+    let out = normalize_bounded(&text, 1000);
+    assert!(out.len() <= 1000 && out.len() > 1000 - 4);
+    assert!(normalize(&text).starts_with(&out));
+    assert_eq!(normalize_bounded("Li₆PS₅Cl", 1000), "Li6PS5Cl");
+    assert_eq!(normalize_bounded("Li₆PS₅Cl", 3), "Li6");
+    let scanned = scan_text_bounded(&text, 1000);
+    assert!(scanned.len() <= 1000 && scan_text(&text).starts_with(&scanned));
+    assert_eq!(scan_text_bounded("ＬＩ₆–ΔG", 1000), "li6-δg");
+}
