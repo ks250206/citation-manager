@@ -78,20 +78,47 @@ impl Folded {
     }
     /// Original byte ranges of every (non-overlapping) occurrence of each folded needle,
     /// at most `max` in total.
+    #[cfg(test)]
     pub fn find_all(&self, needles: &[String], max: usize) -> Vec<(usize, usize)> {
+        let needles: Vec<(&str, bool)> = needles.iter().map(|n| (n.as_str(), false)).collect();
+        self.find_bounded(&needles, max)
+    }
+    /// `find_all` for `(needle, words)` pairs: a `words` needle only matches as whole
+    /// unicode61-like tokens (no letter or digit right before or after it), as FTS matched
+    /// it (a Greek name spelled out for a letter, `eta`, is not the end of `metal`).
+    pub fn find_bounded(&self, needles: &[(&str, bool)], max: usize) -> Vec<(usize, usize)> {
         let mut found = Vec::new();
-        for needle in needles.iter().filter(|n| !n.is_empty()) {
+        for (needle, words) in needles.iter().filter(|(n, _)| !n.is_empty()) {
             let mut from = 0;
-            while let Some(at) = self.text[from..].find(needle.as_str()) {
+            while let Some(at) = self.text[from..].find(needle) {
                 let start = from + at;
-                found.push(self.original(start, start + needle.len()));
-                from = start + needle.len();
-                if found.len() >= max {
-                    return found;
+                let end = start + needle.len();
+                if !words || self.bounded(start, end) {
+                    found.push(self.original(start, end));
+                    if found.len() >= max {
+                        return found;
+                    }
+                    from = end;
+                } else {
+                    from = start + self.text[start..].chars().next().map_or(1, char::len_utf8);
                 }
             }
         }
         found
+    }
+    /// Whether any `(needle, words)` pair occurs (see `find_bounded`).
+    pub fn contains(&self, needles: &[(&str, bool)]) -> bool {
+        !self.find_bounded(needles, 1).is_empty()
+    }
+    fn bounded(&self, start: usize, end: usize) -> bool {
+        !self.text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric)
+            && !self.text[end..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric)
     }
 }
 
@@ -189,6 +216,20 @@ mod tests {
         assert_eq!(found("ガラス"), vec!["ｶﾞﾗｽ"]);
         assert_eq!(found("α-Fe₂O₃"), vec!["α-Fe₂O₃"]);
         assert_eq!(found("café"), vec!["cafe\u{0301}"]);
+        // Whole-token needles skip occurrences inside a longer word.
+        let words = |needle: &str| -> Vec<&str> {
+            let needle = fold_needle(needle, true);
+            folded
+                .find_bounded(&[(needle.as_str(), true)], 10)
+                .into_iter()
+                .map(|(s, e)| &text[s..e])
+                .collect()
+        };
+        assert_eq!(words("Li-Mg"), vec!["Li–Mg"]);
+        assert!(words("thium").is_empty());
+        let metal = fold("Metal with eta-phase", true);
+        assert_eq!(metal.find_bounded(&[("eta", true)], 10), vec![(11, 14)]);
+        assert_eq!(metal.find_bounded(&[("eta", false)], 10).len(), 2);
         // Without the normalization (index not rebuilt yet) the variants stay distinct.
         assert!(
             fold(text, false)

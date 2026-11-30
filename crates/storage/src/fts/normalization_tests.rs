@@ -42,6 +42,7 @@ fn notation_variants_find_each_other_and_highlight_the_original_text() {
     let wide = paper(&mut db, "ＬＬＺＯ garnet", 2021, "a");
     let narrow = paper(&mut db, "LLZO garnet", 2021, "a");
     let unrelated = paper(&mut db, "Metal alphabet soup", 2020, "a");
+    let metal = paper(&mut db, "Metal electrodes", 2020, "the eta phase");
     let owner = paper(&mut db, "Page owner", 2020, "a");
     let att = attachment(&db, owner, 7);
     page(
@@ -94,6 +95,17 @@ fn notation_variants_find_each_other_and_highlight_the_original_text() {
     // The letter's spelled-out name still locates text that touches punctuation.
     assert_eq!(marked("α-Fe₂O₃", name), vec!["Alpha-Fe2O3"]);
     assert_eq!(marked("α", name), vec!["Alpha"]);
+    // ... but only as a whole word: `η` finds the abstract's `eta`, never `Metal`.
+    let page = query(&db, "η");
+    let hit = page.hits.iter().find(|h| h.paper_id == metal).unwrap();
+    assert_eq!(hit.matched_fields, vec![SearchField::Abstract]);
+    assert_eq!(
+        hit.highlights
+            .iter()
+            .map(|r| &hit.snippet[r.start..r.end])
+            .collect::<Vec<_>>(),
+        vec!["eta"]
+    );
     assert_eq!(marked("LLZO", wide), vec!["ＬＬＺＯ"]);
     let page_hit = query(&db, "Li6PS5Cl");
     let body = page_hit

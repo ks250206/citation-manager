@@ -737,11 +737,12 @@ fn execute(
         .map(|d| (d.id, d))
         .collect();
     // Snippets and highlights look for every variant (Greek names included).
-    let mut needles: Vec<String> = Vec::new();
+    // A spelled-out Greek name keeps its whole-token match (`words`).
+    let mut needles: Vec<(String, bool)> = Vec::new();
     for variant in variants.iter().flatten() {
-        let text = variant.locate_text();
-        if !text.is_empty() && !needles.iter().any(|n| *n == text) {
-            needles.push(text.into_owned());
+        let needle = (variant.locate_text().into_owned(), variant.words_only);
+        if !needle.0.is_empty() && !needles.contains(&needle) {
+            needles.push(needle);
         }
     }
     let mut hits = Vec::with_capacity(page.len());
@@ -798,13 +799,22 @@ fn execute(
 fn hit(
     doc: &IndexedDocument,
     score: f64,
-    needles: &[String],
+    needles: &[(String, bool)],
     weights: &Weights,
     snippet_chars: usize,
     normalized: bool,
 ) -> SearchHit {
-    let lowered: Vec<String> = needles.iter().map(|n| n.to_ascii_lowercase()).collect();
-    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n, normalized)).collect();
+    // Whole-token needles never take the substring fast path.
+    let lowered: Vec<String> = needles
+        .iter()
+        .filter(|(_, words)| !words)
+        .map(|(n, _)| n.to_ascii_lowercase())
+        .collect();
+    let folded: Vec<(String, bool)> = needles
+        .iter()
+        .map(|(n, words)| (fold_needle(n, normalized), *words))
+        .collect();
+    let folded: Vec<(&str, bool)> = folded.iter().map(|(n, w)| (n.as_str(), *w)).collect();
     let matched: Vec<SearchField> = SearchField::ALL
         .into_iter()
         .filter(|f| {
@@ -812,12 +822,8 @@ fn hit(
                 // Fast literal check first; then the unicode61-like folded comparison
                 // (phrases across line breaks, case and Latin diacritics).
                 let ascii = text.to_ascii_lowercase();
-                lowered.iter().any(|n| ascii.contains(n.as_str())) || {
-                    let text = fold(text, normalized).text;
-                    folded
-                        .iter()
-                        .any(|n| !n.is_empty() && text.contains(n.as_str()))
-                }
+                lowered.iter().any(|n| ascii.contains(n.as_str()))
+                    || fold(text, normalized).contains(&folded)
             })
         })
         .collect();
@@ -870,18 +876,23 @@ pub fn snippet(
     needles: &[String],
     max_chars: usize,
 ) -> (String, Vec<SnippetRange>, bool) {
-    excerpt(text, needles, max_chars, true)
+    let needles: Vec<(String, bool)> = needles.iter().map(|n| (n.clone(), false)).collect();
+    excerpt(text, &needles, max_chars, true)
 }
 
 /// `snippet` with or without the #91 normalization (an index still at version 0).
 fn excerpt(
     text: &str,
-    needles: &[String],
+    needles: &[(String, bool)],
     max_chars: usize,
     normalized: bool,
 ) -> (String, Vec<SnippetRange>, bool) {
-    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n, normalized)).collect();
-    let mut matches = fold(text, normalized).find_all(&folded, 4 * MAX_HIGHLIGHTS);
+    let folded: Vec<(String, bool)> = needles
+        .iter()
+        .map(|(n, words)| (fold_needle(n, normalized), *words))
+        .collect();
+    let folded: Vec<(&str, bool)> = folded.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    let mut matches = fold(text, normalized).find_bounded(&folded, 4 * MAX_HIGHLIGHTS);
     matches.sort_unstable();
     let first = matches.first().map_or(0, |m| m.0);
     let char_starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
