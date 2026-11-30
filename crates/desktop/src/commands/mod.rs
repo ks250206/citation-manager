@@ -89,7 +89,7 @@ pub enum RegistryError {
     InvalidId(&'static str),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct CommandRegistry {
     commands: BTreeMap<&'static str, Command>,
 }

@@ -431,14 +431,14 @@ impl LibraryView {
                     .child(
                         row()
                             .child(label("API"))
-                            .child(nav_item("api-off", "Off", !state.enabled).on_click(
+                            .child(list_item("api-off", "Off", !state.enabled).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.api.enabled = false;
                                     this.api.dirty = true;
                                     cx.notify();
                                 }),
                             ))
-                            .child(nav_item("api-on", "On", state.enabled).on_click(
+                            .child(list_item("api-on", "On", state.enabled).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.api.enabled = true;
                                     this.api.dirty = true;
@@ -451,7 +451,7 @@ impl LibraryView {
                             .child(label("Address"))
                             .children([BindAddress::LoopbackV4, BindAddress::LoopbackV6].map(
                                 |bind| {
-                                    nav_item(bind.as_str(), bind.as_str(), state.bind == bind)
+                                    list_item(bind.as_str(), bind.as_str(), state.bind == bind)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.api.bind = bind;
                                             this.api.dirty = true;
@@ -535,7 +535,7 @@ impl LibraryView {
                             .child(title("Access tokens (REST API and CLI)"))
                             .child(div().flex_1())
                             .child(
-                                nav_item("show-revoked", "Show revoked", state.show_revoked)
+                                list_item("show-revoked", "Show revoked", state.show_revoked)
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.api.show_revoked = !this.api.show_revoked;
                                         cx.notify();
@@ -553,7 +553,7 @@ impl LibraryView {
                             .children(
                                 [(ClientKind::Api, "REST API"), (ClientKind::Cli, "CLI"), (ClientKind::Mcp, "MCP")]
                                     .map(|(kind, name)| {
-                                        nav_item(name, name, state.form.kind == kind).on_click(
+                                        list_item(name, name, state.form.kind == kind).on_click(
                                             cx.listener(move |this, _, _, cx| {
                                                 this.api.form.kind = kind;
                                                 cx.notify();
@@ -569,7 +569,7 @@ impl LibraryView {
                             .child(
                                 div().flex_1().flex().flex_wrap().gap_1().children(ISSUABLE.map(|scope| {
                                     let on = state.form.scopes.contains(&scope);
-                                    nav_icon_item(scope.name(), crate::ui::icons::checkbox(on), scope.name(), on)
+                                    list_icon_item(scope.name(), crate::ui::icons::checkbox(on), scope.name(), on)
                                         .border_1()
                                         .border_color(rgb(tok().border))
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -817,7 +817,7 @@ impl LibraryView {
                                     .into_iter()
                                     .map(|kind| {
                                         let name = format!("elevate-kind-{kind:?}-{which:?}-{i}");
-                                        nav_item(SharedString::from(name), bulk_kind_label(kind), kind == chosen)
+                                        list_item(SharedString::from(name), bulk_kind_label(kind), kind == chosen)
                                             .border_1()
                                             .border_color(rgb(tok().border))
                                             .on_click(cx.listener(move |this, _, _, cx| {

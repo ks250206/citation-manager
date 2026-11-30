@@ -3,7 +3,7 @@ impl LibraryView {
     pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> Div {
         let enabled = !self.locked();
         let tab = |id: &'static str, label: &'static str, screen: Screen| {
-            nav_item(id, label, self.screen == screen).px_3()
+            list_item(id, label, self.screen == screen).px_3()
         };
         // Organize & export and API & integrations open from ⚙ (and the palette); while one
         // is shown its name stays visible here so the top bar still says where you are.
@@ -58,7 +58,7 @@ impl LibraryView {
                             .on_click(cx.listener(|this, _, _, cx| this.open_pdfs(cx))),
                     )
                     .when_some(settings_screen, |el, name| {
-                        el.child(nav_item("settings-screen", name, true).px_3())
+                        el.child(list_item("settings-screen", name, true).px_3())
                     }),
             )
             .child(div().flex_1())
@@ -232,7 +232,7 @@ impl LibraryView {
                                     .on_click(cx.listener(|this, _, _, cx| this.search_or_filter(cx))),
                             )
                             .child(
-                                nav_item("fulltext-mode", "Full text", self.find_search.fulltext)
+                                list_item("fulltext-mode", "Full text", self.find_search.fulltext)
                                     .flex_none()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.find_search.fulltext = !this.find_search.fulltext;
@@ -325,9 +325,9 @@ impl LibraryView {
             .bg(rgb(tok().sidebar))
             .border_r_1()
             .border_color(rgb(tok().border))
-            .child(section("LIBRARY"))
+            .child(section_header("LIBRARY"))
             .child(
-                nav_icon_item(
+                list_icon_item(
                     "all",
                     Icon::Library,
                     "All papers",
@@ -341,7 +341,7 @@ impl LibraryView {
                 })),
             )
             .child(
-                nav_icon_item("trash", Icon::Trash, "Trash", trash).on_click(cx.listener(
+                list_icon_item("trash", Icon::Trash, "Trash", trash).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.library.query.filter.collection = None;
                         this.library.query.filter.visibility =
@@ -350,7 +350,7 @@ impl LibraryView {
                     },
                 )),
             )
-            .child(section("COLLECTIONS"))
+            .child(section_header("COLLECTIONS"))
             .when(ordered.is_empty(), |el| {
                 el.child(div().px_2().child(hint(
                     "None yet — create one in Settings › Organize & export",
@@ -358,7 +358,7 @@ impl LibraryView {
             })
             .children(ordered.into_iter().enumerate().map(|(i, (c, depth))| {
                 let id = c.id;
-                nav_icon_item(
+                list_icon_item(
                     ("collection", i),
                     Icon::Folder,
                     c.name.clone(),
@@ -376,10 +376,10 @@ impl LibraryView {
                 div()
                     .flex()
                     .items_center()
-                    .child(div().flex_1().child(section("TAGS")))
+                    .child(div().flex_1().child(section_header("TAGS")))
                     .when(!self.organization.tags.is_empty(), |el| {
                         el.child(
-                            nav_item(
+                            list_item(
                                 "tag-mode",
                                 if filter.tag_match == TagMatch::All {
                                     "match all"
@@ -409,7 +409,7 @@ impl LibraryView {
             .children(self.organization.tags.iter().enumerate().map(|(i, t)| {
                 let id = t.id;
                 let on = filter.tags.contains(&id);
-                nav_icon_item(
+                list_icon_item(
                     ("tag", i),
                     crate::ui::icons::checkbox(on),
                     format!("#{}", t.name),
@@ -553,7 +553,7 @@ impl LibraryView {
                         .when(!self.busy(Lane::Query) && !trash, |el| {
                             el.child(hint(format!(
                                 "Add one from the Add menu (new paper: {}, DOI, PDFs, BibTeX/RIS), or clear filters.",
-                                shortcut("N")
+                                keys_for(crate::commands::ids::NEW)
                             )))
                         }),
                 )

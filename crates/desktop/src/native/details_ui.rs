@@ -31,7 +31,7 @@ impl LibraryView {
                     .border_b_1()
                     .border_color(rgb(tok().border))
                     .children(["Info", "Notes", "PDF"].into_iter().map(|name| {
-                        nav_item(name, name, tab == name)
+                        list_item(name, name, tab == name)
                             .px_3()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.settings.details_tab = name.into();
@@ -117,7 +117,7 @@ impl LibraryView {
                                 } else {
                                     "Preview"
                                 },
-                                shortcut("S")
+                                keys_for(crate::commands::ids::SAVE)
                             ),
                             enabled && (self.dirty || self.editor.is_none()),
                         )
@@ -180,7 +180,7 @@ impl LibraryView {
                 self.editor.as_ref().is_some_and(|p| p.deleted_at.is_none()),
                 |el| el.child(self.memberships(cx)),
             )
-            .child(section("DOI LOOKUP"))
+            .child(section_header("DOI LOOKUP"))
             .child(hint(
                 "Read-only lookup. The result opens as an import preview for review before saving.",
             ))
@@ -233,7 +233,7 @@ impl LibraryView {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .child(section("COLLECTIONS & TAGS"))
+            .child(section_header("COLLECTIONS & TAGS"))
             .when(
                 self.organization.collections.is_empty() && self.organization.tags.is_empty(),
                 |el| {
@@ -250,7 +250,7 @@ impl LibraryView {
                     .map(|(index, c)| {
                         let id = c.id;
                         let present = self.membership.collections.iter().any(|v| v.id == id);
-                        nav_icon_item(
+                        list_icon_item(
                             ("member-collection", index),
                             crate::ui::icons::checkbox(present),
                             c.name.clone(),
@@ -267,7 +267,7 @@ impl LibraryView {
             .children(self.organization.tags.iter().enumerate().map(|(index, t)| {
                 let id = t.id;
                 let present = self.membership.tags.iter().any(|v| v.id == id);
-                nav_icon_item(
+                list_icon_item(
                     ("member-tag", index),
                     crate::ui::icons::checkbox(present),
                     format!("#{}", t.name),
@@ -336,7 +336,7 @@ impl LibraryView {
                         .children(self.host.attachments.iter().enumerate().map(
                             |(index, (a, status))| {
                                 let id = a.id;
-                                nav_icon_item(
+                                list_icon_item(
                                     ("attachment", index),
                                     Icon::FileText,
                                     format!(

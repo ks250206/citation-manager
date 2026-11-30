@@ -517,7 +517,7 @@ impl LibraryView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().flex_1().child(section("ANNOTATIONS")))
+                .child(div().flex_1().child(section_header("ANNOTATIONS")))
                 .child(
                     icon_button("ann-undo", Icon::Undo, "Undo", self.ann_can_undo())
                         .on_click(cx.listener(|this, _, _, cx| this.ann_undo(cx))),
@@ -772,12 +772,8 @@ impl LibraryView {
         }
         panel.child(hint(format!(
             "Highlights are stored with their text and position; {} undoes, {} redoes.",
-            shortcut("Z"),
-            if cfg!(target_os = "macos") {
-                "⇧⌘Z"
-            } else {
-                "Ctrl+Shift+Z"
-            }
+            keys_of(Bound::AnnotationUndo),
+            keys_of(Bound::AnnotationRedo),
         )))
     }
     /// Colour swatches shared by the viewer's highlight and annotation bars.

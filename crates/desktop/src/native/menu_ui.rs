@@ -32,25 +32,11 @@ pub(super) struct OpenMenu {
     pub position: Point<Pixels>,
 }
 
-const ITEM_H: f32 = 26.;
-const SEPARATOR_H: f32 = 9.;
-const NOTE_H: f32 = 24.;
-
-fn entry_height<A>(entry: &Entry<A>) -> f32 {
-    match entry {
-        Entry::Separator => SEPARATOR_H,
-        Entry::Note(_) => NOTE_H,
-        _ => ITEM_H,
-    }
-}
-
 impl LibraryView {
     /// Shortcut text shown next to a menu entry: the GPUI binding that works in every key
     /// mode first, then the user keymap.
     fn menu_shortcut(&self, id: &str) -> Option<String> {
-        palette_ui::fixed_shortcut(id)
-            .map(palette_ui::display_keys)
-            .or_else(|| self.shortcut_label(id))
+        self.key_hints().menu_label(id)
     }
     fn command_entry(&self, label: impl Into<String>, id: &'static str) -> Entry<MenuAction> {
         let enabled = matches!(
@@ -453,224 +439,54 @@ impl LibraryView {
         let Some(open) = &self.menu else {
             return div().into_any_element();
         };
-        let menu = &open.menu;
-        let sub = match (&menu.entries.get(menu.index), menu.sub) {
-            (Some(Entry::Submenu { entries, .. }), Some(_)) => Some(entries),
-            _ => None,
-        };
-        let sub_top: f32 = menu.entries[..menu.index.min(menu.entries.len())]
-            .iter()
-            .map(entry_height)
-            .sum();
-        div()
-            .id("menu-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| this.close_menu(window, cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, window, cx| this.close_menu(window, cx)),
-            )
-            .child(
-                anchored()
-                    .position(open.position)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(
-                        div()
-                            .id("menu")
-                            .key_context("Menu")
-                            .track_focus(&self.menu_focus)
-                            .on_action(cx.listener(|this, _: &MenuNext, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.step(1);
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuPrevious, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.step(-1);
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuOpenSubmenu, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.open_submenu();
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuCloseSubmenu, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.close_submenu();
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
-                                if let Some(outcome) = this.menu.as_mut().map(|m| m.menu.confirm())
-                                {
-                                    this.menu_outcome(outcome, window, cx);
-                                }
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuClose, window, cx| {
-                                if let Some(outcome) = this.menu.as_mut().map(|m| m.menu.escape()) {
-                                    this.menu_outcome(outcome, window, cx);
-                                }
-                            }))
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                            .flex()
-                            .items_start()
-                            .child(self.menu_panel(&menu.entries, menu.index, None, cx))
-                            .when_some(sub, |el, entries| {
-                                el.child(div().mt(px(sub_top)).child(self.menu_panel(
-                                    entries,
-                                    menu.sub.unwrap_or(0),
-                                    Some(menu.index),
-                                    cx,
-                                )))
-                            }),
-                    ),
-            )
-            .into_any_element()
-    }
-    /// One level of a menu. `parent` is the top-level row a submenu belongs to.
-    fn menu_panel(
-        &self,
-        entries: &[Entry<MenuAction>],
-        highlighted: usize,
-        parent: Option<usize>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let any_checks = entries.iter().any(|e| {
-            matches!(
-                e,
-                Entry::Item {
-                    checked: Some(_),
-                    ..
+        let on_key = cx.listener(|this, key: &MenuKey, window, cx| {
+            let Some(m) = this.menu.as_mut() else {
+                return;
+            };
+            match key {
+                MenuKey::Next => m.menu.step(1),
+                MenuKey::Previous => m.menu.step(-1),
+                MenuKey::OpenSubmenu => {
+                    m.menu.open_submenu();
                 }
-            )
+                MenuKey::CloseSubmenu => {
+                    m.menu.close_submenu();
+                }
+                MenuKey::Confirm => {
+                    let outcome = m.menu.confirm();
+                    return this.menu_outcome(outcome, window, cx);
+                }
+                MenuKey::Close => {
+                    let outcome = m.menu.escape();
+                    return this.menu_outcome(outcome, window, cx);
+                }
+                MenuKey::Dismiss => return this.close_menu(window, cx),
+            }
+            cx.notify();
         });
-        div()
-            .id(("menu-panel", parent.map_or(0, |p| p + 1)))
-            .min_w(px(220.))
-            .max_w(px(360.))
-            .p_1()
-            .flex()
-            .flex_col()
-            .rounded(px(RADIUS.md))
-            .border_1()
-            .border_color(rgb(tok().border))
-            .bg(rgb(tok().surface))
-            .shadow(shadow_of(theme::Elevation::Floating))
-            .children(entries.iter().enumerate().map(|(i, entry)| {
-                let (top, sub) = match parent {
-                    Some(p) => (p, Some(i)),
-                    None => (i, None),
-                };
-                let row = div()
-                    .id(("menu-row", top * 1000 + sub.unwrap_or(999)))
-                    .flex_shrink_0();
-                match entry {
-                    Entry::Separator => row
-                        .h(px(SEPARATOR_H))
-                        .flex()
-                        .items_center()
-                        .child(div().h(px(1.)).w_full().bg(rgb(tok().border))),
-                    Entry::Note(text) => row
-                        .h(px(NOTE_H))
-                        .px_3()
-                        .flex()
-                        .items_center()
-                        .child(hint(text.clone())),
-                    Entry::Item { .. } | Entry::Submenu { .. } => {
-                        let (label, shortcut, enabled, checked, submenu) = match entry {
-                            Entry::Item {
-                                label,
-                                shortcut,
-                                enabled,
-                                checked,
-                                ..
-                            } => (label, shortcut.clone(), *enabled, *checked, false),
-                            Entry::Submenu { label, enabled, .. } => {
-                                (label, None, *enabled, None, true)
-                            }
-                            _ => unreachable!(),
-                        };
-                        let active = i == highlighted && enabled;
-                        row.h(px(ITEM_H))
-                            .px_2()
-                            .rounded(px(RADIUS.sm))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when(active, |el| el.bg(rgb(tok().accent_soft)))
-                            .text_color(rgb(if enabled {
-                                tok().text
-                            } else {
-                                tok().disabled_text
-                            }))
-                            .when(any_checks, |el| {
-                                let color = if enabled {
-                                    tok().text
-                                } else {
-                                    tok().disabled_text
-                                };
-                                el.child(
-                                    div()
-                                        .w(px(14.))
-                                        .flex()
-                                        .items_center()
-                                        .when(checked == Some(true), |el| {
-                                            el.child(icon(Icon::Check, color))
-                                        }),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .whitespace_nowrap()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .child(label.clone()),
-                            )
-                            .when_some(shortcut, |el, keys| {
-                                el.child(
-                                    div()
-                                        .pl_3()
-                                        .text_size(px(dims().font_caption))
-                                        .text_color(rgb(tok().muted))
-                                        .whitespace_nowrap()
-                                        .child(keys),
-                                )
-                            })
-                            .when(submenu, |el| {
-                                el.child(icon(Icon::ChevronRight, tok().muted))
-                            })
-                            .when(enabled, |el| {
-                                el.cursor_pointer()
-                                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                        if let Some(m) = &mut this.menu
-                                            && (m.menu.index != top || m.menu.sub != sub)
-                                        {
-                                            m.menu.hover(top, sub);
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        if let Some(outcome) =
-                                            this.menu.as_mut().map(|m| m.menu.activate(top, sub))
-                                        {
-                                            this.menu_outcome(outcome, window, cx);
-                                        }
-                                    }))
-                            })
+        let on_event = cx.listener(|this, event: &MenuEvent, window, cx| {
+            let Some(m) = this.menu.as_mut() else {
+                return;
+            };
+            match *event {
+                MenuEvent::Hover { top, sub } => {
+                    if m.menu.index != top || m.menu.sub != sub {
+                        m.menu.hover(top, sub);
+                        cx.notify();
                     }
                 }
-            }))
+                MenuEvent::Activate { top, sub } => {
+                    let outcome = m.menu.activate(top, sub);
+                    this.menu_outcome(outcome, window, cx);
+                }
+            }
+        });
+        context_menu(
+            &open.menu,
+            open.position,
+            &self.menu_focus,
+            std::rc::Rc::new(on_key),
+            std::rc::Rc::new(on_event),
+        )
     }
 }

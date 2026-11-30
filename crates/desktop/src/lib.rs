@@ -30,6 +30,9 @@ compile_error!("native-gpui supports macOS and Linux; use the default contract l
 mod native;
 #[cfg(all(feature = "native-gpui", any(target_os = "macos", target_os = "linux")))]
 pub use native::run;
+/// #88 Component Gallery (dev binary `component-gallery`).
+#[cfg(all(feature = "native-gpui", any(target_os = "macos", target_os = "linux")))]
+pub mod gallery;
 
 pub mod annotations;
 pub mod api_settings;

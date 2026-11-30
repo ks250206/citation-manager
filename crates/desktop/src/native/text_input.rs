@@ -53,13 +53,13 @@ actions!(
     ]
 );
 
-pub(super) struct Edited;
+pub(crate) struct Edited;
 impl gpui::EventEmitter<Edited> for TextInput {}
 /// Enter pressed outside IME composition. Owners decide what submitting means.
-pub(super) struct Submitted;
+pub(crate) struct Submitted;
 impl gpui::EventEmitter<Submitted> for TextInput {}
 
-pub(super) struct TextInput {
+pub(crate) struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
     pub enabled: bool,
@@ -793,7 +793,7 @@ impl Focusable for TextInput {
     }
 }
 
-pub(super) fn key_bindings() -> Vec<KeyBinding> {
+pub(crate) fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("backspace", Backspace, Some("TextInput")),
         KeyBinding::new("delete", Delete, Some("TextInput")),

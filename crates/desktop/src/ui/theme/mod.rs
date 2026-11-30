@@ -295,6 +295,15 @@ pub fn shadow(scheme: Scheme, elevation: Elevation) -> Shadow {
     }
 }
 
+/// Opacity of a user-chosen annotation colour filled over a PDF page (`0x66` ≈ 40 %).
+/// Annotation colours are content chosen by the person, not tokens; only their opacity is.
+pub const ANNOTATION_FILL_ALPHA: u8 = 0x66;
+
+/// An opaque `0xRRGGBB` colour with an alpha byte appended (`0xRRGGBBAA`).
+pub const fn with_alpha(color: u32, alpha: u8) -> u32 {
+    ((color & 0x00ff_ffff) << 8) | alpha as u32
+}
+
 /// Spacing and font-size tokens for one density (logical pixels).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -315,8 +324,21 @@ pub struct Metrics {
     pub font_small: f32,
     pub font_body: f32,
     pub font_title: f32,
-    /// Icon edge length.
+    /// Icon edge length next to text (rows, buttons, menus).
     pub icon: f32,
+    /// #105 §8 / §14: global header and contextual toolbars.
+    pub toolbar_height: f32,
+    /// #105 §8 / §14: tab strips (object tabs, pane tabs, segmented tabs).
+    pub tab_height: f32,
+    /// #105 §8 / §14: stand-alone icons in the shell chrome (navigation, toolbars, tabs).
+    pub chrome_icon: f32,
+}
+
+impl Metrics {
+    /// Height of a control inside a toolbar: one 4 px spacing unit above and below (#105 §8).
+    pub fn toolbar_control_height(&self) -> f32 {
+        self.toolbar_height - 8.
+    }
 }
 
 /// Comfortable is the spacing used before #87; Compact fits about a third more rows.
@@ -335,6 +357,9 @@ pub fn metrics(density: Density) -> Metrics {
             font_body: 13.,
             font_title: 15.,
             icon: 14.,
+            toolbar_height: 36.,
+            tab_height: 32.,
+            chrome_icon: 16.,
         },
         Density::Compact => Metrics {
             row_height: 24.,
@@ -349,6 +374,9 @@ pub fn metrics(density: Density) -> Metrics {
             font_body: 12.,
             font_title: 14.,
             icon: 13.,
+            toolbar_height: 32.,
+            tab_height: 28.,
+            chrome_icon: 16.,
         },
     }
 }

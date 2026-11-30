@@ -310,7 +310,7 @@ impl LibraryView {
                 .gap_1()
                 .child(hint("Rows per preview batch:").mr_1())
                 .children([100usize, 50, 20, 10, 5, 1].into_iter().map(|size| {
-                    nav_item(
+                    list_item(
                         ("batch-size", size),
                         size.to_string(),
                         self.batch_size == size,
@@ -420,7 +420,7 @@ impl LibraryView {
                                                 let has_error =
                                                     c.diagnostics.iter().any(|d| d.error);
                                                 let current = this.reviews.active.row == index;
-                                                nav_item(
+                                                list_item(
                                                     ("review-row", index),
                                                     format!(
                                                         "{} {} · {} · {}",

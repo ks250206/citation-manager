@@ -636,12 +636,12 @@ impl LibraryView {
                 ),
             )
             .child(
-                nav_item("pdf-fit-width", "Width", v.mode == ZoomMode::FitWidth).on_click(
+                list_item("pdf-fit-width", "Width", v.mode == ZoomMode::FitWidth).on_click(
                     cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitWidth, cx)),
                 ),
             )
             .child(
-                nav_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage).on_click(
+                list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage).on_click(
                     cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
                 ),
             )
