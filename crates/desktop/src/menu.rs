@@ -1,4 +1,4 @@
-//! #84 popup menus (row context menu, "＋ Add", settings): entries and keyboard
+//! #84 popup menus (row context menu, Import, settings): entries and keyboard
 //! navigation, independent of GUI code. One level of submenus is enough for
 //! "Add to collection ▸" and "Tags ▸".
 

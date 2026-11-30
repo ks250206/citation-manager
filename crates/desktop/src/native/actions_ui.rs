@@ -166,10 +166,7 @@ impl LibraryView {
                     commands::Availability::Enabled => None,
                 };
                 // Menus open from these; the chevron says so.
-                let menu = matches!(
-                    item.id,
-                    ids::ADD_MENU | ids::IMPORT_MENU | ids::TAG | wb::EXPORT
-                );
+                let menu = matches!(item.id, ids::IMPORT_MENU | ids::TAG | wb::EXPORT);
                 let tip = match reason {
                     Some(reason) => Tip::command(item.id).describe(reason.text()),
                     None => Tip::command(item.id),

@@ -13,6 +13,7 @@ macro_rules! primary {
     };
 }
 mod actions_ui;
+mod add_ui;
 mod annotations_ui;
 mod api_ui;
 mod details_ui;
@@ -115,6 +116,7 @@ actions!(
         ShowTable,
         ShowCompact,
         ShowCards,
+        AddPapers,
     ]
 );
 enum Event {
@@ -260,7 +262,7 @@ struct LibraryView {
     /// #26 API & Integrations screen.
     api: crate::api_settings::ApiSettingsState,
     api_inputs: api_ui::ApiInputs,
-    /// #84 open popup menu (row context menu, ＋ Add, ⚙, columns) and its key focus.
+    /// #84 open popup menu (row context menu, Import, ⚙, columns) and its key focus.
     menu: Option<menu_ui::OpenMenu>,
     menu_focus: FocusHandle,
     /// The bulk action in progress (one at a time) and what it reports when it ends.
@@ -291,6 +293,11 @@ struct LibraryView {
     drafts: drafts_ui::DraftState,
     /// #93 what the paper list shows and loads (visible papers, restore, drags).
     lists: list_view_ui::ListUi,
+    /// #92 the Universal Add dialog and the flow it started.
+    add: add_ui::AddState,
+    /// #92 where papers registered from the current PDF inspection go (chosen in Add Papers);
+    /// None: the list being viewed when the preview is made.
+    pdf_destination: Option<ImportDestination>,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -420,6 +427,8 @@ impl LibraryView {
             menu_papers: Vec::new(),
             drafts: drafts_ui::DraftState::new(cx),
             lists: Default::default(),
+            add: add_ui::AddState::new(cx),
+            pdf_destination: None,
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -448,6 +457,7 @@ impl LibraryView {
         .detach();
         view.subscribe_annotation_inputs(window, cx);
         view.subscribe_search_inputs(window, cx);
+        view.subscribe_add_inputs(cx);
         cx.subscribe(
             &view.palette_query,
             |this, _, _: &text_input::Edited, cx| {
@@ -540,6 +550,7 @@ impl LibraryView {
                         view.search_tick(cx);
                         view.save_drafts_if_due();
                         view.list_tick(cx);
+                        view.add_tick(cx);
                         view.release_page_memory(cx);
                     })
                     .is_err()
@@ -1002,6 +1013,9 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         let new_form = paper.is_none() && draft.is_none();
+        if paper.is_some() {
+            self.add.manual_destination = None;
+        }
         self.invalidate_doi();
         self.pending.remove(&Lane::Membership);
         self.pending.remove(&Lane::Attachments);
@@ -1048,7 +1062,10 @@ impl LibraryView {
         )
     }
     fn bind_destination(&mut self) -> ImportDestination {
-        let destination = self.destination();
+        self.bind(self.destination())
+    }
+    /// Show `destination` as the review's fixed destination and return it.
+    fn bind(&mut self, destination: ImportDestination) -> ImportDestination {
         self.review_destination = format!(
             "Fixed destination: collection {}, tags {}",
             destination
@@ -1076,6 +1093,8 @@ impl LibraryView {
         if self.locked() || !self.park_draft(cx) {
             return;
         }
+        // #92 a plain New paper files into the list being viewed again.
+        self.add.manual_destination = None;
         if !self.cancel_preview() {
             cx.notify();
             return;
@@ -1284,7 +1303,19 @@ impl LibraryView {
     fn run_undo(&mut self, undo: Undo, cx: &mut Context<Self>) {
         match undo {
             Undo::Lifecycle { papers, restore } => {
-                if self.can_replace_editor(cx) {
+                // #92 one paper that the Inspector shows (a paper Add Papers just saved and
+                // opened): the Inspector's own Trash / Restore, so the form shows the result
+                // instead of reloading a paper that just left the active list.
+                let open = match papers.as_slice() {
+                    [one] => self
+                        .editor
+                        .as_ref()
+                        .is_some_and(|p| p.id == *one && p.deleted_at.is_some() == restore),
+                    _ => false,
+                };
+                if open {
+                    self.toggle_trash(cx);
+                } else if self.can_replace_editor(cx) {
                     self.run_lifecycle(papers, !restore, cx);
                 }
             }
@@ -1527,6 +1558,7 @@ impl Render for LibraryView {
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
         self.focus_draft_dialog(window, cx);
+        self.focus_add_dialog(window, cx);
         let timing = crate::frame_timing::enabled();
         if timing {
             crate::frame_timing::frame_start();
@@ -1626,6 +1658,10 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &OpenPaperTab, w, cx| {
                 this.run_command(crate::commands::shell_ids::OPEN_PAPER_TAB, w, cx)
             }))
+            // #92 Universal Add (⇧⌘N).
+            .on_action(cx.listener(|this, _: &AddPapers, w, cx| {
+                this.run_command(crate::commands::ids::ADD_MENU, w, cx)
+            }))
             // #93 the list forms.
             .on_action(cx.listener(|this, _: &ShowTable, w, cx| {
                 this.run_command(crate::commands::view_ids::TABLE, w, cx)
@@ -1645,6 +1681,8 @@ impl Render for LibraryView {
             None
         };
         let draft_dialog = self.draft_dialog_overlay(cx);
+        self.add_sync_input(cx);
+        let add_dialog = self.add_dialog_overlay(cx);
         div()
             .size_full()
             .relative()
@@ -1663,6 +1701,7 @@ impl Render for LibraryView {
             })
             .when(self.palette_open, |el| el.child(self.palette_overlay(cx)))
             .children(draft_dialog)
+            .children(add_dialog)
             .children(menu)
             .when(timing, |el| el.child(frame_probe::end_marker()))
     }
@@ -1762,6 +1801,7 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::ShowTable => KeyBinding::new(k, ShowTable, c),
                 Bound::ShowCompact => KeyBinding::new(k, ShowCompact, c),
                 Bound::ShowCards => KeyBinding::new(k, ShowCards, c),
+                Bound::AddPapers => KeyBinding::new(k, AddPapers, c),
             }
         })
         .collect()

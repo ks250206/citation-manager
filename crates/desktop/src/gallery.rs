@@ -765,7 +765,7 @@ impl Gallery {
                     .child(label("empty_state"))
                     .child(card(
                         c::empty_state("empty", Icon::Library, "No matching papers")
-                            .hint("Add one from the Add menu, or clear filters.")
+                            .hint("Add papers with Add, or clear filters.")
                             .action(c::button("empty-clear", "Clear filters", true))
                             .build(),
                     ))
@@ -855,7 +855,6 @@ impl Gallery {
                     .child(
                         Button::new("tb-add", "Add")
                             .icon(Icon::Plus)
-                            .trailing(Icon::ChevronDown)
                             .primary()
                             .tip(Tip::command(ids::ADD_MENU))
                             .build(),

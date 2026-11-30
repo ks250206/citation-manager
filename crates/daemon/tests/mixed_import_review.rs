@@ -213,3 +213,96 @@ fn repeated_mixed_pdf_manual_and_bibliography_reviews_release_real_slots_and_res
         "prior commits remain; previews never create papers"
     );
 }
+
+/// #92 Universal Add: pasted BibTeX / RIS text uses the same retained parse and batches as a
+/// file; a clean preview settles to Create-all, a duplicate to the review; oversized text is
+/// refused before parsing.
+#[test]
+fn pasted_bibliography_text_is_parsed_like_a_file_and_settles_or_reviews() {
+    use cm_desktop::universal_add::{FileFacts, Settle, settle};
+    let temp = tempfile::tempdir().unwrap();
+    // A canonical root: macOS temp dirs sit behind a symlink the library refuses.
+    let root = temp.path().canonicalize().unwrap();
+    let c = InProcessLibraryClient::start(root.join("library")).unwrap();
+    let parse = |text: &str, format| {
+        let ImportReply::Parsed(parsed) = imp(
+            &c,
+            ImportRequestUi::ParseText {
+                text: text.into(),
+                format,
+            },
+        ) else {
+            panic!("parsed expected")
+        };
+        parsed
+    };
+    let batch = |count| {
+        preview(imp(
+            &c,
+            ImportRequestUi::PreviewFile {
+                start: 0,
+                count,
+                destination: Default::default(),
+            },
+        ))
+    };
+    let bibtex = "@article{a, title={Pasted paper one}, doi={10.5555/pasted-1}}\n\
+                  @article{b, title={Pasted paper two}, doi={10.5555/pasted-2}}\n";
+    let parsed = parse(bibtex, Format::Bibtex);
+    assert_eq!(parsed.records, 2);
+    let first = batch(2);
+    let facts = Some(FileFacts {
+        errors: 0,
+        total: parsed.records,
+    });
+    let Settle::Save(commit) = settle(&first, facts) else {
+        panic!("a clean paste is saved at once");
+    };
+    let ImportReply::Committed(outcome) = imp(&c, ImportRequestUi::Commit(commit)) else {
+        panic!()
+    };
+    assert_eq!(outcome.created.len(), 2);
+    // The same DOI again (as RIS) plus a new record: the duplicate opens the review.
+    let ris = "TY  - JOUR\nTI  - Pasted paper one again\nDO  - 10.5555/PASTED-1\nER  - \n\
+               TY  - JOUR\nTI  - A third pasted paper\nER  - \n";
+    let parsed = parse(ris, Format::Ris);
+    assert_eq!(parsed.records, 2);
+    let second = batch(2);
+    match settle(
+        &second,
+        Some(FileFacts {
+            errors: 0,
+            total: 2,
+        }),
+    ) {
+        Settle::Review(reason) => assert_eq!(reason.duplicates, 1, "{reason:?}"),
+        Settle::Save(_) => panic!("a duplicate must open the review"),
+    }
+    release(&c, &second.id).unwrap();
+    // Oversized pasted text is refused (nothing parsed, the earlier parse is dropped).
+    let huge = "x".repeat(MAX_PARSE_TEXT_BYTES + 1);
+    let refused = call(|done| {
+        c.import(
+            ImportRequestUi::ParseText {
+                text: huge,
+                format: Format::Bibtex,
+            },
+            done,
+        )
+    });
+    assert!(
+        matches!(refused, Err(ServiceError::InvalidInput(ref m)) if m.contains("file")),
+        "{refused:?}"
+    );
+    assert!(
+        call(|done| c.import(
+            ImportRequestUi::PreviewFile {
+                start: 0,
+                count: 1,
+                destination: Default::default()
+            },
+            done
+        ))
+        .is_err()
+    );
+}

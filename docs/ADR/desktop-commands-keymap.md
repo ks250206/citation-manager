@@ -235,6 +235,22 @@ pages); `pdf.split` is deferred (above). `paper.open` is retitled "Edit Paper" (
 did). Design: [application-shell §16](application-shell.md);
 evidence: [ISSUE_107](../validation/ISSUE_107.md).
 
+## #92: Add Papers (Universal Add)
+
+`add.menu` keeps its ID (user keymaps naming it stay valid) and now opens the Add Papers dialog
+instead of the ＋ Add menu: title "Add Papers…", description "Paste a DOI, link, title, BibTeX or
+RIS, or drop PDFs, a folder or a .bib/.ris file". It gets the fixed key **⇧⌘N / Ctrl+Shift+N**
+(`Bound::AddPapers`, `Library` context, appended after the #90 keys); ⌘N stays `paper.new`
+(the manual form). The header ＋ Add, the toolbar's Add (nothing selected) and the palette run it;
+the toolbar Add no longer shows a menu chevron. Other entries route to the same dialog:
+`paper.add_by_doi` ("Add Paper by DOI…", opens it for a DOI; nothing is fetched until Fetch),
+`import.bibliography` / `import.ris` (open it and the file picker; the chosen file is handled like
+a drop). `view.pdfs` is retitled "Go to Add PDFs" (the PDF inspection / attach screen the dialog
+hands PDFs to). The ＋ Add popup menu (`MenuKind::Add`) is removed; the dialog's Collection and
+Tag lists are popup menus (`MenuKind::AddCollection` / `AddTags`). Inside the dialog, ↩ in the
+field runs the main button (Fetch / Add) and Esc closes it (the `Dialog` context). Design:
+[application-shell §19](application-shell.md); evidence: [ISSUE_92](../validation/ISSUE_92.md).
+
 ## #93: list forms, columns and panes
 
 `commands::views` (additive provider) registers the list forms `list.view_table`,

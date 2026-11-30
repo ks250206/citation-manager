@@ -1,4 +1,4 @@
-//! Context menus (row menu, ＋ Add, ⚙, column toggles, combobox lists): a [`popover`]
+//! Context menus (row menu, Import, ⚙, column toggles, combobox lists): a [`popover`]
 //! holding a menu panel and, when open, its submenu. The menu takes keyboard focus while
 //! open: ↑/↓ (and Tab) move, → / ← open and close a submenu, Enter / Space run, Esc closes;
 //! the host returns focus where it was when the menu closes (#105 §7, rule 2).

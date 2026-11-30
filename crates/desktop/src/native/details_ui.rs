@@ -412,15 +412,10 @@ impl LibraryView {
                             .rounded(px(RADIUS.md))
                             .bg(rgb(tok().success_bg))
                             .min_w_0()
-                            .child("Drop PDFs as new papers")
-                            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                                if !this.locked() {
-                                    this.inspect(
-                                        Selection::Files(paths.paths().to_vec()),
-                                        PdfIntent::RegisterNew,
-                                        cx,
-                                    );
-                                }
+                            .child("Drop files to add papers")
+                            // #92 into Add Papers (PDFs, a folder, a .bib / .ris file).
+                            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                                this.add_open_with_paths(paths.paths().to_vec(), window, cx);
                             })),
                     ),
             )

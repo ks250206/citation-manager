@@ -333,7 +333,8 @@ impl LibraryView {
                 } else {
                     empty_state("table-empty", Icon::Library, "No matching papers.")
                         .hint(format!(
-                            "Add one from the Add menu (new paper: {}, DOI, PDFs, BibTeX/RIS), or clear filters.",
+                            "Add papers with Add ({}: a DOI, link, title, BibTeX/RIS or PDFs; new paper by hand: {}), or clear filters.",
+                            keys_for(crate::commands::ids::ADD_MENU),
                             keys_for(crate::commands::ids::NEW)
                         ))
                         .build()

@@ -22,6 +22,8 @@ impl LibraryView {
             return;
         }
         self.invalidate_doi();
+        // #92 a new inspection starts without Add Papers' destination (it sets it again).
+        self.pdf_destination = None;
         let cancel = self.cancels.start_pdf();
         self.pdf_intent = intent.clone();
         self.pdf_report = PdfReport::default();
@@ -154,7 +156,10 @@ impl LibraryView {
             return;
         }
         self.pdf_row = index;
-        let destination = self.bind_destination();
+        let destination = match self.pdf_destination.clone() {
+            Some(destination) => self.bind(destination),
+            None => self.bind_destination(),
+        };
         self.call(Lane::Pdf, Event::Pdf, |c, done| {
             c.pdf(
                 PdfRequest::PreviewNew {

@@ -76,6 +76,8 @@ pub enum Bound {
     SearchOpenHit,
     SearchExpandHit,
     SearchCollapseHit,
+    /// #92 Add Papers (Universal Add).
+    AddPapers,
     // #93 the list forms.
     ShowTable,
     ShowCompact,
@@ -364,6 +366,13 @@ pub const FIXED: &[Fixed] = &[
         cx::SEARCH_BOX,
         Bound::SearchNextHit,
         Some(search::NEXT_HIT),
+    ),
+    // #92 (M6-9) Add Papers. ⌘N stays New paper (the manual form).
+    bind(
+        "Cmd+Shift+n",
+        cx::LIBRARY,
+        Bound::AddPapers,
+        Some(ids::ADD_MENU),
     ),
     // #93 (M6-10) the list forms: ⌥⌘1–3 (⌘1–⌘4 are the global navigation, ADR §14.2).
     bind(

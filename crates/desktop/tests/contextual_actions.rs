@@ -454,8 +454,9 @@ fn every_entry_point_runs_the_same_invocation() {
             );
         }
     }
-    // Open (⌘↩), Cite (⌘⇧C / y), Edit (↩), Find (/), Highlight (h), Copy (⌘C).
-    assert_eq!(with_shortcut, 6);
+    // Open (⌘↩), Cite (⌘⇧C / y), Edit (↩), Find (/), Highlight (h), Copy (⌘C), and #92
+    // Add (⇧⌘N, Add Papers).
+    assert_eq!(with_shortcut, 7);
 }
 
 #[test]

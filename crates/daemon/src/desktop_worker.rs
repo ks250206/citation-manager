@@ -553,25 +553,17 @@ impl Worker<'_> {
             Parse { path, format } => {
                 self.parsed = None;
                 let data = files::read_bounded(&path, cm_metadata::exchange::MAX_INPUT_BYTES)?;
-                let parsed = match format {
-                    Format::Bibtex => cm_metadata::bibtex::parse(&data)?,
-                    Format::Ris => cm_metadata::ris::parse(&data)?,
-                };
-                let reply = ParsedFile {
-                    records: parsed.candidates.len(),
-                    diagnostics: parsed
-                        .diagnostics
-                        .iter()
-                        .map(|d| FileDiagnostic {
-                            line: d.line,
-                            message: d.message.clone(),
-                            error: d.error,
-                        })
-                        .collect(),
-                    migration_notice: parsed.migration_notice.clone(),
-                };
-                self.parsed = Some(parsed);
-                Ok(ImportReply::Parsed(reply))
+                self.parse_bibliography(&data, format)
+            }
+            ParseText { text, format } => {
+                self.parsed = None;
+                if text.len() > cm_protocol::exchange::MAX_PARSE_TEXT_BYTES {
+                    return Err(ServiceError::InvalidInput(format!(
+                        "pasted bibliography exceeds {} KiB; import it from a file instead",
+                        cm_protocol::exchange::MAX_PARSE_TEXT_BYTES / 1024
+                    )));
+                }
+                self.parse_bibliography(text.as_bytes(), format)
             }
             PreviewFile {
                 start,
@@ -589,6 +581,33 @@ impl Worker<'_> {
             Commit(request) => self.imports.commit(request).map(ImportReply::Committed),
             Cancel(id) => self.imports.cancel(&id).map(|()| ImportReply::Cancelled),
         }
+    }
+    /// Parse a bibliography (a file's bytes or pasted text) into the retained parse that
+    /// `PreviewFile` batches.
+    fn parse_bibliography(
+        &mut self,
+        data: &[u8],
+        format: Format,
+    ) -> Result<ImportReply, ServiceError> {
+        let parsed = match format {
+            Format::Bibtex => cm_metadata::bibtex::parse(data)?,
+            Format::Ris => cm_metadata::ris::parse(data)?,
+        };
+        let reply = ParsedFile {
+            records: parsed.candidates.len(),
+            diagnostics: parsed
+                .diagnostics
+                .iter()
+                .map(|d| FileDiagnostic {
+                    line: d.line,
+                    message: d.message.clone(),
+                    error: d.error,
+                })
+                .collect(),
+            migration_notice: parsed.migration_notice.clone(),
+        };
+        self.parsed = Some(parsed);
+        Ok(ImportReply::Parsed(reply))
     }
     fn export(&self, request: ExportRequest) -> Result<Exported, ServiceError> {
         let service = cm_core::export::ExportService::new(self.db.library_query());

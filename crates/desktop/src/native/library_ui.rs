@@ -8,7 +8,7 @@ pub(super) fn has_pdf_label(choice: Option<bool>) -> &'static str {
     }
 }
 impl LibraryView {
-    /// Where the ＋ Add menu opens from the palette: under the toolbar button.
+    /// Where a toolbar menu (Import) opens from the palette: under the toolbar.
     pub(super) fn add_menu_position(&self, window: &Window) -> Point<Pixels> {
         point(
             window.viewport_size().width - px(330.),

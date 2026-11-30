@@ -8,7 +8,7 @@ pub mod deep_links;
 /// #86 Opt-in frame-time/span recorder (disabled unless `CM_FRAME_TIMING` is set).
 pub mod frame_timing;
 pub mod keymap;
-/// #84 popup menus (row context menu, ＋ Add, settings) and their keyboard navigation.
+/// #84 popup menus (row context menu, Import, settings) and their keyboard navigation.
 pub mod menu;
 pub mod palette;
 pub mod pdf_viewer;
@@ -49,3 +49,5 @@ pub mod pdf_export;
 pub mod settings;
 /// #87 design tokens (colour, spacing, radius, font size, shadow), contrast checks and icons.
 pub mod ui;
+/// #92 Universal Add: classify a paste or drop, route it, and settle its preview.
+pub mod universal_add;

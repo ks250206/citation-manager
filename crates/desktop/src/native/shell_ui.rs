@@ -1345,7 +1345,6 @@ impl LibraryView {
         let width: f32 = window.viewport_size().width.into();
         let compact = width < 900.;
         let history = self.shell.workspace.history();
-        let menu_open = |kind| self.menu.as_ref().is_some_and(|m| m.kind == kind);
         toolbar("header", "Global header", Edge::Top)
             .px_2()
             .bg(rgb(tok().sidebar))
@@ -1377,23 +1376,17 @@ impl LibraryView {
                     .build()
                     .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
             )
+            // #92 ＋ Add opens Add Papers (Universal Add), ADR §2 ①.
             .child(
                 Button::new("add-menu", if compact { "" } else { "Add" })
                     .icon(Icon::Plus)
-                    .when(!compact, |b| b.trailing(Icon::ChevronDown))
-                    .aria_label("Add")
+                    .aria_label("Add Papers")
                     .primary()
-                    .enabled(!self.locked())
-                    .selected(menu_open(menu_ui::MenuKind::Add))
-                    .when(!menu_open(menu_ui::MenuKind::Add), |b| {
-                        b.tip(Tip::command(ids::ADD_MENU))
-                    })
+                    .selected(self.add.open)
+                    .tip(Tip::command(ids::ADD_MENU))
                     .build()
-                    .aria_expanded(menu_open(menu_ui::MenuKind::Add))
-                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        let position =
-                            point(event.position().x - px(40.), px(dims().toolbar_height + 4.));
-                        this.open_menu(menu_ui::MenuKind::Add, position, window, cx);
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.run_command(ids::ADD_MENU, window, cx)
                     })),
             )
             .child(
