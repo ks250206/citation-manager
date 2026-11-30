@@ -733,3 +733,39 @@ fn window_session_is_private_bounded_and_never_follows_links() {
         assert_eq!(std::fs::read(&outside).unwrap(), b"sentinel");
     }
 }
+
+/// #89 `ui-drafts.json`: the editing drafts, beside the settings under the same private-file
+/// rules as the window session (absent until saved, 0600, bounded, never through a link).
+#[test]
+fn editing_drafts_are_private_bounded_and_never_follow_links() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let path = root.join("library");
+    let client = InProcessLibraryClient::start(path.clone()).unwrap();
+    call(|done| client.load_settings(done)).unwrap();
+    assert_eq!(call(|done| client.load_drafts(done)).unwrap(), None);
+    let text = r#"{"version":1,"papers":[]}"#.to_string();
+    call(|done| client.save_drafts(text.clone(), done)).unwrap();
+    let file = path.join("ui-drafts.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(call(|done| client.load_drafts(done)).unwrap(), Some(text));
+    // The window session is a separate file and stays untouched.
+    assert!(!path.join("ui-session.json").exists());
+    let big = "x".repeat(cm_protocol::settings::MAX_DRAFTS_BYTES + 1);
+    assert!(call(|done| client.save_drafts(big, done)).is_err());
+    std::fs::remove_file(&file).unwrap();
+    let outside = root.join("untouched");
+    std::fs::write(&outside, b"sentinel").unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, &file).unwrap();
+        assert!(call(|done| client.save_drafts("{}".into(), done)).is_err());
+        assert!(call(|done| client.load_drafts(done)).is_err());
+        assert_eq!(std::fs::read(&outside).unwrap(), b"sentinel");
+    }
+}

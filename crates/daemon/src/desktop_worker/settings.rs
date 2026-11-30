@@ -108,36 +108,55 @@ fn session_path(settings: &Path) -> std::path::PathBuf {
     settings.with_file_name("ui-session.json")
 }
 pub(super) fn load_session(settings: &Path) -> Result<Option<String>, ServiceError> {
-    let path = session_path(settings);
-    safe(
-        path.parent()
-            .ok_or_else(|| invalid("Settings require a private directory"))?,
-        false,
-    )?;
-    match fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(invalid(e.to_string())),
-        Ok(_) => (),
-    }
-    private(&path)?;
-    let mut bytes = Vec::new();
-    File::open(&path)
-        .map_err(|e| invalid(e.to_string()))?
-        .take(MAX_SESSION_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| invalid(e.to_string()))?;
-    if bytes.len() > MAX_SESSION_BYTES {
-        return Err(invalid("Window session exceeds 256 KiB"));
-    }
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|_| invalid("Window session is not UTF-8 text"))
+    load_private_text(&session_path(settings), MAX_SESSION_BYTES, "Window session")
 }
 pub(super) fn save_session(settings: &Path, session: &str) -> Result<(), ServiceError> {
     if session.len() > MAX_SESSION_BYTES {
         return Err(invalid("Window session exceeds 256 KiB"));
     }
     write_private(&session_path(settings), session.as_bytes())
+}
+/// #89 `ui-drafts.json` beside the settings file (unsaved metadata edits per paper). Same
+/// private-file rules as the session; the desktop validates the content and never writes
+/// the library from it.
+fn drafts_path(settings: &Path) -> std::path::PathBuf {
+    settings.with_file_name("ui-drafts.json")
+}
+pub(super) fn load_drafts(settings: &Path) -> Result<Option<String>, ServiceError> {
+    load_private_text(&drafts_path(settings), MAX_DRAFTS_BYTES, "Editing drafts")
+}
+pub(super) fn save_drafts(settings: &Path, drafts: &str) -> Result<(), ServiceError> {
+    if drafts.len() > MAX_DRAFTS_BYTES {
+        return Err(invalid("Editing drafts exceed 1 MiB"));
+    }
+    write_private(&drafts_path(settings), drafts.as_bytes())
+}
+/// A private UTF-8 text file of at most `max` bytes (`None` when absent). Never follows a
+/// link; the directory and the file must be the owner's.
+fn load_private_text(path: &Path, max: usize, what: &str) -> Result<Option<String>, ServiceError> {
+    safe(
+        path.parent()
+            .ok_or_else(|| invalid("Settings require a private directory"))?,
+        false,
+    )?;
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(invalid(e.to_string())),
+        Ok(_) => (),
+    }
+    private(path)?;
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|e| invalid(e.to_string()))?
+        .take(max as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| invalid(e.to_string()))?;
+    if bytes.len() > max {
+        return Err(invalid(format!("{what} file exceeds {} KiB", max / 1024)));
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| invalid(format!("{what} file is not UTF-8 text")))
 }
 /// Write `bytes` to `path` atomically: private 0700 parent, existing file must be private,
 /// temporary file and rename, then sync the directory.

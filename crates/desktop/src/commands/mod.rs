@@ -8,6 +8,7 @@
 mod api;
 pub mod context;
 mod deferred;
+mod drafts;
 mod library;
 mod pdf;
 mod pdf_export;
@@ -22,6 +23,7 @@ pub use context::{
     contextual_actions, invoke, item, toolbar_items, verify,
 };
 pub use deferred::{deferred_commands, ids as deferred_ids};
+pub use drafts::{draft_commands, ids as draft_ids};
 pub use library::{ids, library_commands};
 pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
@@ -54,6 +56,10 @@ pub enum DisabledReason {
     /// #107 what an invocation captured is no longer what the action would act on (the
     /// open paper, the PDF or the text selection changed). Nothing is done.
     TargetChanged,
+    /// #89 a draft action on a paper without unsaved edits.
+    NoDraft,
+    /// #89 Resolve on a draft that no newer stored version conflicts with.
+    NoConflict,
 }
 
 impl DisabledReason {
@@ -73,6 +79,8 @@ impl DisabledReason {
             PdfRequired => "Open a PDF first".into(),
             TextRequired => "Select text in the PDF first".into(),
             TargetChanged => "The selection changed; nothing was done".into(),
+            NoDraft => "This paper has no unsaved edits".into(),
+            NoConflict => "The paper did not change elsewhere; nothing to resolve".into(),
         }
     }
 }
@@ -138,6 +146,11 @@ pub enum Requirement {
     Pdf,
     /// #107 text selected in the open PDF.
     PdfText,
+    /// #89 one paper (selected or shown) that has an unsaved draft. The paper need not be
+    /// open: the action acts on the draft kept for it.
+    Draft,
+    /// #89 one paper whose draft conflicts with a newer stored version.
+    DraftConflict,
     Deferred {
         issue: u32,
         reason: &'static str,
@@ -206,6 +219,18 @@ impl Command {
             Requirement::Ui | Requirement::Library | Requirement::Deferred { .. } => Ok(()),
             Requirement::Collection if action.collection.is_none() => Err(CollectionRequired),
             Requirement::Collection => Ok(()),
+            Requirement::Draft | Requirement::DraftConflict => match action.papers.as_slice() {
+                [] => Err(SelectionRequired),
+                [one] if !action.drafts.contains(one) => Err(NoDraft),
+                [one]
+                    if self.requirement == Requirement::DraftConflict
+                        && !action.conflicts.contains(one) =>
+                {
+                    Err(NoConflict)
+                }
+                [_] => Ok(()),
+                _ => Err(SinglePaperOnly),
+            },
             _ if !context.has_selection => Err(SelectionRequired),
             Requirement::Selection => Ok(()),
             Requirement::OnePaper if action.papers.len() > 1 => Err(SinglePaperOnly),
@@ -284,6 +309,7 @@ impl CommandRegistry {
             .chain(pdf_commands())
             .chain(pdf_export_commands())
             .chain(api_commands())
+            .chain(draft_commands())
             .chain(deferred_commands())
         {
             registry

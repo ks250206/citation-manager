@@ -104,6 +104,8 @@ Author / Title / Year / Journal / Added の順に並べ替え、列の表示は 
 コレクションツリーで場所を選び、開いたものはタブ（⌘W で閉じる、⇧⌘T で再度開く、⌃Tab で切替）になります。
 Import review は ⇧⌘I。⌘B / ⌥⌘B でナビゲーション / Inspector、F6 で領域を移動します。
 タブ・履歴・Recents・Favorites・ツリーの展開・選択は private な `ui-session.json` に保存され、再起動後に戻ります。
+未保存のメタデータ編集は文献ごとの下書きとして private な `ui-drafts.json` に保持され、別の文献へ移っても再起動しても失われません。
+一覧の「Draft」バッジから preview を確認して保存するか破棄でき、別のクライアントが先に更新した文献は「Conflict」として差分を表示し、上書きしません。
 未保存の編集は下部ステータスバーに表示されます。
 ⌘Q で完全終了し、同じ library/settings で再起動します。
 既定の実ライブラリは自動接続しません。HTTP は既定で無効です（API & integrations で有効化すると

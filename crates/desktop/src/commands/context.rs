@@ -13,8 +13,8 @@
 //! GPUI-free: the native host builds an [`ActionContext`] from its state each time it needs
 //! one, and the tests drive every selection state here.
 use super::{
-    Availability, CommandContext, CommandRegistry, DisabledReason, Requirement, deferred_ids, ids,
-    pdf_ids, shell_ids, workbench_ids,
+    Availability, CommandContext, CommandRegistry, DisabledReason, Requirement, deferred_ids,
+    draft_ids, ids, pdf_ids, shell_ids, workbench_ids,
 };
 use crate::menu::Entry;
 use crate::ui::icons::Icon;
@@ -63,6 +63,10 @@ pub struct ActionContext {
     pub pdf: Option<OpenPdf>,
     /// The list shows Trash.
     pub trash: bool,
+    /// #89 the papers among `papers` that have an unsaved draft …
+    pub drafts: Vec<PaperId>,
+    /// … and those whose draft conflicts with a newer stored version.
+    pub conflicts: Vec<PaperId>,
 }
 
 /// Which actions the toolbar offers (#107 acceptance criterion 2).
@@ -74,6 +78,10 @@ pub enum Group {
     Collection,
     Pdf,
     PdfText,
+    /// #89 one paper with an unsaved draft …
+    Draft,
+    /// … whose draft conflicts with a newer stored version.
+    DraftConflict,
 }
 
 impl ActionContext {
@@ -84,6 +92,8 @@ impl ActionContext {
         collection: None,
         pdf: None,
         trash: false,
+        drafts: Vec::new(),
+        conflicts: Vec::new(),
     };
     /// The papers an action on "the selection" acts on.
     pub fn selected(&self) -> Vec<PaperId> {
@@ -100,9 +110,11 @@ impl ActionContext {
             (Focus::Collections, _, Some(_)) => Group::Collection,
             // The list's papers (the host puts the open paper there when nothing is ticked,
             // and in a Paper tab). A paper that is only open behind Settings is not offered.
-            _ => match self.papers.len() {
-                0 => Group::Nothing,
-                1 => Group::OnePaper,
+            _ => match self.papers.as_slice() {
+                [] => Group::Nothing,
+                [one] if self.conflicts.contains(one) => Group::DraftConflict,
+                [one] if self.drafts.contains(one) => Group::Draft,
+                [_] => Group::OnePaper,
                 _ => Group::Papers,
             },
         }
@@ -123,6 +135,11 @@ impl ActionContext {
                     Target::Papers(papers)
                 }
             }
+            // #89 the one paper whose draft the action is for (open or not).
+            Requirement::Draft | Requirement::DraftConflict => match self.papers.as_slice() {
+                [one] => Target::Papers(vec![*one]),
+                _ => Target::None,
+            },
             // The one selected (or shown) paper; `verify` then requires it to be the open one.
             Requirement::OnePaper => match self.papers.as_slice() {
                 [one] => Target::Papers(vec![*one]),
@@ -246,6 +263,12 @@ pub fn verify(
             }
         }
         (Requirement::OnePaper, _) => Err(SelectionRequired),
+        // #89 a draft action acts on the paper it captured, whatever is selected now; the
+        // host refuses when that paper no longer has a draft (or a conflict).
+        (Requirement::Draft | Requirement::DraftConflict, Target::Papers(p)) if p.len() == 1 => {
+            Ok(())
+        }
+        (Requirement::Draft | Requirement::DraftConflict, _) => Err(SelectionRequired),
         (Requirement::Collection, Target::Collection(_)) => Ok(()),
         (Requirement::Collection, _) => Err(CollectionRequired),
         (Requirement::Pdf, Target::Pdf { paper, attachment }) => match action.pdf {
@@ -312,6 +335,22 @@ const PDF: &[ContextAction] = &[
     action(deferred_ids::SPLIT, "Split"),
     action(pdf_ids::FIND, "Find"),
 ];
+/// #89 a paper with unsaved edits: its usual actions, then Save (preview) / Discard in place.
+const DRAFT: &[ContextAction] = &[
+    action(shell_ids::OPEN_PAPER_TAB, "Open"),
+    action(ids::COPY, "Cite"),
+    action(ids::OPEN, "Edit"),
+    action(draft_ids::SAVE, "Save draft…"),
+    action(draft_ids::DISCARD, "Discard draft"),
+];
+/// #89 … whose draft conflicts with a newer stored version: Resolve instead of Save.
+const DRAFT_CONFLICT: &[ContextAction] = &[
+    action(shell_ids::OPEN_PAPER_TAB, "Open"),
+    action(ids::COPY, "Cite"),
+    action(ids::OPEN, "Edit"),
+    action(draft_ids::RESOLVE, "Resolve conflict…"),
+    action(draft_ids::DISCARD, "Discard draft"),
+];
 const PDF_TEXT: &[ContextAction] = &[
     action(pdf_ids::HIGHLIGHT, "Highlight"),
     action(pdf_ids::ADD_NOTE, "Add note"),
@@ -327,6 +366,8 @@ pub fn contextual_actions(group: Group) -> &'static [ContextAction] {
         Group::Collection => COLLECTION,
         Group::Pdf => PDF,
         Group::PdfText => PDF_TEXT,
+        Group::Draft => DRAFT,
+        Group::DraftConflict => DRAFT_CONFLICT,
     }
 }
 

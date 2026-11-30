@@ -294,12 +294,8 @@ impl LibraryView {
     }
     /// Open a hit (or a deep link): load the paper, then its attachment and page.
     pub(super) fn open_target(&mut self, target: OpenTarget, cx: &mut Context<Self>) {
-        if self.dirty {
-            self.status(
-                "Save or discard metadata edits before opening another paper",
-                true,
-                cx,
-            );
+        // #89 the open paper's edits stay as its draft (refused only if they cannot).
+        if !self.park_draft(cx) {
             return;
         }
         let paper = target.paper;

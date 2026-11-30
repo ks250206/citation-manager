@@ -16,6 +16,15 @@ pub const FIELDS: &[&str] = &[
     "Language",
     "Citation key",
 ];
+/// The form's starting point for a stored paper (#89: also a draft's base).
+pub fn paper_draft(paper: &Paper) -> PaperDraft {
+    PaperDraft {
+        title: paper.title.clone(),
+        external_ids: paper.external_ids.clone(),
+        bibliography: paper.bibliography.clone(),
+        ..Default::default()
+    }
+}
 pub fn values(draft: &PaperDraft) -> Vec<String> {
     let b = &draft.bibliography;
     vec![

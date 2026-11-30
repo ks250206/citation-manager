@@ -369,6 +369,9 @@ impl LibraryView {
                             .map(|index| {
                                 let p = &this.library.papers[index];
                                 let id = p.id;
+                                // #89 "Draft" / "Conflict" before the title; a click opens
+                                // the paper's draft actions.
+                                let mut draft_badge = this.row_badge_element(p, index, cx);
                                 let selected = this.library.selected.contains(&id);
                                 let has_pdf = this.library.has_pdf(id);
                                 let focus = focused_table.clone();
@@ -411,6 +414,17 @@ impl LibraryView {
                                                         .font_weight(FontWeight::SEMIBOLD)
                                                         .child("PDF"),
                                                 ),
+                                                ColumnKind::Title => el
+                                                    .flex()
+                                                    .items_center()
+                                                    .children(draft_badge.take())
+                                                    .child(
+                                                        div()
+                                                            .min_w_0()
+                                                            .overflow_hidden()
+                                                            .text_ellipsis()
+                                                            .child(kind.cell(p, has_pdf)),
+                                                    ),
                                                 _ => el.child(kind.cell(p, has_pdf)),
                                             })
                                     }))
