@@ -44,8 +44,10 @@ pub fn workbench_commands() -> Vec<Command> {
         ),
         (
             ids::VIEW_PDFS,
-            "Add PDFs",
-            "Register PDF files or a folder after review",
+            // #92 adding papers starts in Add Papers; this is the PDF inspection screen it
+            // hands PDFs to (also where PDFs are attached to the selected paper).
+            "Go to Add PDFs",
+            "The PDF inspection screen: register PDFs after review, or attach them to the selected paper",
             Library,
         ),
         (

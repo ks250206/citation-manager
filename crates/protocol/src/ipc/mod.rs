@@ -184,6 +184,9 @@ impl Command {
             Self::SaveDrafts(_) => O::SettingsWrite,
             Self::Import(r) => match r {
                 ImportRequestUi::Parse { .. } => O::ImportParseFile,
+                // #92 pasted text fills the same retained parse that `PreviewFile` batches, so
+                // it is the same operation (no file is read; the text is bounded).
+                ImportRequestUi::ParseText { .. } => O::ImportParseFile,
                 // Previews of an already-parsed local file need the file read capability too;
                 // the daemon additionally requires the retained parse in the same session.
                 ImportRequestUi::PreviewFile { .. } => O::ImportParseFile,

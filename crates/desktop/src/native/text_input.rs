@@ -58,11 +58,18 @@ impl gpui::EventEmitter<Edited> for TextInput {}
 /// Enter pressed outside IME composition. Owners decide what submitting means.
 pub(crate) struct Submitted;
 impl gpui::EventEmitter<Submitted> for TextInput {}
+/// #92 a paste the field kept out of its one line (it has line breaks or is long), with the
+/// clipboard text unchanged. Only fields with `block_paste` emit it; the owner shows it.
+pub(crate) struct PastedBlock(pub String);
+impl gpui::EventEmitter<PastedBlock> for TextInput {}
 
 pub(crate) struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
     pub enabled: bool,
+    /// #92 hand multi-line or long pastes to the owner ([`PastedBlock`]) instead of joining
+    /// their lines into the field (Universal Add keeps BibTeX / RIS lines intact).
+    pub block_paste: bool,
     scroll_x: Pixels,
     placeholder: SharedString,
     selected_range: Range<usize>,
@@ -186,7 +193,12 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        // The clipboard is read here only: on the person's paste (⌘V / Ctrl+V).
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            if self.block_paste && self.enabled && crate::universal_add::is_block(&text) {
+                cx.emit(PastedBlock(text));
+                return;
+            }
             self.replace_text_in_range(None, &text.replace("\n", " "), window, cx);
         }
     }
@@ -312,6 +324,7 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: "".into(),
             enabled: true,
+            block_paste: false,
             scroll_x: px(0.),
             placeholder: placeholder.to_owned().into(),
             selected_range: 0..0,

@@ -236,6 +236,7 @@ Settings はグローバルナビゲーションの最下部から開き、メ�
 | F6 / ⇧F6 | 領域の間を移動（`Region::cycle`。ステータスバーは止まらない） | 新規 |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Library / Search / Recents / Favorites（グローバルナビゲーション） | ⌘1 は既存のまま。⌘2 は Import review から Search へ変更、⌘3 / ⌘4 は新規（§14 で決定） |
 | ⇧⌘I | Import review（M6-9 以降は Universal Add のレビュー） | 変更: 既存の ⌘2 から移す（§14 で決定） |
+| ⇧⌘N | Add Papers（Universal Add のダイアログ） | 新規（M6-9、§19）。⌘N は New paper のまま |
 | ⌘, | Settings | 既存のまま |
 | Esc | ポップアップを閉じる、フォーカスをメインペインへ戻す（`focus.restore`）。タブも履歴も切り替えない | 変更: 現在は Settings / PDF 画面から Library 画面へ戻る。シェルではそれらがタブになるため、戻るのは ⌘[ |
 
@@ -538,3 +539,67 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   キーは奪わない。`search.focus` の説明を「検索欄（文献・PDF 本文・ノート）」に改め、`search.full_text` は
   欄にフォーカスして対象を All にする操作になった。
 - **ネットワーク:** 検索はローカルの daemon だけに問い合わせる。外部への通信は追加していない。
+
+## 19. M6-9（#92）Universal Add
+
+文献を追加する入口（手入力・DOI・PDF・フォルダ・BibTeX・RIS）を一つのダイアログ「Add Papers」にまとめた。
+純粋なロジックは `cm_desktop::universal_add`（テスト: `crates/desktop/tests/universal_add.rs`）、GPUI 側は
+`native/add_ui.rs`。各経路の取り込みは既存の #33 preview / commit、DOI 解決、BibTeX / RIS パーサ、PDF 検査を
+そのまま使い、新しいレビュー UI は作らない。
+
+- **一つの入口:** ヘッダー①の「＋ Add」、選択なしのツールバーの Add、⇧⌘N、Palette の「Add Papers…」が
+  ダイアログを開く。コマンド ID は #84 の `add.menu` を使い続ける（ユーザーの keymap.json を壊さないため）。
+  ⌘N は従来どおり New paper（手入力のフォーム）で、ダイアログの「Enter details manually…」からも開ける。
+  ＋ Add のメニュー（New paper / DOI / PDFs / BibTeX / RIS）は廃止した。
+- **入力欄は一つ:** 貼り付け・入力された文字を `classify` が分類し、欄の下に何として扱うかを表示する。
+  - DOI: `10.…/…`、`doi:`、doi.org / dx.doi.org の URL（正規化は既存の `normalize_doi` を
+    `cm_protocol::exchange` から再エクスポートして共有）。出版社の URL のパスにある DOI（`/doi/10.…`、末尾の
+    `/full`・`/pdf`・`.pdf` などは除く）。arXiv の ID・URL（`arXiv:1706.03762`、abs / pdf、版番号は除く）は
+    arXiv が DataCite に登録している `10.48550/arXiv.<id>` として解決し、arXiv ID を外部 ID に残す。
+    複数の DOI（改行・空白・カンマ区切り、重複除去、最大 20）は 1 回の Fetch で 1 件ずつ取得する。
+  - DOI を読めない Web リンク: 取得しない（Web ページの取得は範囲外）。理由を示し、「Create with this
+    link…」で URL を入れた New paper フォームを開く。http / https 以外（file: など）は拒否する。
+  - BibTeX（`@type{` / `@type(` のエントリ、`@comment`・`@string`・`@preamble` は数えない）と RIS（`TY  -`）:
+    件数を表示する。daemon が同じパーサで解析する。
+  - それ以外の 1〜3 行・500 文字以内の文字列（文字を含むもの）はタイトル。記号・数字だけ、4 行以上の文章、
+    制御文字は理由付きで拒否する。1 MiB を超える貼り付けは中身を調べずに拒否し、ファイルとしてのドロップを促す。
+- **クリップボード:** 読むのは入力欄での貼り付け（⌘V）のときだけで、ダイアログを開いたときには読まない。
+  改行を含む、または 300 バイトを超える貼り付けは 1 行の欄に入れずブロックとして保持し、先頭 6 行を表示する
+  （`TextInput::block_paste` と `PastedBlock` イベント。他の欄の動作は変えない）。欄に入力するとブロックは消える。
+- **ネットワーク:** 外部への通信は DOI の取得だけで、Fetch metadata（↩）を押したときにだけ行う。ステータスバーは
+  取得中「Network: DOI lookup」、それ以外は「Local only」。取得できなければ理由を示す（全プロバイダが
+  ネットワークエラー / タイムアウト → オフラインの可能性、Not found、Retry-After 付きのレート制限、HTTP コード、
+  取得サービスが動いていない）。何も保存せず、再試行と「Enter details manually…」（DOI を入れた New paper）を
+  残す。複数 DOI の一部が失敗した場合は、取得できたものを保存し、失敗した DOI だけを欄に残す。取得中は Stop で
+  中止できる。タイトルからのメタデータ検索は行わない。
+- **宛先:** ダイアログでコレクション（Combobox、「None (library only)」を含む）とタグ（チップと「+ Tag」の
+  一覧、選ぶたびに付け外し）を選ぶ。初期値は表示中の一覧のコレクションとタグ（従来の `bind_destination` と
+  同じ）。BibTeX / RIS のバッチと PDF の登録は、追加した時点の宛先に固定する（`Review::destination`、
+  `pdf_destination`）。以前は各バッチを preview する時点の一覧の宛先を使っていた。
+- **最短の保存:** タイトル・取得した DOI・BibTeX / RIS は preview を作り、`settle` が判定する。完全一致の重複
+  （DOI・外部 ID）、重複の可能性（タイトル・著者・年、似たタイトル）、同じ入力内の重複、行のエラー、パーサが
+  読めなかったレコード、1 バッチ（既定 100 行）を超える件数のどれもなければ、全行に Create を選んで既存の
+  commit を送る。Add を押したことが明示的な決定で、重複がないことを daemon の preview で確かめてから書く。
+  行の警告（DataCite で見つからない等）だけでは止めない（レポートに残る）。保存後はトースト「Added “…” to
+  Reading list」と Undo（ゴミ箱へ移動。1 件で Inspector に表示中なら Inspector の Trash と同じ経路）。
+- **レビュー:** 上のどれかに当たれば、ダイアログを閉じて既存の Import review（⇧⌘I）を開き、理由を帯
+  「From Add Papers: 1 entry is already in the library. …」で示す。決定と Commit は従来の画面で行う。
+- **ドラッグ＆ドロップ:** ダイアログ全体（とスクリム）がドロップ先で、ドラッグ中は枠を強調する。受け付けるのは
+  PDF（複数）、フォルダ 1 つ（「Include subfolders」）、.bib / .ris 1 つ。種類の混在・2 つ以上のフォルダや
+  bibliography・その他の拡張子は理由付きで拒否する。「Choose files…」「Choose folder…」はドロップと同じ扱い。
+  PDF とフォルダは既存の PDF 検査（Add PDFs）に渡す。PDF の埋め込みメタデータは信頼できない提案なので、
+  ファイルごとの確認と preview は従来どおりで、自動保存の対象にしない。Inspector の「Drop PDFs as new papers」は
+  「Drop files to add papers」になり、ドロップした内容でダイアログを開く。
+- **他の入口:** Palette の「Add Paper by DOI…」はダイアログを開く。「Import BibTeX…」「Import RIS…」（ツールバーの
+  Import メニューを含む）はダイアログとファイル選択を開き、選んだファイルはドロップと同じ扱いになる。
+  `view.pdfs` は「Go to Add PDFs」に改め、PDF の添付と報告の画面として残す。Inspector のフォームの
+  DOI LOOKUP 欄（開いているフォームを埋める）は残す。
+- **IPC（追加のみ）:** `ImportRequestUi::ParseText { text, format }`。貼り付けた BibTeX / RIS（上限 1 MiB、
+  `MAX_PARSE_TEXT_BYTES`）を `Parse` と同じ retained parse に入れ、以後は `PreviewFile` でバッチを preview する。
+  認可は `Parse` と同じ `ImportParseFile`（同じ retained parse を `PreviewFile` が読むため。ファイルは読まない）。
+  ストレージ・マイグレーション・protocol version の変更はない。
+- **実装で直したこと:** 全バッチを処理し終えた bibliography は、次の追加で「一時停止中」として残さず、
+  置き換えるときに「Previous bibliography stopped at …」とも表示しない（`ReviewSessions::pause_file` /
+  `replace_file`）。
+- **範囲外:** タイトルや URL からのメタデータ検索・Web ページの取得、PDF の自動保存、複数の .bib / .ris の
+  一括追加、タグ・コレクションの新規作成（Settings で作る）。

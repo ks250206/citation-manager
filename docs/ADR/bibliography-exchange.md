@@ -132,6 +132,7 @@ review/edit and repreview instead of bypassing #33 checks. See
 |---|---|
 | Input encoding | UTF-8 only, optional UTF-8 BOM; invalid UTF-8/NUL/UTF-16/32 explicitly rejected; CRLF supported |
 | File | 16 MiB input, 10,000 records/blocks and bounded file diagnostics; 32 MiB serialized drafts |
+| Pasted text (#92) | 1 MiB (`MAX_PARSE_TEXT_BYTES`) through `ImportRequestUi::ParseText`: same parsers, same retained parse and `PreviewFile` batches as a file; larger text is refused before parsing |
 | Record | 64 KiB input/draft/adapter output; at most 256 native fields and 256 authors; #33's existing limits also apply. Input violations skip the entire record, never truncate it |
 | Nesting | 32 braced/JSON levels; iterative extension JSON preflight before serde, existing recursion guard retained |
 | Identifiers | BibTeX field/type 128 bytes, key 256 bytes; final normalization/validation in #33 |

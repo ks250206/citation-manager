@@ -15,9 +15,10 @@ pub mod ids {
     pub const SAVE: &str = "paper.save";
     pub const DOI: &str = "paper.add_by_doi";
     pub const IMPORT: &str = "import.bibliography";
-    /// #84: RIS has its own entry next to BibTeX (the ＋ Add menu and the palette).
+    /// #84: RIS has its own entry next to BibTeX (Import menu and the palette).
     pub const IMPORT_RIS: &str = "import.ris";
-    /// #84 the ＋ Add menu (new paper, DOI, PDFs, BibTeX, RIS).
+    /// #92 Add Papers (Universal Add): the ＋ Add button, ⇧⌘N and the toolbar's Add. The ID
+    /// is the one #84 registered for the ＋ Add menu, kept so keymaps naming it stay valid.
     pub const ADD_MENU: &str = "add.menu";
     /// #84 row context menu for the selection (Shift+F10 / Menu key).
     pub const ACTIONS: &str = "paper.actions";
@@ -107,26 +108,26 @@ pub fn library_commands() -> Vec<Command> {
         ),
         (
             ids::DOI,
-            "Add Paper by DOI",
-            "Request DOI preview and explicit import review",
+            "Add Paper by DOI…",
+            "Open Add Papers for a DOI; metadata is fetched only when you press Fetch",
             Library,
         ),
         (
             ids::IMPORT,
             "Import BibTeX…",
-            "Choose a .bib file, then review the preview before anything is saved",
+            "Choose a .bib file in Add Papers; duplicates and problems open Import review",
             Library,
         ),
         (
             ids::IMPORT_RIS,
             "Import RIS…",
-            "Choose a .ris file, then review the preview before anything is saved",
+            "Choose a .ris file in Add Papers; duplicates and problems open Import review",
             Library,
         ),
         (
             ids::ADD_MENU,
-            "Add…",
-            "New paper, DOI, PDFs or a BibTeX/RIS file (the ＋ Add menu)",
+            "Add Papers…",
+            "Paste a DOI, link, title, BibTeX or RIS, or drop PDFs, a folder or a .bib/.ris file",
             Ui,
         ),
         (
