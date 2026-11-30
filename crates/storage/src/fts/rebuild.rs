@@ -8,13 +8,13 @@
 //! `normalized_through` in the same transaction; the last step switches searches to the
 //! version-1 indexes and empties the #18 ones. A full `rebuild` always produces the
 //! current version.
-use super::SqliteSearch;
+use super::{SqliteSearch, functions::MAX_INDEXED_BYTES};
 use crate::{
     StorageError,
     error::{SqlFault, sql_fault},
 };
 use cm_core::{ServiceError, search::normalize};
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{TransactionBehavior, params};
 
 /// `normalized_through` of a complete version-1 index.
 const COMPLETE: i64 = i64::MAX;
@@ -23,6 +23,13 @@ const COMPLETE: i64 = i64::MAX;
 /// write lock stays well under the 5 s busy timeout even when every page is near the
 /// extractor's limit (a 1,000-row step of such pages would hold it for tens of seconds).
 pub const NORMALIZE_BATCH_BYTES: i64 = 8 << 20;
+
+/// Upper bound of the normalized size of a field of `raw` bytes: NFKC grows text by at most
+/// 11 bytes per input byte (U+FDFA, 3 bytes, becomes 33; no scalar of Unicode 15.1 expands
+/// more), and the index function caps a field at `MAX_INDEXED_BYTES`.
+fn normalized_estimate(raw: i64) -> i64 {
+    raw.saturating_mul(11).min(MAX_INDEXED_BYTES as i64)
+}
 const WORDS_V1: &str = "search_fts_words_v1";
 const TRIGRAM_V1: &str = "search_fts_trigram_v1";
 const WORDS_V0: &str = "search_fts_words";
@@ -227,33 +234,32 @@ impl SqliteSearch<'_> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         if active != normalize::VERSION {
-            // At most `max_documents` rows and `NORMALIZE_BATCH_BYTES` of normalized text
-            // (always at least one row), so one step's write lock stays short whatever the
-            // pages hold.
-            let sizes = "title, authors, abstract, journal, tags, identifiers, notes, body"
+            // At most `max_documents` rows and an estimated `NORMALIZE_BATCH_BYTES` of
+            // normalized text (always at least one row), so one step's write lock stays short
+            // whatever the pages hold. The estimate reads only stored byte lengths (no
+            // normalization) and rows are read one by one until the budget is spent.
+            let lengths = "title, authors, abstract, journal, tags, identifiers, notes, body"
                 .split(", ")
-                .map(|c| format!("coalesce(length(CAST(cm_search_normalize_v1({c}) AS BLOB)),0)"))
+                .map(|c| format!("coalesce(octet_length({c}),0)"))
                 .collect::<Vec<_>>()
-                .join(" + ");
-            let upto: Option<i64> = tx
-                .query_row(
-                    &format!(
-                        "SELECT max(id) FROM (
-                           SELECT id, sum(size) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) - size
-                             AS before
-                           FROM (SELECT id, {sizes} AS size FROM search_documents
-                                 WHERE id > ?1 ORDER BY id LIMIT ?2))
-                         WHERE before < ?3"
-                    ),
-                    params![
-                        through,
-                        i64::from(max_documents.max(1)),
-                        NORMALIZE_BATCH_BYTES
-                    ],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .flatten();
+                .join(", ");
+            let mut upto: Option<i64> = None;
+            {
+                let mut statement = tx.prepare(&format!(
+                    "SELECT id, {lengths} FROM search_documents WHERE id > ?1 ORDER BY id LIMIT ?2"
+                ))?;
+                let mut rows =
+                    statement.query(params![through, i64::from(max_documents.max(1))])?;
+                let mut budget = NORMALIZE_BATCH_BYTES;
+                while budget > 0
+                    && let Some(row) = rows.next()?
+                {
+                    upto = Some(row.get(0)?);
+                    for field in 1..=8 {
+                        budget -= normalized_estimate(row.get(field)?);
+                    }
+                }
+            }
             match upto {
                 Some(upto) => {
                     let columns =

@@ -184,3 +184,18 @@ fn matches_reference_vectors() {
     }
     assert!(checked > 1_000_000);
 }
+
+#[test]
+fn nfkc_grows_text_by_at_most_eleven_bytes_per_byte() {
+    // Storage estimates a normalization step's size from stored byte lengths with this bound.
+    let mut worst = (0usize, 1usize, '\0');
+    for c in (0..=0x10FFFF).filter_map(char::from_u32) {
+        let mut buf = [0; 4];
+        let raw = c.encode_utf8(&mut buf);
+        let grown = normalize(raw).len();
+        if grown * worst.1 > worst.0 * raw.len() {
+            worst = (grown, raw.len(), c);
+        }
+    }
+    assert_eq!(worst, (33, 3, '\u{FDFA}'));
+}

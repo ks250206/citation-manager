@@ -99,9 +99,12 @@ write before the library opens). Instead:
   in the #18 pair), and new rows get higher ids, so the cursor never skips one.
 - `search.rebuild` on a library with a pending version runs these steps (at most 1,000
   documents each, `cm_daemon::fulltext::NORMALIZE_BATCH`, and after the first row at most
-  8 MiB of normalized text, `NORMALIZE_BATCH_BYTES`, so a step's write lock stays far under
-  the 5 s busy timeout even on a library of near-limit pages), reporting `JobProgress` (documents
-  done/total) before every step and checking cancel/lease there. A cancelled job keeps its
+  an estimated 8 MiB of normalized text, `NORMALIZE_BATCH_BYTES`, so a step's write lock
+  stays far under the 5 s busy timeout even on a library of near-limit pages). The estimate
+  needs no normalization: per field `min(11 × stored bytes, MAX_INDEXED_BYTES)` (NFKC grows
+  text by at most 11 bytes per byte, U+FDFA; a test checks every scalar), and rows are read
+  one at a time until the budget is spent. The job reports `JobProgress` (documents
+  done/total) before every step and checks cancel/lease there. A cancelled job keeps its
   committed steps; `Retry` (or lease recovery after a crash) resumes after the last one.
   It ends with `verify()`; an unhealthy result falls back to the full rebuild. The result
   is `{documents, generation, normalization}`. On a current library it is the #18 full
