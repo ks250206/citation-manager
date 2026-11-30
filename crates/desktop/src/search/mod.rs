@@ -19,6 +19,11 @@ pub const PAGE_SIZE: u32 = 50;
 pub const SNIPPET_CHARS: u32 = 160;
 /// In-PDF matches kept per page (find never scans unbounded).
 pub const MAX_MATCHES_PER_PAGE: usize = 200;
+/// Normalized text one page contributes to find: the largest page text the extractor
+/// accepts (100,000 characters of at most 4 bytes), as the search indexes keep. NFKC can
+/// expand one character many times over (U+FDFA into 18), so normalization stops there;
+/// matches past it are not found.
+pub const MAX_FIND_TEXT: usize = 400_000;
 
 /// Search within the current sidebar scope (collection, Trash) so filters are kept.
 pub fn request(
@@ -183,7 +188,7 @@ pub fn find_in_page(chars: &[PageChar], needle: &str) -> Vec<(usize, usize)> {
     let mut folded: Vec<char> = Vec::with_capacity(chars.len());
     let mut origin: Vec<(usize, usize)> = Vec::with_capacity(chars.len());
     let mut last_space = true;
-    normalize::segments(&text, |range, piece| {
+    normalize::segments_while(&text, |range, piece| {
         let span = (index(range.start), index(range.end) - 1);
         for ch in piece.chars() {
             if ch.is_whitespace() {
@@ -198,6 +203,7 @@ pub fn find_in_page(chars: &[PageChar], needle: &str) -> Vec<(usize, usize)> {
                 last_space = false;
             }
         }
+        folded.len() < MAX_FIND_TEXT
     });
     let mut found = Vec::new();
     let mut start = 0;
@@ -260,7 +266,7 @@ pub fn count_in_text(text: &str, needle: &str) -> usize {
     if pattern.is_empty() {
         return 0;
     }
-    let hay: Vec<char> = collapse(normalize::normalize(text).chars())
+    let hay: Vec<char> = collapse(normalize::normalize_bounded(text, MAX_FIND_TEXT).chars())
         .into_iter()
         .map(fold)
         .collect();

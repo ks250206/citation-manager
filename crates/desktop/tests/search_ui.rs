@@ -165,6 +165,32 @@ fn find_in_page_and_counts_use_the_search_normalization() {
     assert_eq!(count_in_text("Li–Mg, Li—Mg, Li−Mg", "li-mg"), 3);
 }
 
+/// #91: a page of compatibility-expanding text (U+FDFA becomes 18 characters) is folded
+/// only up to the same bound as the search indexes, so find stays bounded on any page.
+#[test]
+fn find_on_a_page_of_expanding_text_is_bounded() {
+    let text = format!("Li₆ {}", "\u{FDFA}".repeat(100_000));
+    let chars: Vec<PageChar> = text
+        .chars()
+        .map(|c| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: 0.0,
+                bottom: 0.0,
+                right: 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    // Matches within the bound are still found; the expansion past it is never built.
+    assert_eq!(find_in_page(&chars, "li6"), vec![(0, 2)]);
+    assert_eq!(count_in_text(&text, "Li6"), 1);
+    let names = "صلى الله عليه وسلم";
+    assert!(count_in_text(&text, names) > 0);
+    assert!(count_in_text(&text, names) <= cm_desktop::search::MAX_MATCHES_PER_PAGE);
+}
+
 #[test]
 fn deep_links_round_trip_and_reject_garbage() {
     let page = DeepLink {
