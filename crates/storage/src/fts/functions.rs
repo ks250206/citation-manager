@@ -1,8 +1,8 @@
 //! #91 SQL functions over `cm_core::search::normalize`. The version-1 projection triggers
-//! and the `search_documents_v1` content view call `cm_search_normalize_v1`; the short-term
-//! scan compares `cm_search_scan_v1`. Both are deterministic, so FTS5 'delete' and
-//! integrity-check recompute exactly what was indexed. Every library connection opened by
-//! cm_storage registers them before migrations run.
+//! and the `search_documents_v1` content view call `cm_search_normalize_v1`. It is
+//! deterministic, so FTS5 'delete' and integrity-check recompute exactly what was indexed.
+//! Every library connection opened by cm_storage registers it before migrations run. (The
+//! short-term scan folds rows in Rust, `normalize::scan_text_bounded` under the same bound.)
 use cm_core::search::{extraction::MAX_CHARS_PER_PAGE, normalize};
 use rusqlite::{
     Connection,
@@ -35,14 +35,7 @@ fn indexed_text(text: &str) -> String {
     normalize::normalize_bounded(text, MAX_INDEXED_BYTES)
 }
 
-/// `normalize::scan_text` of the same normalized prefix the indexes hold: the short-term scan
-/// materializes this for every row of a chunk, so a row costs at most 1.5 × the raw text of a
-/// maximal page (the lowercase of the bounded prefix), whatever NFKC expands.
-fn scan_text(text: &str) -> String {
-    normalize::scan_text_bounded(text, MAX_INDEXED_BYTES)
-}
-
-/// Registers the search normalization functions on `db`. A connection without them cannot
+/// Registers the search normalization function on `db`. A connection without it cannot
 /// write anything that changes the search projection once the version-1 index is active.
 pub fn register_search_functions(db: &Connection) -> rusqlite::Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8
@@ -50,9 +43,6 @@ pub fn register_search_functions(db: &Connection) -> rusqlite::Result<()> {
         | FunctionFlags::SQLITE_INNOCUOUS;
     db.create_scalar_function("cm_search_normalize_v1", 1, flags, |ctx| {
         text_function(ctx, indexed_text)
-    })?;
-    db.create_scalar_function("cm_search_scan_v1", 1, flags, |ctx| {
-        text_function(ctx, scan_text)
     })
 }
 
@@ -81,17 +71,8 @@ mod tests {
             .unwrap();
         assert!(len as usize <= MAX_INDEXED_BYTES);
         // The short-term scan folds rows under the same bound.
-        let scanned = scan_text(&page);
+        let scanned = normalize::scan_text_bounded(&page, MAX_INDEXED_BYTES);
         assert!(scanned.len() <= MAX_INDEXED_BYTES * 3 / 2);
         assert!(scanned.len() > MAX_INDEXED_BYTES - 4);
-        assert_eq!(scan_text("ＬＩ₆–ΔG"), "li6-δg");
-        let len: i64 = db
-            .query_row(
-                "SELECT length(CAST(cm_search_scan_v1(?1) AS BLOB))",
-                [&page],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert!(len as usize <= MAX_INDEXED_BYTES * 3 / 2);
     }
 }

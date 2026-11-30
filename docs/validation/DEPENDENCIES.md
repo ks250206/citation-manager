@@ -75,7 +75,7 @@ schemars 1.2.3（chrono04）、futures、indexmap、pastey 0.2、thiserror 2 な
 
 新しい crate は追加していない（`Cargo.lock` 変更なし）。rusqlite 0.41.1 の workspace 宣言に
 `functions` feature を追加した（同版 Cargo.toml で `functions = []`、追加依存なし）。
-`cm_search_normalize_v1` / `cm_search_scan_v1` を SQL 関数として登録するために使う。
+`cm_search_normalize_v1` を SQL 関数として登録するために使う。
 NFKC は `unicode-normalization` crate を使わず、cm-core 内の生成テーブル
 （`scripts/unicode/generate_nfkc_tables.py`、Python `unicodedata` / Unicode 15.1.0）で実装した。
 cm-core は serde/serde_json/uuid 以外の外部依存を持てない（`scripts/check_architecture.py`）ため。

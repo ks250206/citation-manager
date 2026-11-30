@@ -427,7 +427,7 @@ fn ranking_filters_snippets_pages_and_errors() {
 }
 
 #[test]
-fn short_term_scan_stops_at_the_deadline_between_chunks() {
+fn short_term_scan_stops_at_the_deadline_between_rows() {
     let mut db = LibraryDb::in_memory().unwrap();
     for i in 0..300 {
         paper(&mut db, &format!("電池 {i}"), 2020, "x");
@@ -447,8 +447,8 @@ fn short_term_scan_stops_at_the_deadline_between_chunks() {
         .unwrap();
     assert!(window.timed_out && !window.exhausted);
     assert_eq!(
-        window.examined, 256,
-        "one chunk, then the deadline is checked"
+        window.examined, 1,
+        "one row (progress), then the deadline is checked"
     );
     let rest = index
         .scan(
@@ -1226,4 +1226,53 @@ fn deferred_attachment_stays_unfinished_with_attempt_count() {
     drop(store);
     let after = db.fulltext_reader().unfinished().unwrap().key();
     assert_ne!(after, before, "progress changes the automatic job key");
+}
+
+/// Codex P2 (#117): folding large non-ASCII rows can outlast the request deadline. The scan
+/// streams rows, so an interrupted chunk keeps the rows examined before the interrupt and its
+/// continuation moves past them: request by request the scan still reaches the end.
+#[test]
+fn an_interrupted_scan_chunk_keeps_its_examined_rows() {
+    use std::time::{Duration, Instant};
+    let (_temp, directory, mut db) = file_library();
+    // U+FDFA expands to 33 bytes: each abstract normalizes up to the indexed bound.
+    let heavy = "\u{FDFA}".repeat(3_000);
+    let rows = 12;
+    for i in 0..rows {
+        paper(&mut db, &format!("Paper {i}"), 2020, &format!("x{heavy}"));
+    }
+    let reader = super::SearchReader::open(&directory).unwrap();
+    let index = reader.search_index();
+    let needles = ["x".to_string()];
+    let (mut after, mut examined, mut matched, mut requests) = (0, 0, 0, 0);
+    loop {
+        requests += 1;
+        assert!(requests <= rows + 1, "the scan stopped making progress");
+        let deadline = Instant::now() + Duration::from_millis(5);
+        index.set_deadline(Some(deadline));
+        let window = index
+            .scan(
+                &needles,
+                &Default::default(),
+                &[DocumentSource::Paper],
+                after,
+                1000,
+                deadline,
+            )
+            .unwrap();
+        index.set_deadline(None);
+        examined += window.examined;
+        matched += window.rows.len() as u32;
+        if requests == 1 {
+            assert!(window.timed_out, "the heavy rows take longer than 5 ms");
+        }
+        if window.exhausted {
+            break;
+        }
+        if let Some(last) = window.last_id {
+            after = last;
+        }
+    }
+    assert_eq!((examined, matched), (rows, rows));
+    assert!(requests > 1);
 }

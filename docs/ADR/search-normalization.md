@@ -71,14 +71,18 @@ lowercase per character) on both sides; before #91 it was ASCII case-insensitive
   accepts), cut at a character boundary. NFKC can expand one scalar into many (U+FDFA into
   18), so an accepted page could otherwise grow an order of magnitude in both indexes; text
   past the bound is not searchable (highlights still read the original text).
-  `cm_search_scan_v1` (the short-term scan, which materializes one folded copy per row of a
-  256-row chunk) lowercases exactly the same normalized prefix, so the scan covers the same
-  text as the indexes; lowercasing grows a scalar by at most half (`İ`, 2 bytes, becomes the
-  3 bytes of `i̇`), so a scanned row costs at most 1.5 × the raw text of a maximal page.
-- `cm_search_normalize_v1` and `cm_search_scan_v1` are deterministic SQL functions over
+  The short-term scan folds each row in Rust (`normalize::scan_text_bounded`): it lowercases
+  exactly the same normalized prefix, so the scan covers the same text as the indexes;
+  lowercasing grows a scalar by at most half (`İ`, 2 bytes, becomes the 3 bytes of `i̇`), so
+  a scanned field costs at most 1.5 × the raw text of a maximal page. Rows are streamed and
+  folded one at a time (no 256-row materialization) and the deadline is checked after every
+  row: a scan call always examines at least one row, the rows examined before the deadline
+  stay in the window, and its continuation moves past them, so a library of large non-ASCII
+  pages still makes progress request by request.
+- `cm_search_normalize_v1` is a deterministic SQL function over
   `cm_core::search::normalize` (rusqlite `functions` feature, no new crate). cm_storage
-  registers them on every library connection before migrations run. A connection without
-  them cannot write anything that reaches the search projection (the trigger fails with
+  registers it on every library connection before migrations run. A connection without
+  it cannot write anything that reaches the search projection (the trigger fails with
   "no such function", the write rolls back, the index never drifts). Tools that write
   `library.sqlite` directly must call `cm_storage::fts::register_search_functions`; reading
   and `PRAGMA integrity_check` work without it.
