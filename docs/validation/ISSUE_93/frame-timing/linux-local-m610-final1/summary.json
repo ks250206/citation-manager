@@ -1,0 +1,311 @@
+{
+  "quantile": "nearest rank sorted[ceil(p*N)-1]",
+  "budgets_ms": {
+    "60hz": 16.666666666666668,
+    "120hz": 8.333333333333334
+  },
+  "frame_count": 1163,
+  "recorded_frames": 1163,
+  "dropped_frames": 0,
+  "gpui_logged_frames": 1109,
+  "all_frames": {
+    "app_frame": {
+      "n": 1163,
+      "p50_ms": 6.958,
+      "p95_ms": 25.174,
+      "max_ms": 46.887,
+      "over_60hz": 103,
+      "over_60hz_share": 0.0885640584694755,
+      "over_120hz": 330,
+      "over_120hz_share": 0.2837489251934652
+    },
+    "gpui_draw_present": {
+      "n": 1109,
+      "p50_ms": 32.344129,
+      "p95_ms": 58.193237,
+      "max_ms": 89.205923,
+      "over_60hz": 1109,
+      "over_60hz_share": 1.0,
+      "over_120hz": 1109,
+      "over_120hz_share": 1.0
+    }
+  },
+  "spans": {
+    "list_scroll": {
+      "completed": 8,
+      "incomplete": 0,
+      "duration": {
+        "n": 8,
+        "p50_ms": 6509.458,
+        "p95_ms": 15446.216,
+        "max_ms": 15446.216
+      }
+    }
+  },
+  "open_spans": 0,
+  "phases": {
+    "startup": {
+      "window_s": 15.518136978149414,
+      "app_frame": {
+        "n": 4,
+        "p50_ms": 6.235,
+        "p95_ms": 33.591,
+        "max_ms": 33.591,
+        "over_60hz": 2,
+        "over_60hz_share": 0.5,
+        "over_120hz": 2,
+        "over_120hz_share": 0.5
+      },
+      "gpui_draw_present": {
+        "n": 3,
+        "p50_ms": 50.422743,
+        "p95_ms": 73.441695,
+        "max_ms": 73.441695,
+        "over_60hz": 3,
+        "over_60hz_share": 1.0,
+        "over_120hz": 3,
+        "over_120hz_share": 1.0
+      },
+      "spans": {},
+      "expected": null,
+      "observed": true
+    },
+    "list_wheel": {
+      "window_s": 11.270052433013916,
+      "app_frame": {
+        "n": 205,
+        "p50_ms": 6.354,
+        "p95_ms": 8.248,
+        "max_ms": 11.118,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 9,
+        "over_120hz_share": 0.04390243902439024
+      },
+      "gpui_draw_present": {
+        "n": 205,
+        "p50_ms": 22.925053,
+        "p95_ms": 27.107623,
+        "max_ms": 40.690672,
+        "over_60hz": 205,
+        "over_60hz_share": 1.0,
+        "over_120hz": 205,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 9734.389,
+            "p95_ms": 9734.389,
+            "max_ms": 9734.389
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_keys": {
+      "window_s": 12.830901145935059,
+      "app_frame": {
+        "n": 188,
+        "p50_ms": 7.318,
+        "p95_ms": 11.005,
+        "max_ms": 14.064,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 35,
+        "over_120hz_share": 0.18617021276595744
+      },
+      "gpui_draw_present": {
+        "n": 166,
+        "p50_ms": 25.550331,
+        "p95_ms": 36.014138,
+        "max_ms": 50.32928,
+        "over_60hz": 166,
+        "over_60hz_share": 1.0,
+        "over_120hz": 166,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 2,
+          "incomplete": 0,
+          "duration": {
+            "n": 2,
+            "p50_ms": 3828.455,
+            "p95_ms": 4326.687,
+            "max_ms": 4326.687
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_far_wheel": {
+      "window_s": 8.492626428604126,
+      "app_frame": {
+        "n": 136,
+        "p50_ms": 9.17,
+        "p95_ms": 14.674,
+        "max_ms": 20.961,
+        "over_60hz": 2,
+        "over_60hz_share": 0.014705882352941176,
+        "over_120hz": 99,
+        "over_120hz_share": 0.7279411764705882
+      },
+      "gpui_draw_present": {
+        "n": 136,
+        "p50_ms": 38.875177,
+        "p95_ms": 53.238986,
+        "max_ms": 61.949436,
+        "over_60hz": 136,
+        "over_60hz_share": 1.0,
+        "over_120hz": 136,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 6509.458,
+            "p95_ms": 6509.458,
+            "max_ms": 6509.458
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_to_end": {
+      "window_s": 21.922956466674805,
+      "app_frame": {
+        "n": 307,
+        "p50_ms": 6.674,
+        "p95_ms": 33.531,
+        "max_ms": 46.887,
+        "over_60hz": 96,
+        "over_60hz_share": 0.3127035830618892,
+        "over_120hz": 125,
+        "over_120hz_share": 0.40716612377850164
+      },
+      "gpui_draw_present": {
+        "n": 278,
+        "p50_ms": 40.062159,
+        "p95_ms": 71.854115,
+        "max_ms": 89.205923,
+        "over_60hz": 278,
+        "over_60hz_share": 1.0,
+        "over_120hz": 278,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 15446.216,
+            "p95_ms": 15446.216,
+            "max_ms": 15446.216
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_compact": {
+      "window_s": 8.9351646900177,
+      "app_frame": {
+        "n": 158,
+        "p50_ms": 5.596,
+        "p95_ms": 8.971,
+        "max_ms": 14.847,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 10,
+        "over_120hz_share": 0.06329113924050633
+      },
+      "gpui_draw_present": {
+        "n": 158,
+        "p50_ms": 30.626062,
+        "p95_ms": 39.58405,
+        "max_ms": 50.594326,
+        "over_60hz": 158,
+        "over_60hz_share": 1.0,
+        "over_120hz": 158,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7428.547,
+            "p95_ms": 7428.547,
+            "max_ms": 7428.547
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_cards": {
+      "window_s": 9.14576768875122,
+      "app_frame": {
+        "n": 155,
+        "p50_ms": 7.915,
+        "p95_ms": 11.446,
+        "max_ms": 15.57,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 46,
+        "over_120hz_share": 0.2967741935483871
+      },
+      "gpui_draw_present": {
+        "n": 155,
+        "p50_ms": 36.366892,
+        "p95_ms": 53.286086,
+        "max_ms": 72.966589,
+        "over_60hz": 155,
+        "over_60hz_share": 1.0,
+        "over_120hz": 155,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7604.834,
+            "p95_ms": 7604.834,
+            "max_ms": 7604.834
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "idle": {
+      "window_s": 3.0001907348632812,
+      "app_frame": null,
+      "gpui_draw_present": null,
+      "spans": {},
+      "expected": null,
+      "observed": true
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)",
+    "--list-only: PDF phases skipped"
+  ],
+  "driver": "xdotool",
+  "gui_exit_code": 0,
+  "environment_file": "environment.json"
+}

@@ -587,4 +587,7 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
 - **Inspector の既定幅:** §14.4 のとおり 320 への変更は M6-18 のまま。Reset Pane Widths は現在の既定（380）に戻す。
 - **計測:** 1 万件の連続スクロールを #86 と同じハーネス（`scripts/benchmarks/frame_timing.py`）で測り、
   `docs/validation/ISSUE_93.md` に記録した。ハーネスの `list_pages`（Next › のクリック）は `list_far_wheel`・
-  `list_to_end`・`list_compact`・`list_cards` に置き換えた。
+  `list_to_end`・`list_compact`・`list_cards` に置き換えた。結果（Linux / Xvfb / lavapipe）: スクロール中の
+  フレーム（render → paint）は全フェーズで p95 3.2–14.7 ms と 60 Hz の予算内。末尾への `G` ジャンプは
+  新しい 1 画面分の行と Inspector を描くため 1 回ごとに 16.7 ms を超える（p95 26–34 ms）。従来のページ送り
+  （Next ›、23–27 ms）と同じ種類の超過で、この変更では最適化していない。

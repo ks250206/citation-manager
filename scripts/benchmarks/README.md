@@ -195,6 +195,7 @@ python3 scripts/benchmarks/frame_timing.py --out NAME                        # m
   list paging with Next ›); open the first corpus PDF through the palette's "Open paper:// Link from
   Clipboard" (input → first page painted); Expand; vim `J`×19 / `K`×19 page turns; far jumps
   through the page field (mostly uncached pages); PDF wheel and j/k scrolling; idle. Frames are attributed to phases by Unix time.
-  `--list-only` stops after the list phases (#93).
+  `--list-only` stops after the list phases (#93). On a host with several Vulkan ICDs and no GPU,
+  set `VK_ICD_FILENAMES` to the lavapipe ICD; otherwise the GUI may draw a few frames and stop.
 - Output: `target/frame-timing-benchmark/<NAME>/{environment,phases,frames,gpui-frames,summary}.json`,
   `gui.log` and screenshots. Manual workflow: `benchmark.yml` (`suite: frame-timing`).
