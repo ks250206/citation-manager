@@ -1,0 +1,618 @@
+//! #105 (M6-15) Application Shell contract: object identifiers, tab keys with the duplicate,
+//! history and restore rules, and the narrow-window layout (`layout`). Framework-free and
+//! side-effect free: nothing here opens files, talks to the daemon or draws. M6-16 (#106)
+//! renders it; M6-11 (#94) adds the per-tab view state (page, zoom, scroll, selection).
+//! Design: `docs/ADR/application-shell.md`.
+//!
+//! A tab is identified by *what* it shows ([`ObjectRef`]), never by how it looks: page, zoom,
+//! scroll, sort, search text and selection are view state kept beside the tab, not part of
+//! its identity. Opening an object that already has a tab focuses that tab, unless the user
+//! explicitly asks for a duplicate of a kind that allows one ([`ObjectRef::duplicable`]).
+use cm_protocol::{
+    annotations::AnnotationId,
+    domain::{AttachmentId, CollectionId, PaperId},
+};
+use serde::{Deserialize, Serialize};
+
+pub mod layout;
+
+/// Open tabs per window. Opening one more is refused rather than closing a tab silently.
+pub const MAX_TABS: usize = 32;
+/// Recently closed tabs that "Reopen closed tab" can bring back.
+pub const MAX_CLOSED: usize = 16;
+/// App-wide back/forward entries (separate from the PDF page history of M6-11).
+pub const MAX_HISTORY: usize = 100;
+/// Version of [`SessionSnapshot`]; another version restores the default workspace.
+pub const SNAPSHOT_VERSION: u8 = 1;
+/// Bounds of an extension (M7) identifier, checked before it can become a tab.
+pub const MAX_EXTENSION_KIND: usize = 64;
+pub const MAX_EXTENSION_KEY: usize = 128;
+
+/// What a list or a search covers. Search uses the same type, so "search in this collection"
+/// and "search the whole library" are one component with a different scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Scope {
+    /// All active papers.
+    Library,
+    /// Papers moved to the Trash.
+    Trash,
+    /// Direct members of one collection.
+    Collection(CollectionId),
+}
+
+/// One PDF attachment of one paper (a side of a Split View, or a PDF tab).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct PdfRef {
+    pub paper: PaperId,
+    pub attachment: AttachmentId,
+}
+
+/// A feature added after M6 (M7: Literature Matrix, Figure Board, Citation Graph, AI). Only the
+/// identity is defined here: `kind` is a dotted lowercase ID such as `m7.literature_matrix`,
+/// `key` the feature's own stable ID for the object (ASCII, no titles or paths). A kind the
+/// running app does not register is dropped on restore, never shown as an empty tab.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExtensionRef {
+    pub kind: String,
+    pub key: String,
+}
+
+impl ExtensionRef {
+    /// `None` unless both parts are within bounds and use the allowed characters.
+    pub fn new(kind: &str, key: &str) -> Option<Self> {
+        let valid = (3..=MAX_EXTENSION_KIND).contains(&kind.len())
+            && kind.contains('.')
+            && !kind.starts_with('.')
+            && !kind.ends_with('.')
+            && kind
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._".contains(&b))
+            && (1..=MAX_EXTENSION_KEY).contains(&key.len())
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b));
+        valid.then(|| Self {
+            kind: kind.into(),
+            key: key.into(),
+        })
+    }
+}
+
+/// The object a tab, a history entry or a breadcrumb points at. IDs only: no titles, text
+/// or file paths, so a saved session never leaks content and never goes stale by renaming.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ObjectRef {
+    /// Library, Trash or a collection, as a paper list.
+    List(Scope),
+    /// A paper's page (Inspector content at full width, with its PDF list and notes).
+    Paper(PaperId),
+    Pdf(PdfRef),
+    /// Search results within a scope. The query, filters and scroll are view state.
+    Search(Scope),
+    /// A note annotation, shown in its paper's context.
+    Note {
+        paper: PaperId,
+        annotation: AnnotationId,
+    },
+    /// Two PDFs side by side (M6-12). Both sides may be the same attachment.
+    Split {
+        left: PdfRef,
+        right: PdfRef,
+    },
+    /// The app settings (one per window).
+    Settings,
+    Extension(ExtensionRef),
+}
+
+/// Tab kinds, for icons, breadcrumbs and the extension contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    List,
+    Paper,
+    Pdf,
+    Search,
+    Note,
+    Split,
+    Settings,
+    Extension,
+}
+
+impl ObjectRef {
+    pub fn kind(&self) -> Kind {
+        match self {
+            ObjectRef::List(_) => Kind::List,
+            ObjectRef::Paper(_) => Kind::Paper,
+            ObjectRef::Pdf(_) => Kind::Pdf,
+            ObjectRef::Search(_) => Kind::Search,
+            ObjectRef::Note { .. } => Kind::Note,
+            ObjectRef::Split { .. } => Kind::Split,
+            ObjectRef::Settings => Kind::Settings,
+            ObjectRef::Extension(_) => Kind::Extension,
+        }
+    }
+    /// Whether an explicit "Duplicate tab" may open a second tab on the same object: two
+    /// views of one PDF (different pages), one search, or one split. Papers and notes edit
+    /// one shared draft (M6-6), and lists and settings have no second view worth keeping, so
+    /// those always reuse their tab.
+    pub fn duplicable(&self) -> bool {
+        matches!(
+            self.kind(),
+            Kind::Pdf | Kind::Search | Kind::Split | Kind::Extension
+        )
+    }
+    /// Lists and search results are "browsing" tabs: clicking another collection in the
+    /// tree navigates the active browsing tab instead of opening a new one.
+    pub fn navigable(&self) -> bool {
+        matches!(self.kind(), Kind::List | Kind::Search)
+    }
+    /// The paper this object belongs to, for the breadcrumb and the Inspector.
+    pub fn paper(&self) -> Option<PaperId> {
+        match self {
+            ObjectRef::Paper(p) | ObjectRef::Note { paper: p, .. } => Some(*p),
+            ObjectRef::Pdf(pdf) | ObjectRef::Split { left: pdf, .. } => Some(pdf.paper),
+            _ => None,
+        }
+    }
+    /// The default search scope while this object is active: the list's own scope, else the
+    /// whole library. The user can always widen it explicitly.
+    pub fn search_scope(&self) -> Scope {
+        match self {
+            ObjectRef::List(scope) | ObjectRef::Search(scope) => *scope,
+            _ => Scope::Library,
+        }
+    }
+    /// What may replace this object when it no longer exists on restore. Only the same
+    /// paper or attachment, never another one: a missing PDF becomes its paper, a split with
+    /// one missing side becomes the other side's PDF. Missing collections and papers have no
+    /// substitute (a collection search is not widened to the whole library behind the user).
+    pub fn restore_fallbacks(&self) -> Vec<ObjectRef> {
+        match self {
+            ObjectRef::Pdf(pdf) => vec![ObjectRef::Paper(pdf.paper)],
+            ObjectRef::Note { paper, .. } => vec![ObjectRef::Paper(*paper)],
+            ObjectRef::Split { left, right } => vec![ObjectRef::Pdf(*left), ObjectRef::Pdf(*right)],
+            _ => vec![],
+        }
+    }
+}
+
+/// Stable within a window session. Not persisted: a restored session gets new IDs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TabId(pub u64);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tab {
+    pub id: TabId,
+    pub object: ObjectRef,
+    pub pinned: bool,
+}
+
+/// How a request to show an object treats the existing tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenMode {
+    /// Focus the tab already showing the object, else open one after the active tab.
+    /// Opening a paper, PDF, note or link uses this.
+    Reuse,
+    /// Show the object in the active tab when both are browsing tabs (list/search) and the
+    /// active tab is not pinned; otherwise like `Reuse`. Tree and breadcrumb clicks use this.
+    Navigate,
+    /// "Open in new tab" / "Duplicate tab": a new tab even if one exists, for kinds that are
+    /// [`ObjectRef::duplicable`]; otherwise like `Reuse`.
+    NewTab,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabError {
+    /// [`MAX_TABS`] are open; the user closes one first.
+    Full,
+    UnknownTab,
+}
+
+/// Back/forward over the objects the user showed, across tabs. Execution of a step is the
+/// host's job (`Workspace::back` / `forward` do both).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct History {
+    entries: Vec<ObjectRef>,
+    /// Position of the current entry; meaningless while `entries` is empty.
+    index: usize,
+}
+
+impl History {
+    pub fn current(&self) -> Option<&ObjectRef> {
+        self.entries.get(self.index)
+    }
+    pub fn entries(&self) -> &[ObjectRef] {
+        &self.entries
+    }
+    pub fn can_go_back(&self) -> bool {
+        !self.entries.is_empty() && self.index > 0
+    }
+    pub fn can_go_forward(&self) -> bool {
+        self.index + 1 < self.entries.len()
+    }
+    /// Record that `object` is now shown. Showing the current entry again is not a step;
+    /// a new step drops the forward entries, and the oldest entry goes past [`MAX_HISTORY`].
+    pub fn visit(&mut self, object: ObjectRef) {
+        if self.current() == Some(&object) {
+            return;
+        }
+        if !self.entries.is_empty() {
+            self.entries.truncate(self.index + 1);
+        }
+        self.entries.push(object);
+        if self.entries.len() > MAX_HISTORY {
+            self.entries.remove(0);
+        }
+        self.index = self.entries.len() - 1;
+    }
+    fn step(&mut self, forward: bool) -> Option<ObjectRef> {
+        if forward && self.can_go_forward() {
+            self.index += 1;
+        } else if !forward && self.can_go_back() {
+            self.index -= 1;
+        } else {
+            return None;
+        }
+        self.current().cloned()
+    }
+    /// Drop entries for which `keep` is false (a deleted paper or collection), merging the
+    /// neighbours that become equal. The current position stays on the nearest older entry.
+    pub fn retain(&mut self, keep: impl Fn(&ObjectRef) -> bool) {
+        let mut entries = Vec::with_capacity(self.entries.len());
+        let mut index = 0;
+        for (i, entry) in self.entries.drain(..).enumerate() {
+            if keep(&entry) && entries.last() != Some(&entry) {
+                entries.push(entry);
+            }
+            if i == self.index {
+                index = entries.len().saturating_sub(1);
+            }
+        }
+        self.entries = entries;
+        self.index = index;
+    }
+}
+
+/// A window's tabs and its navigation history. The workspace is never empty: closing the
+/// last tab opens the Library list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Workspace {
+    tabs: Vec<Tab>,
+    active: TabId,
+    closed: Vec<(usize, ObjectRef, bool)>,
+    history: History,
+    next_id: u64,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        let mut workspace = Self {
+            tabs: vec![],
+            active: TabId(0),
+            closed: vec![],
+            history: History::default(),
+            next_id: 0,
+        };
+        let id = workspace.insert(0, ObjectRef::List(Scope::Library), false);
+        workspace.activate_tab(id);
+        workspace
+    }
+}
+
+impl Workspace {
+    pub fn tabs(&self) -> &[Tab] {
+        &self.tabs
+    }
+    pub fn active(&self) -> &Tab {
+        self.tab(self.active).expect("the active tab exists")
+    }
+    pub fn tab(&self, id: TabId) -> Option<&Tab> {
+        self.tabs.iter().find(|t| t.id == id)
+    }
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+    fn position(&self, id: TabId) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == id)
+    }
+    fn pinned_count(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+    fn insert(&mut self, at: usize, object: ObjectRef, pinned: bool) -> TabId {
+        self.next_id += 1;
+        let id = TabId(self.next_id);
+        self.tabs.insert(at, Tab { id, object, pinned });
+        id
+    }
+    fn activate_tab(&mut self, id: TabId) {
+        self.active = id;
+        let object = self.active().object.clone();
+        self.history.visit(object);
+    }
+    /// The first tab showing `object` (the active one wins).
+    pub fn find(&self, object: &ObjectRef) -> Option<TabId> {
+        if self.active().object == *object {
+            return Some(self.active);
+        }
+        self.tabs.iter().find(|t| t.object == *object).map(|t| t.id)
+    }
+    /// Show `object` according to `mode` and make it the active tab and history entry.
+    pub fn open(&mut self, object: ObjectRef, mode: OpenMode) -> Result<TabId, TabError> {
+        let duplicate = mode == OpenMode::NewTab && object.duplicable();
+        if !duplicate && let Some(id) = self.find(&object) {
+            self.activate_tab(id);
+            return Ok(id);
+        }
+        let active = self.active();
+        if mode == OpenMode::Navigate
+            && !active.pinned
+            && active.object.navigable()
+            && object.navigable()
+        {
+            let id = self.active;
+            let index = self.position(id).expect("the active tab exists");
+            self.tabs[index].object = object;
+            self.activate_tab(id);
+            return Ok(id);
+        }
+        if self.tabs.len() >= MAX_TABS {
+            return Err(TabError::Full);
+        }
+        let after_active = self
+            .position(self.active)
+            .map_or(self.tabs.len(), |i| i + 1);
+        let id = self.insert(after_active.max(self.pinned_count()), object, false);
+        self.activate_tab(id);
+        Ok(id)
+    }
+    pub fn activate(&mut self, id: TabId) -> Result<(), TabError> {
+        self.position(id).ok_or(TabError::UnknownTab)?;
+        self.activate_tab(id);
+        Ok(())
+    }
+    /// Close a tab. The right neighbour becomes active (else the left); the last tab is
+    /// replaced by the Library list. History entries are kept: Back can reopen the object.
+    pub fn close(&mut self, id: TabId) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = self.tabs.remove(index);
+        self.closed.push((index, tab.object, tab.pinned));
+        if self.closed.len() > MAX_CLOSED {
+            self.closed.remove(0);
+        }
+        if self.tabs.is_empty() {
+            let id = self.insert(0, ObjectRef::List(Scope::Library), false);
+            self.activate_tab(id);
+        } else if id == self.active {
+            let next = self.tabs[index.min(self.tabs.len() - 1)].id;
+            self.activate_tab(next);
+        }
+        Ok(())
+    }
+    /// Bring back the most recently closed tab at its old position (clamped). An object
+    /// that is open again in the meantime is focused instead of duplicated.
+    pub fn reopen_closed(&mut self) -> Option<TabId> {
+        let (index, object, pinned) = self.closed.pop()?;
+        if !object.duplicable()
+            && let Some(id) = self.find(&object)
+        {
+            self.activate_tab(id);
+            return Some(id);
+        }
+        if self.tabs.len() >= MAX_TABS {
+            self.closed.push((index, object, pinned));
+            return None;
+        }
+        let pinned_count = self.pinned_count();
+        let at = if pinned {
+            index.min(pinned_count)
+        } else {
+            index.clamp(pinned_count, self.tabs.len())
+        };
+        let id = self.insert(at, object, pinned);
+        self.activate_tab(id);
+        Some(id)
+    }
+    /// Pinned tabs stay at the start of the strip, are not navigated away by tree clicks and
+    /// are restored first. Pinning moves a tab to the end of the pinned group; unpinning to
+    /// the start of the unpinned group.
+    pub fn set_pinned(&mut self, id: TabId, pinned: bool) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let mut tab = self.tabs.remove(index);
+        tab.pinned = pinned;
+        let at = self.pinned_count();
+        self.tabs.insert(at, tab);
+        Ok(())
+    }
+    /// Move a tab within its group (pinned or unpinned); `to` is clamped to that group.
+    pub fn move_tab(&mut self, id: TabId, to: usize) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = self.tabs.remove(index);
+        let pinned = self.pinned_count();
+        let to = if tab.pinned {
+            to.min(pinned)
+        } else {
+            to.clamp(pinned, self.tabs.len())
+        };
+        self.tabs.insert(to, tab);
+        Ok(())
+    }
+    /// Back: show the previous history entry, focusing its tab or reopening it. Returns the
+    /// tab shown. Stepping does not record a new entry.
+    pub fn back(&mut self) -> Option<TabId> {
+        self.step(false)
+    }
+    pub fn forward(&mut self) -> Option<TabId> {
+        self.step(true)
+    }
+    fn step(&mut self, forward: bool) -> Option<TabId> {
+        let before = self.history.clone();
+        let object = self.history.step(forward)?;
+        let id = match self.find(&object) {
+            Some(id) => id,
+            None if self.tabs.len() < MAX_TABS => {
+                let at = self
+                    .position(self.active)
+                    .map_or(self.tabs.len(), |i| i + 1);
+                self.insert(at.max(self.pinned_count()), object, false)
+            }
+            None => {
+                self.history = before;
+                return None;
+            }
+        };
+        self.active = id;
+        Some(id)
+    }
+
+    /// What the window saves (private UI state, never library data).
+    pub fn snapshot(&self) -> SessionSnapshot {
+        SessionSnapshot {
+            version: SNAPSHOT_VERSION,
+            tabs: self
+                .tabs
+                .iter()
+                .map(|t| SavedTab {
+                    object: t.object.clone(),
+                    pinned: t.pinned,
+                })
+                .collect(),
+            active: self.position(self.active).unwrap_or(0),
+            history: self.history.entries.clone(),
+            history_index: self.history.index,
+        }
+    }
+
+    /// Rebuild a workspace from a saved session. `exists` answers from local state the host
+    /// already has (a read of the library through the daemon); restore itself never fetches
+    /// from the network, never writes and never renders. `extensions` lists the extension
+    /// kinds this build registers. `exists` is asked about single objects only (a split is
+    /// checked as its two PDFs). Every tab that cannot come back as it was is reported.
+    pub fn restore(
+        snapshot: &SessionSnapshot,
+        exists: impl Fn(&ObjectRef) -> bool,
+        extensions: &[&str],
+    ) -> Restored {
+        let mut notices = vec![];
+        if snapshot.version != SNAPSHOT_VERSION {
+            notices.push(RestoreNotice::UnsupportedVersion(snapshot.version));
+            return Restored {
+                workspace: Workspace::default(),
+                notices,
+            };
+        }
+        // A split exists when both of its PDFs do; the host only answers for single objects.
+        let available = |object: &ObjectRef| match object {
+            ObjectRef::Extension(e) => {
+                ExtensionRef::new(&e.kind, &e.key).is_some()
+                    && extensions.contains(&e.kind.as_str())
+                    && exists(object)
+            }
+            ObjectRef::Split { left, right } => {
+                exists(&ObjectRef::Pdf(*left)) && exists(&ObjectRef::Pdf(*right))
+            }
+            _ => exists(object),
+        };
+        let mut workspace = Workspace {
+            tabs: vec![],
+            active: TabId(0),
+            closed: vec![],
+            history: History::default(),
+            next_id: 0,
+        };
+        let mut active = None;
+        // Pinned tabs first, keeping the saved order inside each group.
+        let mut order: Vec<usize> = (0..snapshot.tabs.len()).collect();
+        order.sort_by_key(|&i| !snapshot.tabs[i].pinned);
+        for i in order {
+            let saved = &snapshot.tabs[i];
+            let object = if available(&saved.object) {
+                Some(saved.object.clone())
+            } else {
+                let substitute = saved
+                    .object
+                    .restore_fallbacks()
+                    .into_iter()
+                    .find(|o| available(o));
+                notices.push(match &substitute {
+                    Some(o) => RestoreNotice::Replaced(saved.object.clone(), o.clone()),
+                    None => RestoreNotice::Dropped(saved.object.clone()),
+                });
+                substitute
+            };
+            let Some(object) = object else { continue };
+            let existing = (!object.duplicable())
+                .then(|| workspace.tabs.iter().position(|t| t.object == object))
+                .flatten();
+            let index = match existing {
+                Some(index) => {
+                    workspace.tabs[index].pinned |= saved.pinned;
+                    index
+                }
+                None if workspace.tabs.len() >= MAX_TABS => {
+                    notices.push(RestoreNotice::Dropped(object));
+                    continue;
+                }
+                None => {
+                    let at = workspace.tabs.len();
+                    workspace.insert(at, object, saved.pinned);
+                    at
+                }
+            };
+            if i == snapshot.active {
+                active = Some(workspace.tabs[index].id);
+            }
+        }
+        // A merged pinned flag may have moved a tab out of its group: re-sort stably.
+        workspace.tabs.sort_by_key(|t| !t.pinned);
+        if workspace.tabs.is_empty() {
+            workspace.insert(0, ObjectRef::List(Scope::Library), false);
+        }
+        workspace.active = active.unwrap_or(workspace.tabs[0].id);
+        let index = snapshot
+            .history_index
+            .min(snapshot.history.len().saturating_sub(1));
+        workspace.history = History {
+            entries: snapshot.history.iter().take(MAX_HISTORY).cloned().collect(),
+            index: index.min(MAX_HISTORY - 1),
+        };
+        workspace.history.retain(|o| available(o));
+        let shown = workspace.active().object.clone();
+        workspace.history.visit(shown);
+        Restored { workspace, notices }
+    }
+}
+
+/// The saved form of a window session (private UI state; see the ADR for where it lives).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionSnapshot {
+    pub version: u8,
+    pub tabs: Vec<SavedTab>,
+    /// Index into `tabs`.
+    pub active: usize,
+    pub history: Vec<ObjectRef>,
+    pub history_index: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedTab {
+    pub object: ObjectRef,
+    pub pinned: bool,
+}
+
+/// Why a restored session differs from the saved one; the shell shows these once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RestoreNotice {
+    /// The object no longer exists (or its extension is not available) and has no substitute.
+    Dropped(ObjectRef),
+    /// The object no longer exists; the same paper's or attachment's object is shown instead.
+    Replaced(ObjectRef, ObjectRef),
+    UnsupportedVersion(u8),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restored {
+    pub workspace: Workspace,
+    pub notices: Vec<RestoreNotice>,
+}

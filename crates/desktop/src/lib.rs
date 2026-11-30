@@ -19,6 +19,8 @@ pub mod pdf_viewer;
 mod request_policy;
 pub mod search;
 pub mod service_client;
+/// #105 Application Shell contract: object IDs, tabs, history, restore and pane layout.
+pub mod shell;
 #[cfg(all(
     feature = "native-gpui",
     not(any(target_os = "macos", target_os = "linux"))
