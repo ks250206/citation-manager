@@ -98,7 +98,9 @@ impl ActionContext {
             (Focus::Pdf, Some(pdf), _) if pdf.text.is_some() => Group::PdfText,
             (Focus::Pdf, Some(_), _) => Group::Pdf,
             (Focus::Collections, _, Some(_)) => Group::Collection,
-            _ => match self.selected().len() {
+            // The list's papers (the host puts the open paper there when nothing is ticked,
+            // and in a Paper tab). A paper that is only open behind Settings is not offered.
+            _ => match self.papers.len() {
                 0 => Group::Nothing,
                 1 => Group::OnePaper,
                 _ => Group::Papers,

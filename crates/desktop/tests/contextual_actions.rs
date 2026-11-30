@@ -183,12 +183,14 @@ fn focus_decides_between_the_list_the_tree_and_the_pdf() {
     tree_with_papers.focus = Focus::Collections;
     tree_with_papers.collection = Some(collection(1));
     assert_eq!(tree_with_papers.group(), Group::Collection);
-    // Only the open paper (nothing ticked in the list, or a Paper tab): one paper.
+    // The toolbar follows the list's papers (the host lists the open paper there when
+    // nothing is ticked, and in a Paper tab). A paper only open behind the Settings tab
+    // gets no paper actions there, though "the selection" commands still reach it.
     let open_only = ActionContext {
         open_paper: Some(paper(A)),
         ..Default::default()
     };
-    assert_eq!(open_only.group(), Group::OnePaper);
+    assert_eq!(open_only.group(), Group::Nothing);
     assert_eq!(open_only.selected(), [paper(A)]);
 }
 
