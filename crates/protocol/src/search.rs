@@ -4,6 +4,7 @@
 //! `jobs::kinds::SEARCH_REBUILD`) and report the shared `JobStatus`.
 pub use cm_core::search::{
     extraction::{AttachmentExtraction, ExtractScope, ExtractionState, ExtractionSummary},
+    query,
     types::*,
 };
 use cm_domain::{AttachmentId, PaperId};

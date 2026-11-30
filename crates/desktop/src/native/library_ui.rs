@@ -36,76 +36,18 @@ impl LibraryView {
             cx.notify();
         }
     }
-    /// Enter/Search: full-text search when "Full text" is on, else the metadata filter.
-    pub(super) fn search_or_filter(&mut self, cx: &mut Context<Self>) {
-        if self.find_search.fulltext {
-            self.run_fulltext(cx);
-        } else {
-            self.filter(cx);
-        }
-    }
     pub(super) fn clear_filters(&mut self, cx: &mut Context<Self>) {
+        // #90 a Search tab's filters are its chips (its text stays).
+        if matches!(self.shell.active(), crate::shell::ObjectRef::Search(_))
+            && self.shell.route.is_none()
+        {
+            self.clear_search_chips(cx);
+            return;
+        }
         // The list's scope (Library, Trash, collection) is where it is, not a filter.
         let scope = crate::shell::Scope::of(&self.library.query.filter);
         self.library.query.filter = LibraryFilter::default();
         scope.apply(&mut self.library.query.filter);
-        for field in [
-            &self.search,
-            &self.author,
-            &self.year_from,
-            &self.year_to,
-            &self.paper_type,
-        ] {
-            field.update(cx, |f, cx| f.set_text(String::new(), cx));
-        }
-        self.year_error = false;
-        self.reload(cx);
-    }
-    pub(super) fn filter(&mut self, cx: &mut Context<Self>) {
-        let text = |field: &Entity<TextInput>| {
-            let text = field.read(cx).content.to_string();
-            if text.trim().is_empty() {
-                None
-            } else {
-                Some(text)
-            }
-        };
-        let mut filter = self.library.query.filter.clone();
-        filter.keyword = text(&self.search);
-        filter.author = text(&self.author);
-        filter.paper_type = text(&self.paper_type);
-        let year = |field: &Entity<TextInput>| -> Result<Option<i32>, ServiceError> {
-            text(field)
-                .map(|s| {
-                    s.parse().map_err(|_| {
-                        ServiceError::InvalidInput("Year filters require numbers".into())
-                    })
-                })
-                .transpose()
-        };
-        match (year(&self.year_from), year(&self.year_to)) {
-            (Ok(from), Ok(to)) => {
-                filter.year_from = from;
-                filter.year_to = to;
-            }
-            _ => {
-                self.year_error = true;
-                self.status("Year filters require numbers", true, cx);
-                return;
-            }
-        }
-        self.year_error = false;
-        let query = LibraryQuery {
-            filter: filter.clone(),
-            sort: self.library.query.sort,
-            after: None,
-            limit: 100,
-        };
-        if let Err(e) = query.validate() {
-            self.status(e.to_string(), true, cx);
-            return;
-        }
-        self.library.query = query;
         self.reload(cx);
     }
     /// #106 the content of a List or Search tab (the shell draws the navigation, the
@@ -127,7 +69,6 @@ impl LibraryView {
             || filter.paper_type.is_some()
             || filter.has_pdf.is_some()
             || !filter.tags.is_empty();
-        let scope = crate::shell::Scope::of(filter);
         div()
             .flex_1()
             .min_w_0()
@@ -135,89 +76,10 @@ impl LibraryView {
             .flex()
             .flex_col()
             .pt_2()
-            // Search tabs: the conditions besides the header's text (M6-7 replaces these
-            // with its filter chips).
+            // #90 Search tabs: what the search looks in, its filter chips and its scope.
             .when(search, |el| {
-                el.child(
-                    div()
-                        .px_3()
-                        .pb_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(div().w(px(130.)).child(self.author.clone()))
-                        .child(
-                            div().w(px(88.)).child(
-                                text_field(&self.year_from)
-                                    .error(self.year_error.then_some(""))
-                                    .build(),
-                            ),
-                        )
-                        .child(
-                            div().w(px(88.)).child(
-                                text_field(&self.year_to)
-                                    .error(self.year_error.then_some(""))
-                                    .build(),
-                            ),
-                        )
-                        .child(div().w(px(100.)).child(self.paper_type.clone()))
-                        .child(
-                            primary_button("apply", "Search", true)
-                                .on_click(cx.listener(|this, _, _, cx| this.search_or_filter(cx))),
-                        )
-                        .child(
-                            list_item("fulltext-mode", "Full text", self.find_search.fulltext)
-                                .flex_none()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.find_search.fulltext = !this.find_search.fulltext;
-                                    if this.find_search.fulltext {
-                                        this.run_fulltext(cx);
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            button("reset-filter", "Clear filters", filtered)
-                                .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
-                        ),
-                )
-                .child(
-                    div()
-                        .px_3()
-                        .pb_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(hint(format!(
-                            "Searching in {} · {} found",
-                            match scope {
-                                crate::shell::Scope::Library => "the whole library".to_string(),
-                                other => self.object_title(&crate::shell::ObjectRef::List(other)),
-                            },
-                            crate::library::papers_count(self.library.papers.len()),
-                        )))
-                        .when(scope != crate::shell::Scope::Library, |el| {
-                            el.child(
-                                Button::new("search-whole-library", "Search the whole library instead")
-                                    .ghost()
-                                    .tip(Tip::command(crate::commands::shell_ids::SEARCH_ALL))
-                                    .build()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.shell.search_all = true;
-                                        this.header_search(cx);
-                                    })),
-                            )
-                        })
-                        .child(
-                            div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(hint(
-                                if self.find_search.fulltext {
-                                    "↩ full text: titles, abstracts, notes, PDF text · \"phrase\" tag: year: doi: collection:"
-                                } else {
-                                    "↩ to search · metadata only · literal keywords · direct collection membership"
-                                },
-                            )),
-                        ),
-                )
+                el.child(self.search_bar(cx))
+                    .child(self.search_scope_line(cx))
             })
             .when(!search && filtered, |el| {
                 el.child(
@@ -234,8 +96,12 @@ impl LibraryView {
                         ),
                 )
             })
-            .when(!self.find_search.fulltext, |el| el.child(self.table(cx)))
-            .when(self.find_search.fulltext, |el| el.child(self.search_results(cx)))
+            .when(!(search && self.find_search.fulltext), |el| {
+                el.child(self.table(cx))
+            })
+            .when(search && self.find_search.fulltext, |el| {
+                el.child(self.unified_results(cx))
+            })
     }
     fn table(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         use crate::columns::{self, ColumnKind};

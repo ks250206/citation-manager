@@ -41,6 +41,12 @@ pub(super) enum MenuAction {
     Pin(crate::shell::TabId, bool),
     Duplicate(crate::shell::TabId),
     Close(crate::shell::TabId),
+    /// #90 add a picked filter chip to the search (a picked tag again removes it).
+    SearchChip(crate::search::unified::Chip),
+    /// #90 open the editor of a typed chip (Year, Type, Author).
+    SearchEditChip(crate::search::unified::ChipKind),
+    /// #90 run a search from the history again.
+    SearchRecall(crate::search::unified::SearchSpec),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +68,9 @@ pub(super) enum MenuKind {
     Import,
     Tags,
     Export,
+    /// #90 the search's "+ Filter" list and the search history.
+    SearchFilter,
+    SearchHistory,
 }
 
 pub(super) struct OpenMenu {
@@ -147,6 +156,8 @@ impl LibraryView {
                     .checked(self.library.query.filter.has_pdf == choice)
                 })
                 .collect(),
+            MenuKind::SearchFilter => self.search_filter_entries(),
+            MenuKind::SearchHistory => self.search_history_entries(),
             MenuKind::Row => self.row_entries(),
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
@@ -432,6 +443,9 @@ impl LibraryView {
             | MenuAction::Pin(..)
             | MenuAction::Duplicate(_)
             | MenuAction::Close(_) => self.run_shell_menu_action(action, cx),
+            MenuAction::SearchChip(chip) => self.add_search_chip(chip, cx),
+            MenuAction::SearchEditChip(kind) => self.edit_search_chip(kind, window, cx),
+            MenuAction::SearchRecall(spec) => self.recall_search(spec, cx),
             MenuAction::HasPdf(choice) => {
                 self.library.query.filter.has_pdf = choice;
                 self.reload(cx);

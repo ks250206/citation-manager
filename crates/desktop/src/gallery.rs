@@ -70,7 +70,7 @@ impl Group {
             Group::Buttons => "button · icon · checkbox",
             Group::Navigation => "tabs · tree_item · breadcrumb · section_header · toolbar",
             Group::Menus => "menu · context_menu · combobox · popover · tooltip",
-            Group::Inputs => "text_input · combobox",
+            Group::Inputs => "text_input · combobox · filter_chip",
             Group::Feedback => "toast · dialog · empty_state · loading_state",
             Group::Layout => "splitter · toolbar",
         }
@@ -675,6 +675,20 @@ impl Gallery {
                     .child(div().w(px(260.)).child(c::text_field(&self.field_empty).build()))
                     .child(c::combobox("cb-type", "Type", "Article", false, true).build())
                     .child(c::primary_button("in-search", "Search", true)),
+            )
+            .child(label("filter_chip (#90): normal, focus; the label edits it, × removes it"))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(c::filter_chip("chip-year", "2020–2024").build(|_, _, _| {}, |_, _, _| {}))
+                    .child(c::filter_chip("chip-pdf", "Has PDF").build(|_, _, _| {}, |_, _, _| {}))
+                    .child(
+                        c::filter_chip("chip-tag", "#battery")
+                            .look(Look::Focus)
+                            .build(|_, _, _| {}, |_, _, _| {}),
+                    ),
             )
     }
 

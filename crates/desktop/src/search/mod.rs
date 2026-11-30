@@ -1,6 +1,8 @@
 //! Framework-free cross search (#21): request building from the current library scope,
 //! result presentation (snippets, sources, coverage notices) and in-PDF find over the
 //! viewer's character layer.
+pub mod unified;
+
 use cm_protocol::{
     attachments::PageChar,
     domain::CollectionId,

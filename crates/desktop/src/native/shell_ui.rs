@@ -29,8 +29,12 @@ const EXTENSIONS: &[&str] = &[];
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct ListView {
     filter: LibraryFilter,
-    /// Search tabs only: keyword, author, year from / to, type.
-    texts: [String; 5],
+    /// #90 Search tabs only: the query, the keyboard cursor, the open page groups and the
+    /// scroll offset (the view state M6-11 stores with the tab).
+    search: crate::search::unified::SearchViewState,
+    /// The query was run with ↩, so showing the tab again runs its short terms too.
+    confirmed: bool,
+    /// The tab shows the results pane (its query has text), not the paper table.
     fulltext: bool,
     /// The full-text search these texts last ran (first page); the shared results are
     /// rerun on activation when they belong to another view.
@@ -97,8 +101,8 @@ pub(super) struct ShellState {
     /// The drawers of a narrow window (ADR §9).
     pub(super) inspector_drawer: bool,
     pub(super) tree_drawer: bool,
-    /// The header search covers the whole library instead of the active scope (⇧⌘F).
-    pub(super) search_all: bool,
+    /// #90 the header's scope chip: the place being browsed, or the whole library (⇧⌘F).
+    pub(super) search_scope: crate::search::unified::ScopeChip,
     /// Paper titles seen in this session, for tabs, breadcrumbs, Recents and Favorites.
     names: HashMap<PaperId, String>,
     /// Annotations of papers that have Note tabs.
@@ -131,7 +135,7 @@ impl ShellState {
             panes: SavedPanes::default(),
             inspector_drawer: false,
             tree_drawer: false,
-            search_all: false,
+            search_scope: Default::default(),
             names: HashMap::new(),
             notes: HashMap::new(),
             restoring: Some(Restoring::default()),
@@ -199,7 +203,7 @@ impl LibraryView {
             .find(|c| c.id == id)
             .map_or_else(|| "Collection".into(), |c| c.name.clone())
     }
-    fn scope_name(&self, scope: Scope) -> String {
+    pub(super) fn scope_name(&self, scope: Scope) -> String {
         match scope {
             Scope::Library => "All papers".into(),
             Scope::Trash => "Trash".into(),
@@ -301,29 +305,39 @@ impl LibraryView {
             }
             _ => {}
         }
-        // The header search shows the active search's text and nothing elsewhere.
+        // The header search shows the active search's query and nothing elsewhere; replies
+        // still on their way for the tab that was shown are dropped (#90).
+        self.shell.search_scope.follow(&object);
         if !matches!(object, ObjectRef::Search(_)) {
+            self.find_search.inc.cancel();
+            self.find_search.spec = Default::default();
+            self.find_search.confirmed = false;
+            self.find_search.chip_edit = None;
+            self.find_search.waiting = search_ui::Waiting::None;
+            self.find_search.fulltext = false;
             self.search
                 .update(cx, |f, cx| f.set_text(String::new(), cx));
         }
         self.shell.recents.record(&object);
     }
-    fn capture_view(&self, cx: &App) -> ListView {
-        let text = |f: &Entity<TextInput>| f.read(cx).content.to_string();
+    fn capture_view(&self, _cx: &App) -> ListView {
         let search = matches!(self.shell.active(), ObjectRef::Search(_));
+        let s = &self.find_search;
         ListView {
             filter: self.library.query.filter.clone(),
-            texts: if search {
-                [
-                    text(&self.search),
-                    text(&self.author),
-                    text(&self.year_from),
-                    text(&self.year_to),
-                    text(&self.paper_type),
-                ]
+            search: if search {
+                let mut expanded: Vec<PaperId> = s.expanded.iter().copied().collect();
+                expanded.sort_by_key(|p| p.0);
+                crate::search::unified::SearchViewState {
+                    spec: s.spec.clone(),
+                    cursor: s.cursor.clone(),
+                    expanded,
+                    scroll: -f32::from(s.scroll.offset().y),
+                }
             } else {
                 Default::default()
             },
+            confirmed: search && s.confirmed,
             fulltext: search && self.find_search.fulltext,
             request: self
                 .find_search
@@ -344,18 +358,6 @@ impl LibraryView {
         // The object decides the scope, whatever the remembered filter says.
         object.search_scope().apply(&mut view.filter);
         let search = matches!(object, ObjectRef::Search(_));
-        let fields = [
-            &self.search,
-            &self.author,
-            &self.year_from,
-            &self.year_to,
-            &self.paper_type,
-        ];
-        for (field, text) in fields.into_iter().zip(view.texts.clone()) {
-            let text = if search { text } else { String::new() };
-            field.update(cx, |f, cx| f.set_text(text, cx));
-        }
-        self.year_error = false;
         self.find_search.fulltext = search && view.fulltext;
         self.library.restore_selection(view.selected);
         let changed = self.library.query.filter != view.filter;
@@ -363,16 +365,39 @@ impl LibraryView {
         if changed || self.library.papers.is_empty() {
             self.reload_list(cx);
         }
-        // The full-text results are shared by every view: show this view's search, not the
-        // last one run (same filter or not).
-        match crate::search::on_activate(
-            self.find_search.fulltext,
-            view.request.as_ref(),
-            self.find_search.request.as_ref(),
-        ) {
-            crate::search::Activation::Keep => {}
-            crate::search::Activation::Rerun(request) => self.rerun_fulltext(request, cx),
-            crate::search::Activation::Clear => self.clear_fulltext(),
+        if search {
+            // #90 the tab's own query, cursor, open groups and scroll offset.
+            let state = view.search;
+            if self.search.read(cx).content.as_ref() != state.spec.text {
+                let text = state.spec.text.clone();
+                self.search.update(cx, |f, cx| f.set_text(text, cx));
+            }
+            self.find_search.expanded = state.expanded_set();
+            self.find_search.cursor = state.cursor;
+            self.find_search.spec = state.spec;
+            self.find_search.confirmed = view.confirmed;
+            self.find_search.chip_edit = None;
+            // The full-text results are shared by every view: show this view's search, not
+            // the last one run (same filter or not), and never one still on its way for
+            // another tab.
+            let keep = view.request.is_some()
+                && crate::search::on_activate(
+                    self.find_search.fulltext,
+                    view.request.as_ref(),
+                    self.find_search.request.as_ref(),
+                ) == crate::search::Activation::Keep
+                && !self.find_search.loading
+                && self.find_search.waiting == search_ui::Waiting::None
+                && self.find_search.fulltext;
+            if keep {
+                self.find_search.inc.cancel();
+                self.find_search
+                    .scroll
+                    .set_offset(point(px(0.), px(-state.scroll)));
+            } else {
+                self.find_search.restore_scroll = Some(state.scroll);
+                self.execute_search(cx);
+            }
         }
         self.shell.sync_editor = true;
         self.sync_list_editor(cx);
@@ -552,35 +577,49 @@ impl LibraryView {
         self.remember_names();
         self.shell_open(ObjectRef::Note { paper, annotation }, OpenMode::Reuse, cx);
     }
-    /// ⌘F / the header search's ↩: search the active scope (or the whole library) in the
-    /// Search tab for that scope.
-    pub(super) fn header_search(&mut self, cx: &mut Context<Self>) {
-        let text = self.search.read(cx).content.to_string();
-        let scope = self.header_scope();
-        let target = ObjectRef::Search(scope);
-        if *self.shell.active() != target {
-            let carry = self.capture_view(cx);
-            self.shell_open(target, OpenMode::Reuse, cx);
-            // A new search keeps the conditions of the list it was started from.
-            if carry.filter.has_pdf.is_some() && self.library.query.filter.has_pdf.is_none() {
-                self.library.query.filter.has_pdf = carry.filter.has_pdf;
-            }
-            self.search.update(cx, |f, cx| f.set_text(text, cx));
-        }
-        self.search_or_filter(cx);
+    /// #90 show `target` (a Search tab) with the box's query: the tab is opened or reused and
+    /// its query replaced by this one (its cursor, groups and scroll start over); showing it
+    /// runs the search.
+    pub(super) fn open_search_tab(&mut self, target: ObjectRef, cx: &mut Context<Self>) {
+        let mut view = self
+            .shell
+            .views
+            .get(&target)
+            .cloned()
+            .unwrap_or_else(|| ListView::for_object(&target));
+        view.search = crate::search::unified::SearchViewState {
+            spec: self.find_search.spec.clone(),
+            ..Default::default()
+        };
+        view.confirmed = self.find_search.confirmed;
+        // The library list behind it follows the chips (shown when the text is cleared).
+        view.filter = crate::search::unified::list_filter(&view.search.spec, target.search_scope());
+        view.fulltext = !view.search.spec.is_blank();
+        // Never the results of the query the tab showed before: showing it searches again.
+        view.request = None;
+        self.shell.views.insert(target.clone(), view);
+        self.shell_open(target, OpenMode::Reuse, cx);
     }
     /// The scope the header search would use now.
     pub(super) fn header_scope(&self) -> Scope {
-        if self.shell.search_all {
-            Scope::Library
-        } else {
-            self.shell.active().search_scope()
-        }
+        self.shell.search_scope.scope()
     }
+    /// The scope chip (or ⇧⌘F in the box): the whole library or back to the place being
+    /// browsed. A query in the box (or an open Search tab) is searched again there at once,
+    /// in that scope's Search tab: results never carry over from the other scope.
     pub(super) fn toggle_search_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shell.search_all = !self.shell.search_all;
+        self.shell.search_scope.toggle();
         self.search.focus_handle(cx).focus(window, cx);
+        self.rescope_search(cx);
         cx.notify();
+    }
+    pub(super) fn rescope_search(&mut self, cx: &mut Context<Self>) {
+        self.find_search.spec.text = self.search.read(cx).content.to_string();
+        if !self.find_search.spec.is_empty() || matches!(self.shell.active(), ObjectRef::Search(_))
+        {
+            self.find_search.inc.now();
+            self.run_search(cx);
+        }
     }
     /// ⌘2 / Search in the navigation: show the open search for the current scope, or focus
     /// the search box.
@@ -1128,6 +1167,12 @@ impl LibraryView {
         self.shell.recents = recents;
         self.shell.collapsed.extend(restored.collapsed);
         self.shell.panes = restored.panes;
+        // Searches run before the restore finished stay newest.
+        let mut history = restored.search_history;
+        for spec in self.find_search.history.entries().iter().rev() {
+            history.record(spec);
+        }
+        self.find_search.history = history;
         let notices = restored.notices;
         if !touched {
             for SavedSelection { object, papers } in restored.selections {
@@ -1222,6 +1267,7 @@ impl LibraryView {
             collapsed,
             selections,
             panes: self.shell.panes,
+            search_history: self.find_search.history.clone(),
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).
@@ -1255,11 +1301,6 @@ impl LibraryView {
         let compact = width < 900.;
         let history = self.shell.workspace.history();
         let menu_open = |kind| self.menu.as_ref().is_some_and(|m| m.kind == kind);
-        let scope = self.header_scope();
-        let scope_label = match scope {
-            Scope::Library => "All library".to_string(),
-            other => format!("In: {}", self.scope_name(other)),
-        };
         toolbar("header", "Global header", Edge::Top)
             .px_2()
             .bg(rgb(tok().sidebar))
@@ -1280,29 +1321,8 @@ impl LibraryView {
                     .on_click(cx.listener(|this, _, w, cx| this.history_step(true, w, cx))),
             )
             .child(div().flex_1().min_w(px(8.)))
-            // The search slot (ADR §5): one box, its scope chip, ⌘F / ⇧⌘F.
-            .child(
-                div()
-                    .id("search-slot")
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .flex_shrink(1.)
-                    .min_w(px(180.))
-                    .w(px(520.))
-                    .child(
-                        Button::new("search-scope", scope_label)
-                            .trailing(Icon::ChevronDown)
-                            .selected(self.shell.search_all)
-                            .tip(Tip::command(sh::SEARCH_ALL))
-                            .build()
-                            .flex_none()
-                            .max_w(px(180.))
-                            .overflow_hidden()
-                            .on_click(cx.listener(|this, _, w, cx| this.toggle_search_all(w, cx))),
-                    )
-                    .child(div().flex_1().min_w_0().child(self.search.clone())),
-            )
+            // The search slot (ADR §5): one box, its scope chip, ⌘F / ⇧⌘F (#90).
+            .child(self.search_slot(cx))
             .child(div().flex_1().min_w(px(8.)))
             .child(
                 Button::new("commands", if compact { "" } else { "Commands" })
@@ -1552,7 +1572,15 @@ impl LibraryView {
             })
             .children(self.organization.tags.iter().enumerate().map(|(i, t)| {
                 let id = t.id;
-                let on = filter.tags.contains(&id);
+                let on = if matches!(self.shell.active(), ObjectRef::Search(_)) {
+                    self.find_search
+                        .spec
+                        .chips
+                        .iter()
+                        .any(|c| matches!(c, crate::search::unified::Chip::Tag { id: t, .. } if *t == id))
+                } else {
+                    filter.tags.contains(&id)
+                };
                 list_icon_item(
                     ("tag", i),
                     crate::ui::icons::checkbox(on),
@@ -1560,6 +1588,23 @@ impl LibraryView {
                     on,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    // #90 in a Search tab a tag is one of its filter chips.
+                    if this.shell.route.is_none()
+                        && matches!(this.shell.active(), ObjectRef::Search(_))
+                    {
+                        let name = this
+                            .organization
+                            .tags
+                            .iter()
+                            .find(|t| t.id == id)
+                            .map(|t| t.name.clone())
+                            .unwrap_or_default();
+                        this.add_search_chip(
+                            crate::search::unified::Chip::Tag { id, name },
+                            cx,
+                        );
+                        return;
+                    }
                     // Tags filter the list shown: from another tab, show the last list first.
                     this.show_library(cx);
                     if let Some(n) = this.library.query.filter.tags.iter().position(|t| *t == id) {
@@ -2091,26 +2136,29 @@ impl LibraryView {
                 )
             })
             .when(browsing, |el| {
-                el.child(
-                    combobox(
-                        "has-pdf",
-                        "PDF",
-                        library_ui::has_pdf_label(filter.has_pdf),
-                        self.menu
-                            .as_ref()
-                            .is_some_and(|m| m.kind == menu_ui::MenuKind::HasPdf),
-                        true,
+                // #90 a Search tab says "PDF" with its filter chips instead.
+                el.when(!matches!(self.shell.active(), ObjectRef::Search(_)), |el| {
+                    el.child(
+                        combobox(
+                            "has-pdf",
+                            "PDF",
+                            library_ui::has_pdf_label(filter.has_pdf),
+                            self.menu
+                                .as_ref()
+                                .is_some_and(|m| m.kind == menu_ui::MenuKind::HasPdf),
+                            true,
+                        )
+                        .build()
+                        .flex_none()
+                        .on_click(cx.listener(
+                            |this, event: &ClickEvent, window, cx| {
+                                let position =
+                                    point(event.position().x - px(8.), event.position().y + px(8.));
+                                this.open_menu(menu_ui::MenuKind::HasPdf, position, window, cx);
+                            },
+                        )),
                     )
-                    .build()
-                    .flex_none()
-                    .on_click(cx.listener(
-                        |this, event: &ClickEvent, window, cx| {
-                            let position =
-                                point(event.position().x - px(8.), event.position().y + px(8.));
-                            this.open_menu(menu_ui::MenuKind::HasPdf, position, window, cx);
-                        },
-                    )),
-                )
+                })
                 .child(
                     Button::new("view-menu", if narrow { "" } else { "View" })
                         .icon(Icon::Settings)
