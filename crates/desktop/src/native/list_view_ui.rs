@@ -238,6 +238,15 @@ impl LibraryView {
         let width = self.list_width(window);
         let m = dims();
         let grid = Grid::new(form, width, m.gap);
+        // Cards per row changed (a resize, a pane toggled): each list item now holds other
+        // papers, so keep the first visible paper at the top instead of the old item offset.
+        if grid.per_item != self.lists.grid.per_item
+            && self.lists.grid.form == form
+            && self.lists.pending_scroll.is_none()
+            && self.lists.visible.start > 0
+        {
+            self.lists.pending_scroll = Some((self.lists.visible.start, ScrollStrategy::Top, true));
+        }
         self.lists.grid = grid;
         match self.lists.pending_scroll.take() {
             Some((index, strategy, true)) => self

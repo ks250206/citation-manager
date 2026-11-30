@@ -896,12 +896,12 @@ impl LibraryView {
             );
             self.library.refresh(keep)
         } else {
-            // A new list starts at the top, unless a saved position is being restored; what
-            // was on screen belonged to the old list (it must not trigger prefetching).
+            // A new list starts at the top; what was on screen belonged to the old list (it
+            // must not trigger prefetching), and so does a position still being restored for
+            // it. A tab switch installs the new list's own saved position right after this.
             self.lists.visible = 0..0;
-            if self.lists.restore.is_none() {
-                self.scroll_to_top_row(0);
-            }
+            self.lists.restore = None;
+            self.scroll_to_top_row(0);
             self.library.reload()
         };
         self.call(Lane::Query, Event::Query, |c, done| c.query(query, done));
