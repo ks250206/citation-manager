@@ -61,17 +61,23 @@ impl LibraryView {
     }
     /// Follow keyboard focus into the content regions. The toolbar, menus, the palette and
     /// the header keep the region that had it, so their actions stay those of the list,
-    /// the tree or the PDF the person was working in.
+    /// the tree or the PDF the person was working in. A region frame that F6 only passes
+    /// through (the Inspector or tree container itself) does not count: F6 from the list
+    /// to the toolbar must not turn the toolbar into the tree's.
     pub(super) fn update_action_focus(&mut self, window: &Window, cx: &App) {
         let pdf_shown = self.viewer.is_some() && self.settings.details_tab == "PDF";
-        let in_inspector = self.shell.inspector_focus.contains_focused(window, cx);
+        let focused = window.focused(cx);
+        let inside = |handle: &FocusHandle| {
+            handle.contains_focused(window, cx) && focused.as_ref() != Some(handle)
+        };
+        let in_inspector = inside(&self.shell.inspector_focus);
         // The pages, the viewer's own toolbar or its find / note fields: the PDF.
         let region =
             if pdf_shown && (in_inspector || self.viewer_focus.contains_focused(window, cx)) {
                 Some(Focus::Pdf)
             } else if self.table_focus.contains_focused(window, cx) || in_inspector {
                 Some(Focus::List)
-            } else if self.shell.nav_focus.contains_focused(window, cx) {
+            } else if inside(&self.shell.tree_focus) {
                 Some(Focus::Collections)
             } else {
                 None
@@ -122,16 +128,16 @@ impl LibraryView {
         let action = self.action_context();
         match action.group() {
             Group::Pdf => Some(format!(
-                "PDF, page {}",
+                "PDF · page {}",
                 self.viewer.as_ref().map_or(1, |v| v.current_page() + 1)
             )),
-            Group::PdfText => Some("text selected in the PDF".into()),
+            Group::PdfText => Some("PDF · text selected".into()),
             Group::Collection => action.collection.and_then(|id| {
                 self.organization
                     .collections
                     .iter()
                     .find(|c| c.id == id)
-                    .map(|c| format!("collection “{}”", c.name))
+                    .map(|c| format!("Collection “{}”", c.name))
             }),
             _ => None,
         }

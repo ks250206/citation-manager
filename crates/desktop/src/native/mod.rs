@@ -379,7 +379,8 @@ impl LibraryView {
             find: search_ui::FindState::new(cx),
             pdf_export: Default::default(),
             pending_jump: None,
-            viewer_focus: cx.focus_handle(),
+            // #107 a tab stop, so Tab reaches the pages (and the PDF actions) from the keyboard.
+            viewer_focus: cx.focus_handle().tab_stop(true),
             page_input: cx.new(|cx| TextInput::new("Page", cx)),
             api: Default::default(),
             api_inputs: api_ui::ApiInputs::new(cx),
@@ -1044,15 +1045,6 @@ impl LibraryView {
         self.move_field(true, window, cx);
     }
     fn move_field(&self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // #107 in the context toolbar Tab / ⇧Tab move between its controls (as ←/→ do).
-        if self.shell.toolbar_focus.contains_focused(window, cx) {
-            if back {
-                window.focus_prev(cx);
-            } else {
-                window.focus_next(cx);
-            }
-            return;
-        }
         let fields = if self.screen == Screen::Pdf {
             &self.pdf_fields
         } else {
@@ -1062,6 +1054,18 @@ impl LibraryView {
             .iter()
             .position(|f| f.focus_handle(cx).is_focused(window))
         else {
+            // #107 outside the metadata fields, Tab / ⇧Tab move between the controls of
+            // the context toolbar (as ←/→ do) and of the Inspector (its tabs, the PDF
+            // viewer's controls and pages), so both are operable from the keyboard.
+            if self.shell.toolbar_focus.contains_focused(window, cx)
+                || self.shell.inspector_focus.contains_focused(window, cx)
+            {
+                if back {
+                    window.focus_prev(cx);
+                } else {
+                    window.focus_next(cx);
+                }
+            }
             return;
         };
         let next = if back {

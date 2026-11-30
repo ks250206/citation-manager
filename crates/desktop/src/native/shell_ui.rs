@@ -104,6 +104,8 @@ pub(super) struct ShellState {
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
     sync_editor: bool,
     pub(super) nav_focus: FocusHandle,
+    /// #107 the collection tree inside the navigation (its rows are the collection context).
+    pub(super) tree_focus: FocusHandle,
     pub(super) tabs_focus: FocusHandle,
     pub(super) toolbar_focus: FocusHandle,
     pub(super) inspector_focus: FocusHandle,
@@ -129,6 +131,7 @@ impl ShellState {
             save_due: None,
             sync_editor: false,
             nav_focus: cx.focus_handle(),
+            tree_focus: cx.focus_handle(),
             tabs_focus: cx.focus_handle(),
             toolbar_focus: cx.focus_handle(),
             inspector_focus: cx.focus_handle(),
@@ -1379,6 +1382,7 @@ impl LibraryView {
             })
             .child(
                 tree("collection-tree", "Collections")
+                    .track_focus(&self.shell.tree_focus)
                     .flex()
                     .flex_col()
                     .gap(px(2.))
@@ -1933,7 +1937,7 @@ impl LibraryView {
                 Kind::Extension => "Extension",
             },
         };
-        let mut summary = if browsing {
+        let summary = if browsing {
             format!(
                 "{screen} · in {} · {}",
                 self.scope_name(object.search_scope()),
@@ -1945,10 +1949,9 @@ impl LibraryView {
         } else {
             screen.to_string()
         };
-        // #107 say what the actions act on when it is not the list selection.
-        if let Some(focus) = self.context_summary() {
-            summary = format!("{summary} · {focus}");
-        }
+        // #107 when the actions are for the PDF or a collection, say that instead (the
+        // list's own summary would describe a selection the actions do not use).
+        let summary = self.context_summary().unwrap_or(summary);
         let target = self.favorite_target();
         let starred = target
             .as_ref()
