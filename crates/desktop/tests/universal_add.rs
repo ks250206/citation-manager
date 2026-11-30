@@ -704,6 +704,11 @@ fn bibtex_detection_is_linear_in_the_paste() {
     assert!(!matches!(classify(&line), Input::Bibliography { .. }));
     let lines = "@\n".repeat(1 << 19);
     assert!(!matches!(classify(&lines), Input::Bibliography { .. }));
+    // Long bracket runs and huge DOI lists are refused without quadratic work.
+    let brackets = "(".repeat(64 << 10);
+    assert!(!matches!(classify(&brackets), Input::Dois(_)));
+    let many: String = (0..80_000).map(|n| format!("10.1/{n}\n")).collect();
+    assert!(matches!(classify(&many), Input::Unrecognized(r) if r.contains("More than 20")));
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     // Entries still count only at line starts, without @comment / @string / @preamble.
     let bib = "@article{a, title={x}}\n  @book(b, title={y})\n@comment{z}\nsee @misc{c}\n";

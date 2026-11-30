@@ -133,17 +133,17 @@ pub fn classify(text: &str) -> Input {
     };
     let items: Option<Vec<DoiItem>> = tokens.iter().map(|t| doi_item(t)).collect();
     if let Some(items) = items {
+        // Stops at the first DOI past the limit, so a huge list costs no quadratic work.
         let mut unique: Vec<DoiItem> = Vec::new();
         for item in items {
             if !unique.iter().any(|u| u.doi == item.doi) {
+                if unique.len() == MAX_DOIS {
+                    return Input::Unrecognized(format!(
+                        "More than {MAX_DOIS} DOIs: add at most {MAX_DOIS} at a time, or import a BibTeX / RIS file."
+                    ));
+                }
                 unique.push(item);
             }
-        }
-        if unique.len() > MAX_DOIS {
-            return Input::Unrecognized(format!(
-                "{} DOIs: add at most {MAX_DOIS} at a time, or import a BibTeX / RIS file.",
-                unique.len()
-            ));
         }
         return Input::Dois(unique);
     }
@@ -228,6 +228,9 @@ fn ris_records(text: &str) -> usize {
         .count()
 }
 
+/// The longest token read as a DOI or link (longer ones are not identifiers).
+const MAX_TOKEN_BYTES: usize = 4096;
+
 /// A pasted token without what wraps or ends it in prose: trailing `.`, `,`, `;`, a pair of
 /// brackets around the whole token, and an unmatched closing bracket. Brackets that belong
 /// to the identifier (`10.12.34/A(B)`) stay.
@@ -261,8 +264,12 @@ fn unwrap_token(token: &str) -> &str {
 /// One token as a DOI to look up: a DOI in any accepted spelling, an arXiv identifier or
 /// link, or a web link whose path holds a DOI.
 pub fn doi_item(token: &str) -> Option<DoiItem> {
+    // Bounded before unwrapping, which counts brackets per step.
+    if token.len() > MAX_TOKEN_BYTES {
+        return None;
+    }
     let token = unwrap_token(token);
-    if token.is_empty() || token.len() > 4096 {
+    if token.is_empty() {
         return None;
     }
     if let Some(id) = arxiv_id(token) {
