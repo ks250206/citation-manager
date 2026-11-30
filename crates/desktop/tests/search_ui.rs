@@ -189,6 +189,26 @@ fn find_on_a_page_of_expanding_text_is_bounded() {
     let names = "صلى الله عليه وسلم";
     assert!(count_in_text(&text, names) > 0);
     assert!(count_in_text(&text, names) <= cm_desktop::search::MAX_MATCHES_PER_PAGE);
+    // Highlights and counts cut at the same normalized byte: a match past the bound is in
+    // neither (㍿ is 3 bytes and expands to 12).
+    let late = format!("{}needle", "㍿".repeat(34_000));
+    let late_chars: Vec<PageChar> = late
+        .chars()
+        .map(|c| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: 0.0,
+                bottom: 0.0,
+                right: 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    assert_eq!(count_in_text(&late, "needle"), 0);
+    assert!(find_in_page(&late_chars, "needle").is_empty());
+    let early = format!("{}needle", "㍿".repeat(100));
+    assert_eq!(count_in_text(&early, "needle"), 1);
 }
 
 #[test]
