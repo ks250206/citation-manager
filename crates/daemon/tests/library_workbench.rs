@@ -699,3 +699,37 @@ fn explicit_attachment_preserves_bibliography_cancel_is_partial_and_reopen_edits
     assert_eq!(saved.title, "Later metadata correction");
     assert_eq!(saved.bibliography.doi.as_deref(), Some("10.1234/confirmed"));
 }
+
+/// #106 `ui-session.json`: stored beside the settings under the same private-file rules,
+/// absent until saved, bounded, and never written through a link.
+#[test]
+fn window_session_is_private_bounded_and_never_follows_links() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let path = root.join("library");
+    let client = InProcessLibraryClient::start(path.clone()).unwrap();
+    call(|done| client.load_settings(done)).unwrap();
+    assert_eq!(call(|done| client.load_session(done)).unwrap(), None);
+    let text = r#"{"version":1}"#.to_string();
+    call(|done| client.save_session(text.clone(), done)).unwrap();
+    let file = path.join("ui-session.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(call(|done| client.load_session(done)).unwrap(), Some(text));
+    let big = "x".repeat(cm_protocol::settings::MAX_SESSION_BYTES + 1);
+    assert!(call(|done| client.save_session(big, done)).is_err());
+    std::fs::remove_file(&file).unwrap();
+    let outside = root.join("untouched");
+    std::fs::write(&outside, b"sentinel").unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, &file).unwrap();
+        assert!(call(|done| client.save_session("{}".into(), done)).is_err());
+        assert!(call(|done| client.load_session(done)).is_err());
+        assert_eq!(std::fs::read(&outside).unwrap(), b"sentinel");
+    }
+}

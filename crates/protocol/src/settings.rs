@@ -68,6 +68,11 @@ impl Density {
 fn enabled() -> bool {
     true
 }
+/// #106 Upper bound of the private window session (`ui-session.json` beside the settings
+/// file: tabs, back/forward history, Recents, Favorites, tree expansion, selection and pane
+/// state). The desktop owns and validates the format (`cm_desktop::shell::session`); the
+/// worker only stores the text under the same private-file rules as the settings.
+pub const MAX_SESSION_BYTES: usize = 256 * 1024;
 /// Upper bound for `recent_commands`, matching the palette's history length.
 pub const MAX_RECENT_COMMANDS: usize = 16;
 /// Library table columns in display order: (name, default width, visible by default).

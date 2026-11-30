@@ -15,6 +15,8 @@ use cm_protocol::{
 use serde::{Deserialize, Serialize};
 
 pub mod layout;
+/// #106 the saved window session (`ui-session.json`): Recents, Favorites, tree, panes.
+pub mod session;
 
 /// Open tabs per window. Opening one more is refused rather than closing a tab silently.
 pub const MAX_TABS: usize = 32;
@@ -38,6 +40,29 @@ pub enum Scope {
     Trash,
     /// Direct members of one collection.
     Collection(CollectionId),
+}
+
+impl Scope {
+    /// The scope a library filter lists (its Trash / collection fields).
+    pub fn of(filter: &cm_protocol::library_query::LibraryFilter) -> Scope {
+        use cm_protocol::library_query::PaperVisibility;
+        match (filter.visibility, filter.collection) {
+            (PaperVisibility::Deleted, _) => Scope::Trash,
+            (_, Some(c)) => Scope::Collection(c),
+            (_, None) => Scope::Library,
+        }
+    }
+    /// Point `filter` at this scope, keeping its other conditions.
+    pub fn apply(self, filter: &mut cm_protocol::library_query::LibraryFilter) {
+        use cm_protocol::library_query::PaperVisibility;
+        let (visibility, collection) = match self {
+            Scope::Library => (PaperVisibility::Active, None),
+            Scope::Trash => (PaperVisibility::Deleted, None),
+            Scope::Collection(c) => (PaperVisibility::Active, Some(c)),
+        };
+        filter.visibility = visibility;
+        filter.collection = collection;
+    }
 }
 
 /// One PDF attachment of one paper (a side of a Split View, or a PDF tab).
@@ -434,6 +459,59 @@ impl Workspace {
         };
         self.tabs.insert(to, tab);
         Ok(())
+    }
+    /// ⌃Tab / ⌃⇧Tab: activate the next (or previous) tab, wrapping around the strip.
+    pub fn cycle(&mut self, back: bool) -> TabId {
+        let n = self.tabs.len();
+        let index = self.position(self.active).unwrap_or(0);
+        let next = if back {
+            (index + n - 1) % n
+        } else {
+            (index + 1) % n
+        };
+        let id = self.tabs[next].id;
+        self.activate_tab(id);
+        id
+    }
+    /// A paper or collection was deleted while the window is open (ADR §6.4): its tabs are
+    /// replaced by the same paper's or attachment's object ([`ObjectRef::restore_fallbacks`])
+    /// or closed, and it leaves the history and the reopen list. The workspace never ends
+    /// up empty. Returns what changed, as restore reports it.
+    pub fn forget(&mut self, exists: impl Fn(&ObjectRef) -> bool) -> Vec<RestoreNotice> {
+        let mut notices = vec![];
+        let active = self.active;
+        let mut index = 0;
+        while index < self.tabs.len() {
+            let object = self.tabs[index].object.clone();
+            if exists(&object) {
+                index += 1;
+                continue;
+            }
+            let substitute = object.restore_fallbacks().into_iter().find(|o| exists(o));
+            match substitute {
+                // Never a second tab for an object that cannot be duplicated.
+                Some(o) if o.duplicable() || !self.tabs.iter().any(|t| t.object == o) => {
+                    notices.push(RestoreNotice::Replaced(object, o.clone()));
+                    self.tabs[index].object = o;
+                    index += 1;
+                }
+                other => {
+                    notices.push(match other {
+                        Some(o) => RestoreNotice::Replaced(object, o),
+                        None => RestoreNotice::Dropped(object),
+                    });
+                    self.tabs.remove(index);
+                }
+            }
+        }
+        self.closed.retain(|(_, object, _)| exists(object));
+        self.history.retain(&exists);
+        if self.tabs.is_empty() {
+            self.insert(0, ObjectRef::List(Scope::Library), false);
+        }
+        let shown = self.tab(active).map_or(self.tabs[0].id, |t| t.id);
+        self.activate_tab(shown);
+        notices
     }
     /// Back: show the previous history entry, focusing its tab or reopening it. Returns the
     /// tab shown. Stepping does not record a new entry.

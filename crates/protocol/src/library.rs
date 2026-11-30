@@ -95,6 +95,15 @@ pub trait LibraryClient: Send + Sync + 'static {
     ) -> Result<(), ServiceError> {
         Err(ServiceError::Unavailable)
     }
+    /// #106 the private window session text (`None` when none was saved yet).
+    fn load_session(&self, _complete: Reply<Option<String>>) -> Result<(), ServiceError> {
+        Err(ServiceError::Unavailable)
+    }
+    /// #106 replace the private window session text (at most
+    /// [`crate::settings::MAX_SESSION_BYTES`]).
+    fn save_session(&self, _session: String, _complete: Reply<()>) -> Result<(), ServiceError> {
+        Err(ServiceError::Unavailable)
+    }
     fn import(
         &self,
         _request: crate::exchange::ImportRequestUi,

@@ -123,6 +123,9 @@ pub enum Command {
     },
     LoadSettings,
     SaveSettings(Settings),
+    /// #106 the private window session (`ui-session.json`), same capability as the settings.
+    LoadSession,
+    SaveSession(String),
     Import(ImportRequestUi),
     Resolve {
         doi: String,
@@ -172,6 +175,8 @@ impl Command {
             Self::Lifecycle { deleted: false, .. } => O::PaperRestore,
             Self::LoadSettings => O::SettingsRead,
             Self::SaveSettings(_) => O::SettingsWrite,
+            Self::LoadSession => O::SettingsRead,
+            Self::SaveSession(_) => O::SettingsWrite,
             Self::Import(r) => match r {
                 ImportRequestUi::Parse { .. } => O::ImportParseFile,
                 // Previews of an already-parsed local file need the file read capability too;
@@ -228,6 +233,8 @@ pub enum Reply {
     Organization(Organization),
     Paper(Box<crate::domain::Paper>),
     Settings(SettingsLoaded),
+    /// #106 `LoadSession`: the stored session text, if any.
+    Session(Option<String>),
     Unit,
     Import(ImportReply),
     Resolution(Box<MetadataResolution>),

@@ -731,6 +731,13 @@ impl Session {
                 settings,
                 Box::new(move |r| done(r.map(|()| Reply::Unit).map_err(Into::into))),
             ),
+            Command::LoadSession => self.engine.load_session(Box::new(move |r| {
+                done(r.map(Reply::Session).map_err(Into::into))
+            })),
+            Command::SaveSession(session) => self.engine.save_session(
+                session,
+                Box::new(move |r| done(r.map(|()| Reply::Unit).map_err(Into::into))),
+            ),
             Command::Import(mut request) => {
                 let redact = !held.contains(&Capability::LibraryRead)
                     && !held.contains(&Capability::MetadataRead);

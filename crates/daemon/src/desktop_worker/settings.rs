@@ -96,6 +96,52 @@ pub(super) fn save(path: &Path, settings: &Settings) -> Result<(), ServiceError>
     if !settings.valid() {
         return Err(invalid("Invalid layout values"));
     }
+    write_private(
+        path,
+        &serde_json::to_vec(settings).map_err(|e| invalid(e.to_string()))?,
+    )
+}
+/// #106 `ui-session.json` beside the settings file (tabs, history, Recents, Favorites, tree
+/// and pane state). Same private-file rules as the settings; the desktop validates the
+/// content, so a file it cannot use only resets the window to the Library.
+fn session_path(settings: &Path) -> std::path::PathBuf {
+    settings.with_file_name("ui-session.json")
+}
+pub(super) fn load_session(settings: &Path) -> Result<Option<String>, ServiceError> {
+    let path = session_path(settings);
+    safe(
+        path.parent()
+            .ok_or_else(|| invalid("Settings require a private directory"))?,
+        false,
+    )?;
+    match fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(invalid(e.to_string())),
+        Ok(_) => (),
+    }
+    private(&path)?;
+    let mut bytes = Vec::new();
+    File::open(&path)
+        .map_err(|e| invalid(e.to_string()))?
+        .take(MAX_SESSION_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| invalid(e.to_string()))?;
+    if bytes.len() > MAX_SESSION_BYTES {
+        return Err(invalid("Window session exceeds 256 KiB"));
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| invalid("Window session is not UTF-8 text"))
+}
+pub(super) fn save_session(settings: &Path, session: &str) -> Result<(), ServiceError> {
+    if session.len() > MAX_SESSION_BYTES {
+        return Err(invalid("Window session exceeds 256 KiB"));
+    }
+    write_private(&session_path(settings), session.as_bytes())
+}
+/// Write `bytes` to `path` atomically: private 0700 parent, existing file must be private,
+/// temporary file and rename, then sync the directory.
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), ServiceError> {
     let parent = path
         .parent()
         .ok_or_else(|| invalid("Settings require a directory"))?;
@@ -114,7 +160,7 @@ pub(super) fn save(path: &Path, settings: &Settings) -> Result<(), ServiceError>
         Err(e) => return Err(invalid(e.to_string())),
     }
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| invalid(e.to_string()))?;
-    temp.write_all(&serde_json::to_vec(settings).map_err(|e| invalid(e.to_string()))?)
+    temp.write_all(bytes)
         .and_then(|()| temp.as_file().sync_all())
         .map_err(|e| invalid(e.to_string()))?;
     temp.persist(path).map_err(|e| invalid(e.to_string()))?;
