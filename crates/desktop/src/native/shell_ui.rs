@@ -390,7 +390,8 @@ impl LibraryView {
                 && self.find_search.waiting == search_ui::Waiting::None
                 && self.find_search.fulltext;
             if keep {
-                self.find_search.inc.cancel();
+                // "Load more" continues this search: it must answer the new generation.
+                self.find_search.seq = self.find_search.inc.retain();
                 self.find_search
                     .scroll
                     .set_offset(point(px(0.), px(-state.scroll)));

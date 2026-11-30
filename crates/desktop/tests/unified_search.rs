@@ -376,6 +376,18 @@ fn incremental_search_debounces_and_drops_stale_replies() {
 }
 
 #[test]
+fn retained_results_keep_load_more_current() {
+    let mut inc = Incremental::default();
+    let shown = inc.now();
+    assert!(inc.is_current(shown));
+    // Back on a tab whose finished search is kept: replies still on their way for `shown`
+    // are dropped, but the next page asked for with the returned generation is accepted.
+    let kept = inc.retain();
+    assert!(!inc.is_current(shown));
+    assert!(inc.is_current(kept) && !inc.pending());
+}
+
+#[test]
 fn hits_are_grouped_by_kind_and_pages_by_paper() {
     let hits = vec![
         hit(1, DocumentSource::Page, Some(6), None),

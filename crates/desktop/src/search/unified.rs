@@ -586,6 +586,13 @@ impl Incremental {
         self.generation += 1;
         self.due = None;
     }
+    /// Keep the results already shown (a tab comes back to its finished search): earlier
+    /// replies are still dropped, and the returned generation is the one that "load more"
+    /// must answer for its pages to be accepted.
+    pub fn retain(&mut self) -> u64 {
+        self.cancel();
+        self.generation
+    }
     /// The generation to send once its quiet time has passed (once).
     pub fn poll(&mut self, now_ms: u64) -> Option<u64> {
         match self.due {
