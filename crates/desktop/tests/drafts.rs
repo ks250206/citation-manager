@@ -525,3 +525,27 @@ fn a_saved_draft_leaves_the_store_but_later_edits_stay() {
     assert_eq!(store.get(a.id).unwrap().title(), "Edited after sending");
     assert!(!store.settle_saved(id(2), &sent, None));
 }
+
+/// #115 review: undoing an old discard never replaces edits made after it.
+#[test]
+fn an_undone_discard_never_replaces_newer_edits() {
+    let a = paper(1, "Alpha", "2026-11-01T00:00:00.000Z");
+    let mut store = DraftStore::default();
+    store.record(&a, edited(&a, &[(TITLE, "First")])).unwrap();
+    let discarded = store.remove(a.id).unwrap();
+    assert!(
+        store.can_restore(Some(a.id)),
+        "nothing newer yet: Undo may restore"
+    );
+    // The paper is edited again after the discard: its newer draft must win.
+    store.record(&a, edited(&a, &[(TITLE, "Second")])).unwrap();
+    assert!(!store.can_restore(Some(a.id)));
+    assert_eq!(store.get(a.id).unwrap().title(), "Second");
+    drop(discarded);
+    // The same rule for the new-paper form.
+    assert!(store.can_restore(None));
+    let mut values = vec![String::new(); cm_desktop::details::FIELDS.len()];
+    values[0] = "Draft of a new paper".into();
+    store.record_new(values).unwrap();
+    assert!(!store.can_restore(None));
+}

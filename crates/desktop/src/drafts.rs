@@ -425,6 +425,15 @@ impl DraftStore {
         }
         settled
     }
+    /// Whether an undone discard may put a draft back: only while the paper (`None`: the
+    /// new-paper form) has no newer draft. Restoring over one would replace edits made
+    /// after the discard with the older snapshot (#115 review).
+    pub fn can_restore(&self, paper: Option<PaperId>) -> bool {
+        match paper {
+            Some(paper) => !self.contains(paper),
+            None => self.new_paper().is_none(),
+        }
+    }
     /// Add or replace a whole draft (a rebased draft, an undone discard).
     pub fn insert(&mut self, draft: Draft) -> Result<(), DraftError> {
         if !draft.well_formed() {

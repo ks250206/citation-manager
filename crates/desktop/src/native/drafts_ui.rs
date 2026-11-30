@@ -741,6 +741,25 @@ impl LibraryView {
     }
     /// Undo a discard: the draft is kept again (and shown, when its paper is open and clean).
     pub(super) fn undo_discard(&mut self, undo: Undo, cx: &mut Context<Self>) {
+        // Never put an older snapshot over edits made after the discard: those are either
+        // a newer kept draft or unsaved edits in the open form (#115 review).
+        let target = match &undo {
+            Undo::Draft(draft) => Some(draft.paper),
+            Undo::NewDraft(_) => None,
+            _ => return,
+        };
+        let open_edits = self.dirty
+            && match target {
+                Some(paper) => self.editor.as_ref().map(|p| p.id) == Some(paper),
+                None => self.plain_new_form(),
+            };
+        if open_edits || !self.drafts.store.can_restore(target) {
+            return self.status(
+                "Not restored: this paper has newer edits since the discard",
+                true,
+                cx,
+            );
+        }
         let restored = match undo {
             Undo::Draft(draft) => {
                 let paper = draft.paper;
@@ -981,6 +1000,12 @@ impl LibraryView {
     fn dismiss_draft_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let restore = self.drafts.dialog_restore.take();
         self.drafts.dialog = None;
+        // A Save already pressed in this dialog may still be re-reading the stored paper:
+        // drop that read, so its reply can no longer commit after "Nothing saved" (#115
+        // review). The dialog is closed before any Update is sent, so only reads are here.
+        if self.drafts.in_flight.take().is_some() {
+            self.lock_fields(cx);
+        }
         match restore {
             Some(focus) => focus.focus(window, cx),
             None => self.main_focus().focus(window, cx),
