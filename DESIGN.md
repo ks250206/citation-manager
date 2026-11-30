@@ -446,6 +446,9 @@ has:pdf tag:important
 - 右: 詳細 / PDF / 注釈のタブ。PDF を大きく表示する読書モードあり。
 - Command Palette、グローバル検索、追加ボタンは常にアクセス可能。
 - PDF の読み込み中、検索のインデックス中でも主要 UI を操作できる。
+- M6 以降の画面構成（グローバルヘッダー、ナビゲーション、タブ、パンくず、Inspector、ステータスバー）、
+  オブジェクト識別子とタブ・履歴・復元の規則、既定寸法は
+  [Application Shell ADR](docs/ADR/application-shell.md)（#105）を正とする。上の図はその前の構想。
 
 ### 11.2 Command Palette
 
@@ -1102,3 +1105,11 @@ GUI と同じ owner IPC 要求で行い、保存ダイアログとボタン操�
 全子 Issue と各親の Exit、および同文書の blocker（実機、Developer ID 署名/notarization、拡張の store ID、
 16 GB 実機計測、プロジェクトライセンス、#15 の native gate、実 DOI provider）が解消するまで MVP 完了としない。
 P1/P2 機能は完了条件に含めない。
+
+## 42. #105 Application Shell（M6-15）
+
+[application-shell ADR](docs/ADR/application-shell.md) が §11 の M6 以降の画面仕様となる。グローバルヘッダー・
+ナビゲーション・コレクションツリー・タブストリップ・パンくず・コンテキストツールバー・メインペイン・Inspector・
+ステータスバーの責務、`ObjectRef` によるタブの重複/履歴/復元の規則（`cm_desktop::shell`）、検索と Command Palette の
+区別、#87 トークンとの寸法の関係、狭いウィンドウの折りたたみを定める。ワイヤーフレームは `docs/design/shell/`。
+daemon / IPC / ストレージの設計は変えない。GPUI 実装は M6-16（#106）。

@@ -1,0 +1,293 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="626" viewBox="0 0 1400 626" font-family="Inter, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans&#x27;, &#x27;Noto Sans CJK JP&#x27;, sans-serif">
+<rect x="0" y="0" width="1400" height="626" fill="#f5f6f8"/>
+<defs><filter id="floating" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.2"/></filter></defs>
+<text x="100" y="28" font-size="18" fill="#1c2533" font-weight="700">Density — Comfortable vs Compact (Light)</text>
+<text x="100" y="50" font-size="12" fill="#5f6b7c">Row, font and status-bar values are #87 metrics(); toolbar/tab are the shell values, one 4 px unit smaller in Compact.</text>
+<text x="100" y="68" font-size="13" fill="#1c2533" font-weight="700">Comfortable — row 32, toolbar 36, tab 32, status 34, body 13</text>
+<rect x="100" y="76" width="600" height="420" fill="#f5f6f8" rx="10" stroke="#d5dce5" stroke-width="1"/>
+<clipPath id="win6"><rect x="100" y="76" width="600" height="420" rx="10"/></clipPath>
+<g clip-path="url(#win6)">
+<rect x="100" y="76" width="600" height="36" fill="#ffffff"/>
+<line x1="100" y1="111.5" x2="700" y2="111.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="118" cy="94" r="6" fill="#d5dce5"/>
+<circle cx="138" cy="94" r="6" fill="#d5dce5"/>
+<circle cx="158" cy="94" r="6" fill="#d5dce5"/>
+<rect x="180" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M196 89 L191 94 L196 99" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="212" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M224 89 L229 94 L224 99" fill="none" stroke="#9aa3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="252" y="80" width="304" height="28" fill="#ffffff" rx="6" stroke="#828d9d" stroke-width="1"/>
+<circle cx="267" cy="93" r="4.5" fill="none" stroke="#5f6b7c" stroke-width="1.5"/>
+<path d="M270.5 96.5 L274 100" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="282" y="83" width="149.6" height="22" fill="#dde8fb" rx="11"/>
+<text x="292" y="98.32" font-size="12" fill="#163c80">In: Reading list ▾</text>
+<text x="439.6" y="98.68" font-size="13" fill="#5f6b7c">Search …</text>
+<text x="546" y="98.32" font-size="12" fill="#5f6b7c" text-anchor="end">⌘F</text>
+<rect x="660" y="80" width="28" height="28" fill="#3b73d9" rx="6"/>
+<path d="M674 89 L674 99 M669 94 L679 94" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="624" y="80" width="28" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="638" y="98" font-size="11" fill="#163c80" text-anchor="middle">⌘K</text>
+<rect x="100" y="112" width="48" height="350" fill="#eef1f5"/>
+<line x1="147.5" y1="112" x2="147.5" y2="462" stroke="#d5dce5" stroke-width="1"/>
+<rect x="108" y="120" width="32" height="32" fill="#dde8fb" rx="6"/>
+<path d="M119 131 L119 141 M122 131 L122 141 M125 132 L128.5 140.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="123" cy="175" r="4.5" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M126.5 178.5 L130 182" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="124" cy="216" r="6" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M124 213 L124 216 L126.5 217.5" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M124 250 L125.8 254 L130 254.3 L126.8 257.2 L127.8 261.5 L124 259.2 L120.2 261.5 L121.2 257.2 L118 254.3 L122.2 254 L124 250" fill="none" stroke="#1c2533" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M118 292 L122 292 L123.5 293.5 L130 293.5 L130 301 L118 301 L118 292" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="124" cy="430" r="2.2" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<circle cx="124" cy="430" r="5.6" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-dasharray="2.2 1.6"/>
+<rect x="148" y="112" width="552" height="32" fill="#f8f9fb"/>
+<line x1="148" y1="143.5" x2="700" y2="143.5" stroke="#d5dce5" stroke-width="1"/>
+<rect x="152" y="115" width="150" height="29" fill="#dde8fb" rx="6"/>
+<rect x="152" y="142" width="150" height="2" fill="#3b73d9"/>
+<path d="M167 124 L167 134 M170 124 L170 134 M173 125 L176.5 133.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="186" y="133.32" font-size="13" fill="#163c80" font-weight="600">Reading li…</text>
+<path d="M283 126 L289 132 M289 126 L283 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M320 123 L326 123 L329 126 L329 135 L320 135 L320 123 M322.5 129 L326.5 129 M322.5 132 L326.5 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="338" y="133.32" font-size="13" fill="#1c2533">Tanaka 2024</text>
+<path d="M435 126 L441 132 M441 126 L435 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="454.5" y1="121" x2="454.5" y2="136" stroke="#d5dce5" stroke-width="1"/>
+<path d="M472 123 L472 133 M467 128 L477 128" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="676" cy="128" r="1.2" fill="#5f6b7c"/>
+<circle cx="680" cy="128" r="1.2" fill="#5f6b7c"/>
+<circle cx="684" cy="128" r="1.2" fill="#5f6b7c"/>
+<rect x="148" y="144" width="552" height="36" fill="#ffffff"/>
+<line x1="148" y1="179.5" x2="700" y2="179.5" stroke="#eef1f5" stroke-width="1"/>
+<text x="160" y="166.68" font-size="13" fill="#5f6b7c">Library</text>
+<path d="M225.1 159 L228.1 162 L225.1 165" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="238.6" y="166.68" font-size="13" fill="#1c2533" font-weight="600">Reading list</text>
+<rect x="148" y="180" width="552" height="282" fill="#ffffff"/>
+<rect x="148" y="180" width="552" height="32" fill="#f8f9fb"/>
+<line x1="148" y1="211.5" x2="700" y2="211.5" stroke="#d5dce5" stroke-width="1"/>
+<text x="160" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Author</text>
+<text x="300" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Title</text>
+<text x="602" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Year</text>
+<path d="M635.8 194.5 L638.8 197.5 L641.8 194.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="662" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">PDF</text>
+<rect x="148" y="212" width="552" height="32" fill="#ffffff"/>
+<text x="160" y="232.68" font-size="13" fill="#5f6b7c">Tanaka et al.</text>
+<text x="300" y="232.68" font-size="13" fill="#1c2533">Grain boundary transport in garnet …</text>
+<text x="602" y="232.68" font-size="13" fill="#5f6b7c">2024</text>
+<rect x="660" y="220" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="231.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="148" y="244" width="552" height="32" fill="#dde8fb"/>
+<rect x="149" y="245" width="550" height="30" fill="none" rx="2" stroke="#3b73d9" stroke-width="1.5"/>
+<text x="160" y="264.68" font-size="13" fill="#1c2533">Jones et al.</text>
+<text x="300" y="264.68" font-size="13" fill="#1c2533">Dendrite suppression by interlayers</text>
+<text x="602" y="264.68" font-size="13" fill="#1c2533">2022</text>
+<rect x="660" y="252" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="263.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="148" y="276" width="552" height="32" fill="#ffffff"/>
+<text x="160" y="296.68" font-size="13" fill="#5f6b7c">Novak</text>
+<text x="300" y="296.68" font-size="13" fill="#1c2533">High-entropy oxides for cathodes</text>
+<text x="602" y="296.68" font-size="13" fill="#5f6b7c">2016</text>
+<rect x="148" y="308" width="552" height="32" fill="#fafbfc"/>
+<text x="160" y="328.68" font-size="13" fill="#5f6b7c">Kowalski</text>
+<text x="300" y="328.68" font-size="13" fill="#1c2533">Sodium-ion cathodes: a review</text>
+<text x="602" y="328.68" font-size="13" fill="#5f6b7c">2021</text>
+<rect x="148" y="340" width="552" height="32" fill="#ffffff"/>
+<text x="160" y="360.68" font-size="13" fill="#5f6b7c">Abe</text>
+<text x="300" y="360.68" font-size="13" fill="#1c2533">Solid electrolyte interphase on lit…</text>
+<text x="602" y="360.68" font-size="13" fill="#5f6b7c">2018</text>
+<rect x="660" y="348" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="359.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="148" y="372" width="552" height="32" fill="#fafbfc"/>
+<text x="160" y="392.68" font-size="13" fill="#5f6b7c">Larsen et al.</text>
+<text x="300" y="392.68" font-size="13" fill="#1c2533">Interfacial impedance of LLZO</text>
+<text x="602" y="392.68" font-size="13" fill="#5f6b7c">2023</text>
+<rect x="148" y="404" width="552" height="32" fill="#ffffff"/>
+<text x="160" y="424.68" font-size="13" fill="#5f6b7c">Lopez</text>
+<text x="300" y="424.68" font-size="13" fill="#1c2533">Garnet LLZO stability in air</text>
+<text x="602" y="424.68" font-size="13" fill="#5f6b7c">2019</text>
+<rect x="660" y="412" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="423.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="100" y="462" width="600" height="34" fill="#f8f9fb"/>
+<line x1="100" y1="462.5" x2="700" y2="462.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="120" cy="479" r="3.5" fill="#3b73d9"/>
+<text x="134" y="483.32" font-size="12" fill="#5f6b7c">24 papers</text>
+<text x="688" y="483.32" font-size="12" fill="#5f6b7c" text-anchor="end"></text>
+</g>
+<line x1="90" y1="77" x2="90" y2="111" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="76.5" x2="94" y2="76.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="111.5" x2="94" y2="111.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="98" font-size="11" fill="#5f6b7c" text-anchor="end">36</text>
+<line x1="90" y1="113" x2="90" y2="143" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="112.5" x2="94" y2="112.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="143.5" x2="94" y2="143.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="132" font-size="11" fill="#5f6b7c" text-anchor="end">32</text>
+<line x1="90" y1="145" x2="90" y2="179" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="144.5" x2="94" y2="144.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="179.5" x2="94" y2="179.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="166" font-size="11" fill="#5f6b7c" text-anchor="end">36</text>
+<line x1="90" y1="181" x2="90" y2="211" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="180.5" x2="94" y2="180.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="211.5" x2="94" y2="211.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="200" font-size="11" fill="#5f6b7c" text-anchor="end">32</text>
+<line x1="90" y1="213" x2="90" y2="243" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="212.5" x2="94" y2="212.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="243.5" x2="94" y2="243.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="232" font-size="11" fill="#5f6b7c" text-anchor="end">32</text>
+<line x1="90" y1="463" x2="90" y2="495" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="462.5" x2="94" y2="462.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="86" y1="495.5" x2="94" y2="495.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="83" y="483" font-size="11" fill="#5f6b7c" text-anchor="end">34</text>
+<text x="760" y="68" font-size="13" fill="#1c2533" font-weight="700">Compact — row 24, toolbar 32, tab 28, status 28, body 12</text>
+<rect x="760" y="76" width="600" height="420" fill="#f5f6f8" rx="10" stroke="#d5dce5" stroke-width="1"/>
+<clipPath id="win137"><rect x="760" y="76" width="600" height="420" rx="10"/></clipPath>
+<g clip-path="url(#win137)">
+<rect x="760" y="76" width="600" height="32" fill="#ffffff"/>
+<line x1="760" y1="107.5" x2="1360" y2="107.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="778" cy="92" r="6" fill="#d5dce5"/>
+<circle cx="798" cy="92" r="6" fill="#d5dce5"/>
+<circle cx="818" cy="92" r="6" fill="#d5dce5"/>
+<rect x="840" y="80" width="24" height="24" fill="none" rx="6"/>
+<path d="M854 87 L849 92 L854 97" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="868" y="80" width="24" height="24" fill="none" rx="6"/>
+<path d="M878 87 L883 92 L878 97" fill="none" stroke="#9aa3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="904" y="80" width="312" height="24" fill="#ffffff" rx="6" stroke="#828d9d" stroke-width="1"/>
+<circle cx="919" cy="91" r="4.5" fill="none" stroke="#5f6b7c" stroke-width="1.5"/>
+<path d="M922.5 94.5 L926 98" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="934" y="83" width="138.8" height="18" fill="#dde8fb" rx="9"/>
+<text x="944" y="95.96" font-size="11" fill="#163c80">In: Reading list ▾</text>
+<text x="1080.8" y="96.32" font-size="12" fill="#5f6b7c">Search pap…</text>
+<text x="1206" y="95.96" font-size="11" fill="#5f6b7c" text-anchor="end">⌘F</text>
+<rect x="1324" y="80" width="24" height="24" fill="#3b73d9" rx="6"/>
+<path d="M1336 87 L1336 97 M1331 92 L1341 92" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1292" y="80" width="24" height="24" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="1304" y="96" font-size="11" fill="#163c80" text-anchor="middle">⌘K</text>
+<rect x="760" y="108" width="48" height="360" fill="#eef1f5"/>
+<line x1="807.5" y1="108" x2="807.5" y2="468" stroke="#d5dce5" stroke-width="1"/>
+<rect x="768" y="116" width="32" height="32" fill="#dde8fb" rx="6"/>
+<path d="M779 127 L779 137 M782 127 L782 137 M785 128 L788.5 136.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="783" cy="171" r="4.5" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M786.5 174.5 L790 178" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="784" cy="212" r="6" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M784 209 L784 212 L786.5 213.5" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M784 246 L785.8 250 L790 250.3 L786.8 253.2 L787.8 257.5 L784 255.2 L780.2 257.5 L781.2 253.2 L778 250.3 L782.2 250 L784 246" fill="none" stroke="#1c2533" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M778 288 L782 288 L783.5 289.5 L790 289.5 L790 297 L778 297 L778 288" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="784" cy="436" r="2.2" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<circle cx="784" cy="436" r="5.6" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-dasharray="2.2 1.6"/>
+<rect x="808" y="108" width="552" height="28" fill="#f8f9fb"/>
+<line x1="808" y1="135.5" x2="1360" y2="135.5" stroke="#d5dce5" stroke-width="1"/>
+<rect x="812" y="111" width="150" height="25" fill="#dde8fb" rx="6"/>
+<rect x="812" y="134" width="150" height="2" fill="#3b73d9"/>
+<path d="M827 118 L827 128 M830 118 L830 128 M833 119 L836.5 127.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="846" y="126.96" font-size="12" fill="#163c80" font-weight="600">Reading list</text>
+<path d="M943 120 L949 126 M949 120 L943 126" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M980 117 L986 117 L989 120 L989 129 L980 129 L980 117 M982.5 123 L986.5 123 M982.5 126 L986.5 126" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="998" y="126.96" font-size="12" fill="#1c2533">Tanaka 2024</text>
+<path d="M1095 120 L1101 126 M1101 120 L1095 126" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1114.5" y1="117" x2="1114.5" y2="128" stroke="#d5dce5" stroke-width="1"/>
+<path d="M1132 117 L1132 127 M1127 122 L1137 122" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1336" cy="122" r="1.2" fill="#5f6b7c"/>
+<circle cx="1340" cy="122" r="1.2" fill="#5f6b7c"/>
+<circle cx="1344" cy="122" r="1.2" fill="#5f6b7c"/>
+<rect x="808" y="136" width="552" height="32" fill="#ffffff"/>
+<line x1="808" y1="167.5" x2="1360" y2="167.5" stroke="#eef1f5" stroke-width="1"/>
+<text x="820" y="156.32" font-size="12" fill="#5f6b7c">Library</text>
+<path d="M880.9 149 L883.9 152 L880.9 155" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="894.4" y="156.32" font-size="12" fill="#1c2533" font-weight="600">Reading list</text>
+<rect x="808" y="168" width="552" height="300" fill="#ffffff"/>
+<rect x="808" y="168" width="552" height="24" fill="#f8f9fb"/>
+<line x1="808" y1="191.5" x2="1360" y2="191.5" stroke="#d5dce5" stroke-width="1"/>
+<text x="820" y="183.96" font-size="11" fill="#5f6b7c" font-weight="600">Author</text>
+<text x="960" y="183.96" font-size="11" fill="#5f6b7c" font-weight="600">Title</text>
+<text x="1262" y="183.96" font-size="11" fill="#5f6b7c" font-weight="600">Year</text>
+<path d="M1293.4 178.5 L1296.4 181.5 L1299.4 178.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1322" y="183.96" font-size="11" fill="#5f6b7c" font-weight="600">PDF</text>
+<rect x="808" y="192" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="208.32" font-size="12" fill="#5f6b7c">Tanaka et al.</text>
+<text x="960" y="208.32" font-size="12" fill="#1c2533">Grain boundary transport in garnet ele…</text>
+<text x="1262" y="208.32" font-size="12" fill="#5f6b7c">2024</text>
+<rect x="1320" y="196" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1335" y="207.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="808" y="216" width="552" height="24" fill="#dde8fb"/>
+<rect x="809" y="217" width="550" height="22" fill="none" rx="2" stroke="#3b73d9" stroke-width="1.5"/>
+<text x="820" y="232.32" font-size="12" fill="#1c2533">Jones et al.</text>
+<text x="960" y="232.32" font-size="12" fill="#1c2533">Dendrite suppression by interlayers</text>
+<text x="1262" y="232.32" font-size="12" fill="#1c2533">2022</text>
+<rect x="1320" y="220" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1335" y="231.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="808" y="240" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="256.32" font-size="12" fill="#5f6b7c">Novak</text>
+<text x="960" y="256.32" font-size="12" fill="#1c2533">High-entropy oxides for cathodes</text>
+<text x="1262" y="256.32" font-size="12" fill="#5f6b7c">2016</text>
+<rect x="808" y="264" width="552" height="24" fill="#fafbfc"/>
+<text x="820" y="280.32" font-size="12" fill="#5f6b7c">Kowalski</text>
+<text x="960" y="280.32" font-size="12" fill="#1c2533">Sodium-ion cathodes: a review</text>
+<text x="1262" y="280.32" font-size="12" fill="#5f6b7c">2021</text>
+<rect x="808" y="288" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="304.32" font-size="12" fill="#5f6b7c">Abe</text>
+<text x="960" y="304.32" font-size="12" fill="#1c2533">Solid electrolyte interphase on lithium</text>
+<text x="1262" y="304.32" font-size="12" fill="#5f6b7c">2018</text>
+<rect x="1320" y="292" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1335" y="303.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="808" y="312" width="552" height="24" fill="#fafbfc"/>
+<text x="820" y="328.32" font-size="12" fill="#5f6b7c">Larsen et al.</text>
+<text x="960" y="328.32" font-size="12" fill="#1c2533">Interfacial impedance of LLZO</text>
+<text x="1262" y="328.32" font-size="12" fill="#5f6b7c">2023</text>
+<rect x="808" y="336" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="352.32" font-size="12" fill="#5f6b7c">Lopez</text>
+<text x="960" y="352.32" font-size="12" fill="#1c2533">Garnet LLZO stability in air</text>
+<text x="1262" y="352.32" font-size="12" fill="#5f6b7c">2019</text>
+<rect x="1320" y="340" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1335" y="351.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="808" y="360" width="552" height="24" fill="#fafbfc"/>
+<text x="820" y="376.32" font-size="12" fill="#5f6b7c">Ito et al.</text>
+<text x="960" y="376.32" font-size="12" fill="#1c2533">Operando X-ray imaging of plating</text>
+<text x="1262" y="376.32" font-size="12" fill="#5f6b7c">2018</text>
+<rect x="808" y="384" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="400.32" font-size="12" fill="#5f6b7c">Brown</text>
+<text x="960" y="400.32" font-size="12" fill="#1c2533">Magnesium plating and stripping</text>
+<text x="1262" y="400.32" font-size="12" fill="#5f6b7c">2025</text>
+<rect x="808" y="408" width="552" height="24" fill="#fafbfc"/>
+<text x="820" y="424.32" font-size="12" fill="#5f6b7c">Kim et al.</text>
+<text x="960" y="424.32" font-size="12" fill="#1c2533">Machine-learned interatomic potentials</text>
+<text x="1262" y="424.32" font-size="12" fill="#5f6b7c">2020</text>
+<rect x="1320" y="412" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1335" y="423.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="808" y="432" width="552" height="24" fill="#ffffff"/>
+<text x="820" y="448.32" font-size="12" fill="#5f6b7c">Chen et al.</text>
+<text x="960" y="448.32" font-size="12" fill="#1c2533">Solid electrolyte interphase chemistry</text>
+<text x="1262" y="448.32" font-size="12" fill="#5f6b7c">2023</text>
+<rect x="760" y="468" width="600" height="28" fill="#f8f9fb"/>
+<line x1="760" y1="468.5" x2="1360" y2="468.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="780" cy="482" r="3.5" fill="#3b73d9"/>
+<text x="794" y="485.96" font-size="11" fill="#5f6b7c">24 papers</text>
+<text x="1348" y="485.96" font-size="11" fill="#5f6b7c" text-anchor="end"></text>
+</g>
+<line x1="750" y1="77" x2="750" y2="107" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="76.5" x2="754" y2="76.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="107.5" x2="754" y2="107.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="96" font-size="11" fill="#5f6b7c" text-anchor="end">32</text>
+<line x1="750" y1="109" x2="750" y2="135" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="108.5" x2="754" y2="108.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="135.5" x2="754" y2="135.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="126" font-size="11" fill="#5f6b7c" text-anchor="end">28</text>
+<line x1="750" y1="137" x2="750" y2="167" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="136.5" x2="754" y2="136.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="167.5" x2="754" y2="167.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="156" font-size="11" fill="#5f6b7c" text-anchor="end">32</text>
+<line x1="750" y1="169" x2="750" y2="191" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="168.5" x2="754" y2="168.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="191.5" x2="754" y2="191.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="184" font-size="11" fill="#5f6b7c" text-anchor="end">24</text>
+<line x1="750" y1="193" x2="750" y2="215" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="192.5" x2="754" y2="192.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="215.5" x2="754" y2="215.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="208" font-size="11" fill="#5f6b7c" text-anchor="end">24</text>
+<line x1="750" y1="469" x2="750" y2="495" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="468.5" x2="754" y2="468.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="746" y1="495.5" x2="754" y2="495.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="743" y="486" font-size="11" fill="#5f6b7c" text-anchor="end">28</text>
+<text x="100" y="536" font-size="12" fill="#1c2533" font-weight="700">Regions and sizes (GPUI logical px; colours: #87 LIGHT palette)</text>
+<text x="128" y="560" font-size="12" fill="#1c2533">Comfortable (default): row 32, body 13, small 12, caption 11, control 28</text>
+<text x="128" y="582" font-size="12" fill="#1c2533">Compact: row 24, body 12, small 11, caption 10, control 24</text>
+<text x="128" y="604" font-size="12" fill="#1c2533">Toolbar / header 36 → 32; tab strip 32 → 28 (one 4 px unit)</text>
+<text x="768" y="560" font-size="12" fill="#1c2533">Status bar = #87 bar_height (34 → 28); text field = field_height (32 → 26)</text>
+<text x="768" y="582" font-size="12" fill="#1c2533">Chrome icons 16 in both; inline glyphs = #87 icon (14 → 13)</text>
+<text x="768" y="604" font-size="12" fill="#1c2533">Pane widths do not change with density</text>
+</svg>

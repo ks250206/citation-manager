@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1380" height="998" viewBox="0 0 1380 998" font-family="Inter, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans&#x27;, &#x27;Noto Sans CJK JP&#x27;, sans-serif">
+<rect x="0" y="0" width="1380" height="998" fill="#f5f6f8"/>
+<defs><filter id="floating" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.2"/></filter></defs>
+<text x="100" y="28" font-size="18" fill="#1c2533" font-weight="700">Empty, loading and error states (Light, Comfortable)</text>
+<text x="100" y="50" font-size="12" fill="#5f6b7c">Each state replaces only the affected pane; the shell, navigation and other tabs stay usable.</text>
+<text x="100" y="86" font-size="13" fill="#1c2533" font-weight="700">Empty — new library (main pane)</text>
+<rect x="100" y="96" width="600" height="360" fill="#ffffff" rx="6" stroke="#d5dce5" stroke-width="1"/>
+<rect x="376" y="166" width="48" height="48" fill="#eef1f5" rx="12"/>
+<path d="M392.5 182.5 L392.5 197.5 M397 182.5 L397 197.5 M401.5 184 L406.75 196.75" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="242" font-size="15" fill="#1c2533" font-weight="600" text-anchor="middle">Your library is empty</text>
+<text x="400" y="264" font-size="12" fill="#5f6b7c" text-anchor="middle">Add a paper by DOI, import BibTeX / RIS, or drop PDFs here.</text>
+<text x="400" y="282" font-size="12" fill="#5f6b7c" text-anchor="middle">Nothing is fetched from the network until you choose an action.</text>
+<rect x="200" y="302" width="127.8" height="28" fill="#3b73d9" rx="6" stroke="#3b73d9" stroke-width="1"/>
+<path d="M218 311 L218 321 M213 316 L223 316" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="230" y="320.68" font-size="13" fill="#ffffff" font-weight="500">Add by DOI…</text>
+<rect x="335.8" y="302" width="180" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="345.8" y="320.68" font-size="13" fill="#163c80">Import BibTeX / RIS…</text>
+<rect x="523.8" y="302" width="112.2" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M537.8 310 L543.8 310 L546.8 313 L546.8 322 L537.8 322 L537.8 310 M540.3 316 L544.3 316 M540.3 319 L544.3 319" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="553.8" y="320.68" font-size="13" fill="#163c80">Add PDFs…</text>
+<rect x="140" y="354" width="520" height="70" fill="none" rx="6" stroke="#d5dce5" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="400" y="394" font-size="12" fill="#5f6b7c" text-anchor="middle">Drop PDFs or .bib / .ris files — they open in review, never saved directly</text>
+<text x="740" y="86" font-size="13" fill="#1c2533" font-weight="700">Loading — first page or a new filter</text>
+<rect x="740" y="96" width="600" height="360" fill="#ffffff" rx="6" stroke="#d5dce5" stroke-width="1"/>
+<rect x="740" y="96" width="600" height="32" fill="#f8f9fb"/>
+<rect x="752" y="108" width="90" height="8" fill="#d5dce5" rx="4"/>
+<rect x="912" y="108" width="120" height="8" fill="#d5dce5" rx="4"/>
+<rect x="1192" y="108" width="30" height="8" fill="#d5dce5" rx="4"/>
+<rect x="1252" y="108" width="60" height="8" fill="#d5dce5" rx="4"/>
+<rect x="740" y="128" width="600" height="32" fill="#ffffff"/>
+<rect x="752" y="140" width="70" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="140" width="160" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="140" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="140" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="160" width="600" height="32" fill="#fafbfc"/>
+<rect x="752" y="172" width="83" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="172" width="197" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="172" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="172" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="192" width="600" height="32" fill="#ffffff"/>
+<rect x="752" y="204" width="96" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="204" width="234" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="204" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="204" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="224" width="600" height="32" fill="#fafbfc"/>
+<rect x="752" y="236" width="109" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="236" width="171" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="236" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="236" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="256" width="600" height="32" fill="#ffffff"/>
+<rect x="752" y="268" width="82" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="268" width="208" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="268" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="268" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="288" width="600" height="32" fill="#fafbfc"/>
+<rect x="752" y="300" width="95" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="300" width="245" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="300" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="300" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="320" width="600" height="32" fill="#ffffff"/>
+<rect x="752" y="332" width="108" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="332" width="182" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="332" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="332" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="352" width="600" height="32" fill="#fafbfc"/>
+<rect x="752" y="364" width="81" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="364" width="219" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="364" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="364" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="384" width="600" height="32" fill="#ffffff"/>
+<rect x="752" y="396" width="94" height="8" fill="#eef1f5" rx="4"/>
+<rect x="912" y="396" width="256" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1192" y="396" width="30" height="8" fill="#eef1f5" rx="4"/>
+<rect x="1252" y="396" width="50" height="8" fill="#eef1f5" rx="4"/>
+<rect x="740" y="422" width="600" height="34" fill="#f8f9fb"/>
+<path d="M765 439 A5 5 0 1 1 763.5 435.5 M765 433.5 L764 436 L761.5 435.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="774" y="443" font-size="12" fill="#5f6b7c">Loading Reading list… (old rows are cleared, never shown under a new filter)</text>
+<text x="100" y="490" font-size="13" fill="#1c2533" font-weight="700">Error — the query failed</text>
+<rect x="100" y="500" width="600" height="360" fill="#ffffff" rx="6" stroke="#d5dce5" stroke-width="1"/>
+<rect x="112" y="512" width="576" height="56" fill="#ffe5e5" rx="6"/>
+<path d="M132 524 L138.5 535.5 L125.5 535.5 L132 524 M132 528.5 L132 531.5" fill="none" stroke="#9b1c1c" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="132" cy="533.6" r="0.9" fill="#9b1c1c"/>
+<text x="148" y="534" font-size="13" fill="#9b1c1c" font-weight="600">Could not load page 2 of Reading list</text>
+<text x="148" y="554" font-size="12" fill="#9b1c1c">The library service did not answer (timeout). Page 1 stays visible.</text>
+<rect x="600" y="526" width="63" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="610" y="544.68" font-size="13" fill="#163c80">Retry</text>
+<rect x="100" y="580" width="600" height="32" fill="#f8f9fb"/>
+<line x1="100" y1="611.5" x2="700" y2="611.5" stroke="#d5dce5" stroke-width="1"/>
+<text x="112" y="600.32" font-size="12" fill="#5f6b7c" font-weight="600">Author</text>
+<text x="272" y="600.32" font-size="12" fill="#5f6b7c" font-weight="600">Title</text>
+<text x="432" y="600.32" font-size="12" fill="#5f6b7c" font-weight="600">Year</text>
+<path d="M465.8 594.5 L468.8 597.5 L471.8 594.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="492" y="600.32" font-size="12" fill="#5f6b7c" font-weight="600">Journal</text>
+<text x="662" y="600.32" font-size="12" fill="#5f6b7c" font-weight="600">PDF</text>
+<rect x="100" y="612" width="600" height="32" fill="#ffffff"/>
+<text x="112" y="632.68" font-size="13" fill="#5f6b7c">Tanaka et al.</text>
+<text x="272" y="632.68" font-size="13" fill="#1c2533">Grain boundary t…</text>
+<text x="432" y="632.68" font-size="13" fill="#5f6b7c">2024</text>
+<text x="492" y="632.68" font-size="13" fill="#5f6b7c">Electrochimica Acta</text>
+<rect x="660" y="620" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="631.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="100" y="644" width="600" height="32" fill="#fafbfc"/>
+<text x="112" y="664.68" font-size="13" fill="#5f6b7c">Jones et al.</text>
+<text x="272" y="664.68" font-size="13" fill="#1c2533">Dendrite suppres…</text>
+<text x="432" y="664.68" font-size="13" fill="#5f6b7c">2022</text>
+<rect x="660" y="652" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="663.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="100" y="676" width="600" height="32" fill="#ffffff"/>
+<text x="112" y="696.68" font-size="13" fill="#5f6b7c">Novak</text>
+<text x="272" y="696.68" font-size="13" fill="#1c2533">High-entropy oxi…</text>
+<text x="432" y="696.68" font-size="13" fill="#5f6b7c">2016</text>
+<text x="492" y="696.68" font-size="13" fill="#5f6b7c">Nature Energy</text>
+<rect x="100" y="708" width="600" height="32" fill="#fafbfc"/>
+<text x="112" y="728.68" font-size="13" fill="#5f6b7c">Kowalski</text>
+<text x="272" y="728.68" font-size="13" fill="#1c2533">Sodium-ion catho…</text>
+<text x="432" y="728.68" font-size="13" fill="#5f6b7c">2021</text>
+<text x="492" y="728.68" font-size="13" fill="#5f6b7c">Solid State Ionics</text>
+<rect x="100" y="740" width="600" height="32" fill="#ffffff"/>
+<text x="112" y="760.68" font-size="13" fill="#5f6b7c">Abe</text>
+<text x="272" y="760.68" font-size="13" fill="#1c2533">Solid electrolyt…</text>
+<text x="432" y="760.68" font-size="13" fill="#5f6b7c">2018</text>
+<text x="492" y="760.68" font-size="13" fill="#5f6b7c">J. Power Sources</text>
+<rect x="660" y="748" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="759.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="100" y="772" width="600" height="32" fill="#fafbfc"/>
+<text x="112" y="792.68" font-size="13" fill="#5f6b7c">Larsen et al.</text>
+<text x="272" y="792.68" font-size="13" fill="#1c2533">Interfacial impe…</text>
+<text x="432" y="792.68" font-size="13" fill="#5f6b7c">2023</text>
+<text x="492" y="792.68" font-size="13" fill="#5f6b7c">ACS Nano</text>
+<rect x="100" y="804" width="600" height="32" fill="#ffffff"/>
+<text x="112" y="824.68" font-size="13" fill="#5f6b7c">Lopez</text>
+<text x="272" y="824.68" font-size="13" fill="#1c2533">Garnet LLZO stab…</text>
+<text x="432" y="824.68" font-size="13" fill="#5f6b7c">2019</text>
+<text x="492" y="824.68" font-size="13" fill="#5f6b7c">J. Power Sources</text>
+<rect x="660" y="812" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="675" y="823.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<text x="740" y="490" font-size="13" fill="#1c2533" font-weight="700">Missing object — restored tab or deleted PDF</text>
+<rect x="740" y="500" width="600" height="360" fill="#ffffff" rx="6" stroke="#d5dce5" stroke-width="1"/>
+<rect x="752" y="512" width="576" height="56" fill="#fff4d6" rx="6" stroke="#e0b84d" stroke-width="1"/>
+<path d="M772 524 L778.5 535.5 L765.5 535.5 L772 524 M772 528.5 L772 531.5" fill="none" stroke="#6b4e00" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="772" cy="533.6" r="0.9" fill="#6b4e00"/>
+<text x="788" y="534" font-size="13" fill="#6b4e00" font-weight="600">2 tabs could not be restored</text>
+<text x="788" y="554" font-size="12" fill="#6b4e00">“main.pdf” is no longer attached — showing its paper instead. Details…</text>
+<rect x="1016" y="610" width="48" height="48" fill="#eef1f5" rx="12"/>
+<path d="M1034 625 L1043 625 L1047.5 629.5 L1047.5 643 L1034 643 L1034 625 M1037.75 634 L1043.75 634 M1037.75 638.5 L1043.75 638.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1040" y="686" font-size="15" fill="#1c2533" font-weight="600" text-anchor="middle">This PDF is no longer attached</text>
+<text x="1040" y="708" font-size="12" fill="#5f6b7c" text-anchor="middle">It was removed or its file failed the checksum. Nothing was replaced.</text>
+<rect x="910" y="728" width="102" height="28" fill="#3b73d9" rx="6" stroke="#3b73d9" stroke-width="1"/>
+<text x="920" y="746.68" font-size="13" fill="#ffffff" font-weight="500">Open paper</text>
+<rect x="1020" y="728" width="143.4" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M1034 736 L1040 736 L1043 739 L1043 748 L1034 748 L1034 736 M1036.5 742 L1040.5 742 M1036.5 745 L1040.5 745" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1050" y="746.68" font-size="13" fill="#163c80">Attach a PDF…</text>
+<text x="100" y="908" font-size="12" fill="#1c2533" font-weight="700">Regions and sizes (GPUI logical px; colours: #87 LIGHT palette)</text>
+<text x="128" y="932" font-size="12" fill="#1c2533">Empty: icon 48 box (sidebar), title font_title, hint font_small muted, actions</text>
+<text x="128" y="954" font-size="12" fill="#1c2533">Empty collection: same component, “Drag papers here or use Add to collection”</text>
+<text x="128" y="976" font-size="12" fill="#1c2533">Loading: skeleton rows at row height, header kept; status text names what loads</text>
+<text x="758" y="932" font-size="12" fill="#1c2533">Error: error_bg / error_text banner with Retry; the last good page stays</text>
+<text x="758" y="954" font-size="12" fill="#1c2533">Missing: warn_bg notice + fallback within the same paper (never another paper)</text>
+<text x="758" y="976" font-size="12" fill="#1c2533">Daemon starting / unavailable: the status bar shows it; the shell stays usable</text>
+</svg>

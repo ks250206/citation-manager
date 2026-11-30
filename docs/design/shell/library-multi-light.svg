@@ -1,0 +1,371 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="1050" viewBox="0 0 1420 1050" font-family="Inter, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans&#x27;, &#x27;Noto Sans CJK JP&#x27;, sans-serif">
+<rect x="0" y="0" width="1420" height="1050" fill="#f5f6f8"/>
+<defs><filter id="floating" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.2"/></filter></defs>
+<text x="100" y="28" font-size="18" fill="#1c2533" font-weight="700">Library — several papers selected (Light, Comfortable, 1280 × 800)</text>
+<text x="100" y="50" font-size="12" fill="#5f6b7c">⌘-click / ⇧-click select several; the toolbar and Inspector switch to bulk actions; single-paper editing is unavailable.</text>
+<rect x="100" y="76" width="1280" height="800" fill="#f5f6f8" rx="10" stroke="#d5dce5" stroke-width="1"/>
+<clipPath id="win5"><rect x="100" y="76" width="1280" height="800" rx="10"/></clipPath>
+<g clip-path="url(#win5)">
+<rect x="100" y="76" width="1280" height="36" fill="#ffffff"/>
+<line x1="100" y1="111.5" x2="1380" y2="111.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="118" cy="94" r="6" fill="#d5dce5"/>
+<circle cx="138" cy="94" r="6" fill="#d5dce5"/>
+<circle cx="158" cy="94" r="6" fill="#d5dce5"/>
+<rect x="180" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M196 89 L191 94 L196 99" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="212" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M224 89 L229 94 L224 99" fill="none" stroke="#9aa3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="480" y="80" width="520" height="28" fill="#ffffff" rx="6" stroke="#828d9d" stroke-width="1"/>
+<circle cx="495" cy="93" r="4.5" fill="none" stroke="#5f6b7c" stroke-width="1.5"/>
+<path d="M498.5 96.5 L502 100" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="510" y="83" width="149.6" height="22" fill="#dde8fb" rx="11"/>
+<text x="520" y="98.32" font-size="12" fill="#163c80">In: Reading list ▾</text>
+<text x="667.6" y="98.68" font-size="13" fill="#5f6b7c">Search papers, PDF text and notes</text>
+<text x="990" y="98.32" font-size="12" fill="#5f6b7c" text-anchor="end">⌘F</text>
+<rect x="1298.6" y="80" width="65.4" height="28" fill="#3b73d9" rx="6" stroke="#3b73d9" stroke-width="1"/>
+<path d="M1316.6 89 L1316.6 99 M1311.6 94 L1321.6 94" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1328.6" y="98.68" font-size="13" fill="#ffffff" font-weight="500">Add</text>
+<rect x="1179.8" y="80" width="110.8" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="1189.8" y="98.68" font-size="13" fill="#163c80">Commands</text>
+<text x="1280.6" y="98.32" font-size="12" fill="#5f6b7c" text-anchor="end">⌘K</text>
+<rect x="100" y="112" width="220" height="730" fill="#eef1f5"/>
+<line x1="319.5" y1="112" x2="319.5" y2="842" stroke="#d5dce5" stroke-width="1"/>
+<rect x="108" y="120" width="204" height="32" fill="#dde8fb" rx="6"/>
+<path d="M121 131 L121 141 M124 131 L124 141 M127 132 L130.5 140.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="140.68" font-size="13" fill="#163c80" font-weight="600">Library</text>
+<circle cx="125" cy="167" r="4.5" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M128.5 170.5 L132 174" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="172.68" font-size="13" fill="#1c2533">Search</text>
+<circle cx="126" cy="200" r="6" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<path d="M126 197 L126 200 L128.5 201.5" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="204.68" font-size="13" fill="#1c2533">Recents</text>
+<path d="M126 226 L127.8 230 L132 230.3 L128.8 233.2 L129.8 237.5 L126 235.2 L122.2 237.5 L123.2 233.2 L120 230.3 L124.2 230 L126 226" fill="none" stroke="#1c2533" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="236.68" font-size="13" fill="#1c2533">Favorites</text>
+<line x1="116" y1="256" x2="304" y2="256" stroke="#d5dce5" stroke-width="1"/>
+<text x="118" y="278" font-size="11" fill="#5f6b7c" font-weight="600">COLLECTIONS</text>
+<path d="M295 270.625 L295 279.375 M290.625 275 L299.375 275" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="108" y="288" width="204" height="32" fill="#dde8fb" rx="6"/>
+<path d="M117.5 302.25 L121 305.75 L124.5 302.25" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 300.5 L135.25 300.5 L136.562 301.812 L142.25 301.812 L142.25 308.375 L131.75 308.375 L131.75 300.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="308.68" font-size="13" fill="#163c80" font-weight="600">Reading list</text>
+<path d="M117.5 334.25 L121 337.75 L124.5 334.25" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 332.5 L135.25 332.5 L136.562 333.812 L142.25 333.812 L142.25 340.375 L131.75 340.375 L131.75 332.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="340.68" font-size="13" fill="#1c2533">Thesis</text>
+<path d="M147.75 364.5 L151.25 364.5 L152.562 365.812 L158.25 365.812 L158.25 372.375 L147.75 372.375 L147.75 364.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="166" y="372.68" font-size="13" fill="#1c2533">Chapter 2</text>
+<path d="M147.75 396.5 L151.25 396.5 L152.562 397.812 L158.25 397.812 L158.25 404.375 L147.75 404.375 L147.75 396.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="166" y="404.68" font-size="13" fill="#1c2533">Chapter 3</text>
+<path d="M119.25 428.5 L122.75 432 L119.25 435.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 428.5 L135.25 428.5 L136.562 429.812 L142.25 429.812 L142.25 436.375 L131.75 436.375 L131.75 428.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="436.68" font-size="13" fill="#1c2533">Group meeting</text>
+<path d="M131.75 460.5 L135.25 460.5 L136.562 461.812 L142.25 461.812 L142.25 468.375 L131.75 468.375 L131.75 460.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M135.25 465.312 L138.75 465.312 M137 463.562 L137 467.062" fill="none" stroke="#5f6b7c" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="468.68" font-size="13" fill="#1c2533">2024 · SEI (smart)</text>
+<path d="M132.625 492.938 L141.375 492.938 M135.25 492.938 L135.688 491.188 L138.312 491.188 L138.75 492.938 M133.938 492.938 L134.55 501.25 L139.45 501.25 L140.062 492.938" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="500.68" font-size="13" fill="#1c2533">Trash</text>
+<text x="118" y="530" font-size="11" fill="#5f6b7c" font-weight="600">TAGS</text>
+<path d="M131.75 550.75 L137 550.75 L142.25 556 L137 561.25 L131.75 556 L131.75 550.75" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="560.68" font-size="13" fill="#1c2533">#battery</text>
+<path d="M131.75 582.75 L137 582.75 L142.25 588 L137 593.25 L131.75 588 L131.75 582.75" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="592.68" font-size="13" fill="#1c2533">#sei</text>
+<path d="M131.75 614.75 L137 614.75 L142.25 620 L137 625.25 L131.75 620 L131.75 614.75" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="624.68" font-size="13" fill="#1c2533">#review</text>
+<line x1="116" y1="794" x2="304" y2="794" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="126" cy="818" r="2.2" fill="none" stroke="#1c2533" stroke-width="1.5"/>
+<circle cx="126" cy="818" r="5.6" fill="none" stroke="#1c2533" stroke-width="1.5" stroke-dasharray="2.2 1.6"/>
+<text x="142" y="822.68" font-size="13" fill="#1c2533">Settings</text>
+<text x="304" y="822.32" font-size="12" fill="#5f6b7c" text-anchor="end">⌘,</text>
+<rect x="320" y="112" width="1060" height="32" fill="#f8f9fb"/>
+<line x1="320" y1="143.5" x2="1380" y2="143.5" stroke="#d5dce5" stroke-width="1"/>
+<path d="M344 123 L345.8 127 L350 127.3 L346.8 130.2 L347.8 134.5 L344 132.2 L340.2 134.5 L341.2 130.2 L338 127.3 L342.2 127 L344 123" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M353.75 117.25 L356.25 117.25 L355.938 120.375 L357.5 121.938 L352.5 121.938 L354.062 120.375 L353.75 117.25 M355 121.938 L355 124.75" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="364.5" y1="121" x2="364.5" y2="136" stroke="#d5dce5" stroke-width="1"/>
+<rect x="366" y="115" width="200" height="29" fill="#dde8fb" rx="6"/>
+<rect x="366" y="142" width="200" height="2" fill="#3b73d9"/>
+<path d="M381 124 L381 134 M384 124 L384 134 M387 125 L390.5 133.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="133.32" font-size="13" fill="#163c80" font-weight="600">Reading list</text>
+<path d="M547 126 L553 132 M553 126 L547 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M584 123 L590 123 L593 126 L593 135 L584 135 L584 123 M586.5 129 L590.5 129 M586.5 132 L590.5 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="602" y="133.32" font-size="13" fill="#1c2533">Tanaka 2024 — ma…</text>
+<path d="M749 126 L755 132 M755 126 L749 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="768.5" y1="121" x2="768.5" y2="136" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="789" cy="128" r="4.5" fill="none" stroke="#5f6b7c" stroke-width="1.5"/>
+<path d="M792.5 131.5 L796 135" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="804" y="133.32" font-size="13" fill="#1c2533">“interphase” in …</text>
+<path d="M951 126 L957 132 M957 126 L951 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="970.5" y1="121" x2="970.5" y2="136" stroke="#d5dce5" stroke-width="1"/>
+<path d="M987 123 L997 123 L997 131 L993 135 L987 135 L987 123 M993 135 L993 131 L997 131" fill="none" stroke="#5f6b7c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1006" y="133.32" font-size="13" fill="#1c2533">Note · Abe 2018 …</text>
+<path d="M1153 126 L1159 132 M1159 126 L1153 132" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1172.5" y1="121" x2="1172.5" y2="136" stroke="#d5dce5" stroke-width="1"/>
+<path d="M1190 123 L1190 133 M1185 128 L1195 128" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1356 126 L1360 130 L1364 126" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320" y="144" width="740" height="36" fill="#ffffff"/>
+<line x1="320" y1="179.5" x2="1060" y2="179.5" stroke="#eef1f5" stroke-width="1"/>
+<text x="332" y="166.68" font-size="13" fill="#5f6b7c">Library</text>
+<path d="M397.1 159 L400.1 162 L397.1 165" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="410.6" y="166.68" font-size="13" fill="#1c2533" font-weight="600">Reading list</text>
+<text x="558.2" y="166.32" font-size="12" fill="#5f6b7c">3 of 24 selected</text>
+<rect x="967" y="148" width="81" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M980 157 L980 167 M983 157 L983 167 M986 158 L989.5 166.5" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="997" y="166.68" font-size="13" fill="#163c80">Table</text>
+<path d="M1033 160.5 L1036 163.5 L1039 160.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="955" y1="152" x2="955" y2="172" stroke="#d5dce5" stroke-width="1"/>
+<rect x="919" y="148" width="28" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<circle cx="929" cy="162" r="1.2" fill="#163c80"/>
+<circle cx="933" cy="162" r="1.2" fill="#163c80"/>
+<circle cx="937" cy="162" r="1.2" fill="#163c80"/>
+<rect x="855.8" y="148" width="55.2" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="865.8" y="166.68" font-size="13" fill="#163c80">Cite</text>
+<rect x="782.4" y="148" width="65.4" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M794.4 156 L800.4 156 L806.4 162 L800.4 168 L794.4 162 L794.4 156" fill="none" stroke="#163c80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="812.4" y="166.68" font-size="13" fill="#163c80">Tag</text>
+<rect x="677.8" y="148" width="96.6" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M689.8 158 L693.8 158 L695.3 159.5 L701.8 159.5 L701.8 167 L689.8 167 L689.8 158" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="707.8" y="166.68" font-size="13" fill="#163c80">Add to…</text>
+<rect x="320" y="180" width="740" height="662" fill="#ffffff"/>
+<rect x="320" y="180" width="740" height="32" fill="#f8f9fb"/>
+<line x1="320" y1="211.5" x2="1060" y2="211.5" stroke="#d5dce5" stroke-width="1"/>
+<text x="332" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Author</text>
+<text x="492" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Title</text>
+<text x="792" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Year</text>
+<path d="M825.8 194.5 L828.8 197.5 L831.8 194.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="852" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">Journal</text>
+<text x="1022" y="200.32" font-size="12" fill="#5f6b7c" font-weight="600">PDF</text>
+<rect x="320" y="212" width="740" height="32" fill="#dde8fb"/>
+<text x="332" y="232.68" font-size="13" fill="#1c2533">Tanaka et al.</text>
+<text x="492" y="232.68" font-size="13" fill="#1c2533">Grain boundary transport in garnet…</text>
+<text x="792" y="232.68" font-size="13" fill="#1c2533">2024</text>
+<text x="852" y="232.68" font-size="13" fill="#1c2533">Electrochimica Acta</text>
+<rect x="1020" y="220" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="231.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="244" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="264.68" font-size="13" fill="#5f6b7c">Jones et al.</text>
+<rect x="488" y="251" width="56" height="18" fill="#eef1f5" rx="9"/>
+<text x="498" y="264.32" font-size="12" fill="#1c2533">Draft</text>
+<text x="538" y="264.68" font-size="13" fill="#1c2533">Dendrite suppression by inter…</text>
+<text x="792" y="264.68" font-size="13" fill="#5f6b7c">2022</text>
+<rect x="1020" y="252" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="263.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="276" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="296.68" font-size="13" fill="#5f6b7c">Novak</text>
+<text x="492" y="296.68" font-size="13" fill="#1c2533">High-entropy oxides for cathodes</text>
+<text x="792" y="296.68" font-size="13" fill="#5f6b7c">2016</text>
+<text x="852" y="296.68" font-size="13" fill="#5f6b7c">Nature Energy</text>
+<rect x="320" y="308" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="328.68" font-size="13" fill="#5f6b7c">Kowalski</text>
+<text x="492" y="328.68" font-size="13" fill="#1c2533">Sodium-ion cathodes: a review</text>
+<text x="792" y="328.68" font-size="13" fill="#5f6b7c">2021</text>
+<text x="852" y="328.68" font-size="13" fill="#5f6b7c">Solid State Ionics</text>
+<rect x="320" y="340" width="740" height="32" fill="#dde8fb"/>
+<text x="332" y="360.68" font-size="13" fill="#1c2533">Abe</text>
+<text x="492" y="360.68" font-size="13" fill="#1c2533">Solid electrolyte interphase on li…</text>
+<text x="792" y="360.68" font-size="13" fill="#1c2533">2018</text>
+<text x="852" y="360.68" font-size="13" fill="#1c2533">J. Power Sources</text>
+<rect x="1020" y="348" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="359.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="372" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="392.68" font-size="13" fill="#5f6b7c">Larsen et al.</text>
+<text x="492" y="392.68" font-size="13" fill="#1c2533">Interfacial impedance of LLZO</text>
+<text x="792" y="392.68" font-size="13" fill="#5f6b7c">2023</text>
+<text x="852" y="392.68" font-size="13" fill="#5f6b7c">ACS Nano</text>
+<rect x="320" y="404" width="740" height="32" fill="#dde8fb"/>
+<rect x="321" y="405" width="738" height="30" fill="none" rx="2" stroke="#3b73d9" stroke-width="1.5"/>
+<text x="332" y="424.68" font-size="13" fill="#1c2533">Lopez</text>
+<text x="492" y="424.68" font-size="13" fill="#1c2533">Garnet LLZO stability in air</text>
+<text x="792" y="424.68" font-size="13" fill="#1c2533">2019</text>
+<text x="852" y="424.68" font-size="13" fill="#1c2533">J. Power Sources</text>
+<rect x="1020" y="412" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="423.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="436" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="456.68" font-size="13" fill="#5f6b7c">Ito et al.</text>
+<text x="492" y="456.68" font-size="13" fill="#1c2533">Operando X-ray imaging of plating</text>
+<text x="792" y="456.68" font-size="13" fill="#5f6b7c">2018</text>
+<text x="852" y="456.68" font-size="13" fill="#5f6b7c">Electrochimica Acta</text>
+<rect x="320" y="468" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="488.68" font-size="13" fill="#5f6b7c">Brown</text>
+<text x="492" y="488.68" font-size="13" fill="#1c2533">Magnesium plating and stripping</text>
+<text x="792" y="488.68" font-size="13" fill="#5f6b7c">2025</text>
+<text x="852" y="488.68" font-size="13" fill="#5f6b7c">Electrochimica Acta</text>
+<rect x="320" y="500" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="520.68" font-size="13" fill="#5f6b7c">Kim et al.</text>
+<text x="492" y="520.68" font-size="13" fill="#1c2533">Machine-learned interatomic potent…</text>
+<text x="792" y="520.68" font-size="13" fill="#5f6b7c">2020</text>
+<text x="852" y="520.68" font-size="13" fill="#5f6b7c">Solid State Ionics</text>
+<rect x="1020" y="508" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="519.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="532" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="552.68" font-size="13" fill="#5f6b7c">Chen et al.</text>
+<text x="492" y="552.68" font-size="13" fill="#1c2533">Solid electrolyte interphase chemi…</text>
+<text x="792" y="552.68" font-size="13" fill="#5f6b7c">2023</text>
+<rect x="320" y="564" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="584.68" font-size="13" fill="#5f6b7c">Müller et al.</text>
+<text x="492" y="584.68" font-size="13" fill="#1c2533">Sodium-ion cathodes in pouch cells</text>
+<text x="792" y="584.68" font-size="13" fill="#5f6b7c">2024</text>
+<rect x="320" y="596" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="616.68" font-size="13" fill="#5f6b7c">Fischer et al.</text>
+<text x="492" y="616.68" font-size="13" fill="#1c2533">Garnet LLZO stability under cycling</text>
+<text x="792" y="616.68" font-size="13" fill="#5f6b7c">2016</text>
+<text x="852" y="616.68" font-size="13" fill="#5f6b7c">Nature Energy</text>
+<rect x="1020" y="604" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="615.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="628" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="648.68" font-size="13" fill="#5f6b7c">Hansen et al.</text>
+<text x="492" y="648.68" font-size="13" fill="#1c2533">Interfacial impedance spectroscopy</text>
+<text x="792" y="648.68" font-size="13" fill="#5f6b7c">2025</text>
+<text x="852" y="648.68" font-size="13" fill="#5f6b7c">Nature Energy</text>
+<rect x="320" y="660" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="680.68" font-size="13" fill="#5f6b7c">Sato</text>
+<text x="492" y="680.68" font-size="13" fill="#1c2533">Lithium metal anodes at low temper…</text>
+<text x="792" y="680.68" font-size="13" fill="#5f6b7c">2021</text>
+<text x="852" y="680.68" font-size="13" fill="#5f6b7c">Joule</text>
+<rect x="1020" y="668" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="679.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="692" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="712.68" font-size="13" fill="#5f6b7c">Weber et al.</text>
+<text x="492" y="712.68" font-size="13" fill="#1c2533">Polymer electrolytes for solid cel…</text>
+<text x="792" y="712.68" font-size="13" fill="#5f6b7c">2022</text>
+<text x="852" y="712.68" font-size="13" fill="#5f6b7c">Macromolecules</text>
+<rect x="320" y="724" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="744.68" font-size="13" fill="#5f6b7c">Garcia</text>
+<text x="492" y="744.68" font-size="13" fill="#1c2533">Cathode coatings by ALD</text>
+<text x="792" y="744.68" font-size="13" fill="#5f6b7c">2020</text>
+<text x="852" y="744.68" font-size="13" fill="#5f6b7c">Chem. Mater.</text>
+<rect x="1020" y="732" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="743.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="320" y="756" width="740" height="32" fill="#fafbfc"/>
+<text x="332" y="776.68" font-size="13" fill="#5f6b7c">Rossi et al.</text>
+<text x="492" y="776.68" font-size="13" fill="#1c2533">Sulfide electrolytes and moisture</text>
+<text x="792" y="776.68" font-size="13" fill="#5f6b7c">2024</text>
+<text x="852" y="776.68" font-size="13" fill="#5f6b7c">ACS Energy Lett.</text>
+<rect x="320" y="788" width="740" height="32" fill="#ffffff"/>
+<text x="332" y="808.68" font-size="13" fill="#5f6b7c">Nguyen</text>
+<text x="492" y="808.68" font-size="13" fill="#1c2533">Pressure effects in solid-state ce…</text>
+<text x="792" y="808.68" font-size="13" fill="#5f6b7c">2023</text>
+<text x="852" y="808.68" font-size="13" fill="#5f6b7c">Joule</text>
+<rect x="1020" y="796" width="30" height="16" fill="#fde8e4" rx="3" stroke="#f1c4bf" stroke-width="1"/>
+<text x="1035" y="807.5" font-size="9.5" fill="#b42318" font-weight="600" text-anchor="middle">PDF</text>
+<rect x="1060" y="144" width="320" height="698" fill="#ffffff"/>
+<line x1="1060.5" y1="144" x2="1060.5" y2="842" stroke="#d5dce5" stroke-width="1"/>
+<text x="1076" y="175" font-size="15" fill="#1c2533" font-weight="600">3 papers selected</text>
+<text x="1076" y="195" font-size="12" fill="#5f6b7c">Select one paper to edit its fields.</text>
+<rect x="1076" y="209" width="148.8" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="1086" y="227.68" font-size="13" fill="#163c80">Copy 3 citations</text>
+<rect x="1232.8" y="209" width="78.6" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<text x="1242.8" y="227.68" font-size="13" fill="#163c80">Export…</text>
+<rect x="1076" y="245" width="174.6" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M1088 255 L1092 255 L1093.5 256.5 L1100 256.5 L1100 264 L1088 264 L1088 255" fill="none" stroke="#163c80" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1106" y="263.68" font-size="13" fill="#163c80">Add to collection</text>
+<rect x="1258.6" y="245" width="65.4" height="28" fill="#ffffff" rx="6" stroke="#c3cfe0" stroke-width="1"/>
+<path d="M1270.6 253 L1276.6 253 L1282.6 259 L1276.6 265 L1270.6 259 L1270.6 253" fill="none" stroke="#163c80" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1288.6" y="263.68" font-size="13" fill="#163c80">Tag</text>
+<line x1="1060" y1="287.5" x2="1380" y2="287.5" stroke="#eef1f5" stroke-width="1"/>
+<path d="M1075.5 301.25 L1079 304.75 L1082.5 301.25" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1092" y="307.68" font-size="13" fill="#1c2533" font-weight="600">Selection</text>
+<text x="1364" y="307.32" font-size="12" fill="#5f6b7c" text-anchor="end">3</text>
+<text x="1092" y="333" font-size="12" fill="#1c2533">Tanaka et al. (2024) Grain boundary …</text>
+<text x="1092" y="355" font-size="12" fill="#1c2533">Abe (2018) Solid electrolyte interph…</text>
+<text x="1092" y="377" font-size="12" fill="#1c2533">Lopez (2019) Garnet LLZO stability i…</text>
+<line x1="1060" y1="389.5" x2="1380" y2="389.5" stroke="#eef1f5" stroke-width="1"/>
+<path d="M1075.5 403.25 L1079 406.75 L1082.5 403.25" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1092" y="409.68" font-size="13" fill="#1c2533" font-weight="600">In common</text>
+<text x="1092" y="436" font-size="12" fill="#5f6b7c">Collections</text>
+<text x="1180" y="436" font-size="12" fill="#1c2533">Reading list</text>
+<text x="1092" y="458" font-size="12" fill="#5f6b7c">Tags</text>
+<text x="1180" y="458" font-size="12" fill="#1c2533">#battery</text>
+<text x="1092" y="480" font-size="12" fill="#5f6b7c">Years</text>
+<text x="1180" y="480" font-size="12" fill="#1c2533">2018–2024</text>
+<text x="1092" y="502" font-size="12" fill="#5f6b7c">With PDF</text>
+<text x="1180" y="502" font-size="12" fill="#1c2533">3 of 3</text>
+<line x1="1060" y1="515.5" x2="1380" y2="515.5" stroke="#eef1f5" stroke-width="1"/>
+<path d="M1077.25 527.5 L1080.75 531 L1077.25 534.5" fill="none" stroke="#5f6b7c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1092" y="535.68" font-size="13" fill="#1c2533" font-weight="600">Danger zone</text>
+<rect x="100" y="842" width="1280" height="34" fill="#f8f9fb"/>
+<line x1="100" y1="842.5" x2="1380" y2="842.5" stroke="#d5dce5" stroke-width="1"/>
+<circle cx="120" cy="859" r="3.5" fill="#3b73d9"/>
+<text x="134" y="863.32" font-size="12" fill="#5f6b7c">Library ready · 24 papers in Reading list · 3 selected</text>
+<text x="1368" y="863.32" font-size="12" fill="#5f6b7c" text-anchor="end">Local only — no network unless you ask · ⌘K commands · F6 regions</text>
+</g>
+<circle cx="256" cy="94" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="256" y="98" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<circle cx="298" cy="136" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="298" y="140" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<circle cx="270" cy="274" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="270" y="278" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<circle cx="1324" cy="128" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="1324" y="132" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<circle cx="514.2" cy="162" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="514.2" y="166" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<circle cx="540.2" cy="162" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="540.2" y="166" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<circle cx="690" cy="818" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="690" y="822" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<circle cx="1364" cy="160" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="1364" y="164" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<circle cx="740" cy="859" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="740" y="863" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">9</text>
+<line x1="101" y1="68" x2="319" y2="68" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="100.5" y1="64" x2="100.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="319.5" y1="64" x2="319.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<text x="210" y="62" font-size="11" fill="#5f6b7c" text-anchor="middle">220</text>
+<line x1="321" y1="68" x2="1059" y2="68" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="320.5" y1="64" x2="320.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="1059.5" y1="64" x2="1059.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<text x="690" y="62" font-size="11" fill="#5f6b7c" text-anchor="middle">main (flex, ≥ 480)</text>
+<line x1="1061" y1="68" x2="1379" y2="68" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="1060.5" y1="64" x2="1060.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="1379.5" y1="64" x2="1379.5" y2="72" stroke="#5f6b7c" stroke-width="1"/>
+<text x="1220" y="62" font-size="11" fill="#5f6b7c" text-anchor="middle">320</text>
+<line x1="88" y1="77" x2="88" y2="111" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="76.5" x2="92" y2="76.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="111.5" x2="92" y2="111.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="98" font-size="11" fill="#5f6b7c" text-anchor="end">header 36</text>
+<line x1="88" y1="113" x2="88" y2="143" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="112.5" x2="92" y2="112.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="143.5" x2="92" y2="143.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="132" font-size="11" fill="#5f6b7c" text-anchor="end">tabs 32</text>
+<line x1="88" y1="145" x2="88" y2="179" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="144.5" x2="92" y2="144.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="179.5" x2="92" y2="179.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="166" font-size="11" fill="#5f6b7c" text-anchor="end">toolbar 36</text>
+<line x1="88" y1="181" x2="88" y2="211" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="180.5" x2="92" y2="180.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="211.5" x2="92" y2="211.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="200" font-size="11" fill="#5f6b7c" text-anchor="end">head 32</text>
+<line x1="88" y1="213" x2="88" y2="243" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="212.5" x2="92" y2="212.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="243.5" x2="92" y2="243.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="232" font-size="11" fill="#5f6b7c" text-anchor="end">row 32</text>
+<line x1="88" y1="843" x2="88" y2="875" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="842.5" x2="92" y2="842.5" stroke="#5f6b7c" stroke-width="1"/>
+<line x1="84" y1="875.5" x2="92" y2="875.5" stroke="#5f6b7c" stroke-width="1"/>
+<text x="81" y="863" font-size="11" fill="#5f6b7c" text-anchor="end">status 34</text>
+<text x="100" y="916" font-size="12" fill="#1c2533" font-weight="700">Regions and sizes (GPUI logical px; colours: #87 LIGHT palette)</text>
+<circle cx="110" cy="936" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="110" y="940" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
+<text x="128" y="940" font-size="12" fill="#1c2533">Global header 36 · Back/Forward ⌘[ ⌘] · search ⌘F / ⇧⌘F · Commands ⌘K · Add</text>
+<circle cx="110" cy="958" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="110" y="962" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="128" y="962" font-size="12" fill="#1c2533">Global navigation 220 (160–360) · Library, Search, Recents, Favorites; Settings ⌘,</text>
+<circle cx="110" cy="980" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="110" y="984" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="128" y="984" font-size="12" fill="#1c2533">Collection tree · tree_item = row 32 · indent 16 · smart collections, Trash</text>
+<circle cx="110" cy="1002" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="110" y="1006" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="128" y="1006" font-size="12" fill="#1c2533">Tab strip 32 · tab 200 max / 96 min · pinned 40 · overflow menu</text>
+<circle cx="110" cy="1024" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="110" y="1028" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="128" y="1028" font-size="12" fill="#1c2533">Breadcrumb · in the toolbar, left; each crumb navigates</text>
+<circle cx="760" cy="936" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="760" y="940" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<text x="778" y="940" font-size="12" fill="#1c2533">Contextual toolbar 36 · controls 28 · actions follow selection (M6-17)</text>
+<circle cx="760" cy="958" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="760" y="962" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<text x="778" y="962" font-size="12" fill="#1c2533">Main pane ≥ 480 · tab content (list row 32, header row 32)</text>
+<circle cx="760" cy="980" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="760" y="984" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<text x="778" y="984" font-size="12" fill="#1c2533">Inspector 320 (300–700) · padding 16 · section header row 32</text>
+<circle cx="760" cy="1002" r="10" fill="#1c2533" stroke="#ffffff" stroke-width="2"/>
+<text x="760" y="1006" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle">9</text>
+<text x="778" y="1006" font-size="12" fill="#1c2533">Status bar 34 (#87 bar_height) · status, counts, jobs</text>
+</svg>

@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="1050" viewBox="0 0 1420 1050" font-family="Inter, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans&#x27;, &#x27;Noto Sans CJK JP&#x27;, sans-serif">
+<rect x="0" y="0" width="1420" height="1050" fill="#15181d"/>
+<defs><filter id="floating" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000000" flood-opacity="0.6"/></filter></defs>
+<text x="100" y="28" font-size="18" fill="#e6e9ee" font-weight="700">PDF tab — reading with annotations (Dark, Comfortable, 1280 × 800)</text>
+<text x="100" y="50" font-size="12" fill="#a3adbb">PDF pages keep their own colours on the pdf_canvas token. Outline (M6-11) and annotation sidebar in the Inspector slot. Floating toolbar on text selection.</text>
+<rect x="100" y="76" width="1280" height="800" fill="#15181d" rx="10" stroke="#343b46" stroke-width="1"/>
+<clipPath id="win5"><rect x="100" y="76" width="1280" height="800" rx="10"/></clipPath>
+<g clip-path="url(#win5)">
+<rect x="100" y="76" width="1280" height="36" fill="#1d2127"/>
+<line x1="100" y1="111.5" x2="1380" y2="111.5" stroke="#343b46" stroke-width="1"/>
+<circle cx="118" cy="94" r="6" fill="#343b46"/>
+<circle cx="138" cy="94" r="6" fill="#343b46"/>
+<circle cx="158" cy="94" r="6" fill="#343b46"/>
+<rect x="180" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M196 89 L191 94 L196 99" fill="none" stroke="#e6e9ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="212" y="80" width="28" height="28" fill="none" rx="6"/>
+<path d="M224 89 L229 94 L224 99" fill="none" stroke="#6b7480" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="480" y="80" width="520" height="28" fill="#1d2127" rx="6" stroke="#6b7685" stroke-width="1"/>
+<circle cx="495" cy="93" r="4.5" fill="none" stroke="#a3adbb" stroke-width="1.5"/>
+<path d="M498.5 96.5 L502 100" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="510" y="83" width="113.6" height="22" fill="#223552" rx="11"/>
+<text x="520" y="98.32" font-size="12" fill="#a9c6f5">All library ▾</text>
+<text x="631.6" y="98.68" font-size="13" fill="#a3adbb">Search papers, PDF text and notes</text>
+<text x="990" y="98.32" font-size="12" fill="#a3adbb" text-anchor="end">⌘F</text>
+<rect x="1298.6" y="80" width="65.4" height="28" fill="#3b73d9" rx="6" stroke="#3b73d9" stroke-width="1"/>
+<path d="M1316.6 89 L1316.6 99 M1311.6 94 L1321.6 94" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1328.6" y="98.68" font-size="13" fill="#ffffff" font-weight="500">Add</text>
+<rect x="1179.8" y="80" width="110.8" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<text x="1189.8" y="98.68" font-size="13" fill="#a9c6f5">Commands</text>
+<text x="1280.6" y="98.32" font-size="12" fill="#a3adbb" text-anchor="end">⌘K</text>
+<rect x="100" y="112" width="220" height="730" fill="#191c21"/>
+<line x1="319.5" y1="112" x2="319.5" y2="842" stroke="#343b46" stroke-width="1"/>
+<path d="M121 131 L121 141 M124 131 L124 141 M127 132 L130.5 140.5" fill="none" stroke="#e6e9ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="140.68" font-size="13" fill="#e6e9ee">Library</text>
+<circle cx="125" cy="167" r="4.5" fill="none" stroke="#e6e9ee" stroke-width="1.5"/>
+<path d="M128.5 170.5 L132 174" fill="none" stroke="#e6e9ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="172.68" font-size="13" fill="#e6e9ee">Search</text>
+<circle cx="126" cy="200" r="6" fill="none" stroke="#e6e9ee" stroke-width="1.5"/>
+<path d="M126 197 L126 200 L128.5 201.5" fill="none" stroke="#e6e9ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="204.68" font-size="13" fill="#e6e9ee">Recents</text>
+<path d="M126 226 L127.8 230 L132 230.3 L128.8 233.2 L129.8 237.5 L126 235.2 L122.2 237.5 L123.2 233.2 L120 230.3 L124.2 230 L126 226" fill="none" stroke="#e6e9ee" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="142" y="236.68" font-size="13" fill="#e6e9ee">Favorites</text>
+<line x1="116" y1="256" x2="304" y2="256" stroke="#343b46" stroke-width="1"/>
+<text x="118" y="278" font-size="11" fill="#a3adbb" font-weight="600">COLLECTIONS</text>
+<path d="M295 270.625 L295 279.375 M290.625 275 L299.375 275" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="108" y="288" width="204" height="32" fill="#223552" rx="6"/>
+<path d="M117.5 302.25 L121 305.75 L124.5 302.25" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 300.5 L135.25 300.5 L136.562 301.812 L142.25 301.812 L142.25 308.375 L131.75 308.375 L131.75 300.5" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="308.68" font-size="13" fill="#a9c6f5" font-weight="600">Reading list</text>
+<path d="M117.5 334.25 L121 337.75 L124.5 334.25" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 332.5 L135.25 332.5 L136.562 333.812 L142.25 333.812 L142.25 340.375 L131.75 340.375 L131.75 332.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="340.68" font-size="13" fill="#e6e9ee">Thesis</text>
+<path d="M147.75 364.5 L151.25 364.5 L152.562 365.812 L158.25 365.812 L158.25 372.375 L147.75 372.375 L147.75 364.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="166" y="372.68" font-size="13" fill="#e6e9ee">Chapter 2</text>
+<path d="M147.75 396.5 L151.25 396.5 L152.562 397.812 L158.25 397.812 L158.25 404.375 L147.75 404.375 L147.75 396.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="166" y="404.68" font-size="13" fill="#e6e9ee">Chapter 3</text>
+<path d="M119.25 428.5 L122.75 432 L119.25 435.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M131.75 428.5 L135.25 428.5 L136.562 429.812 L142.25 429.812 L142.25 436.375 L131.75 436.375 L131.75 428.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="436.68" font-size="13" fill="#e6e9ee">Group meeting</text>
+<path d="M131.75 460.5 L135.25 460.5 L136.562 461.812 L142.25 461.812 L142.25 468.375 L131.75 468.375 L131.75 460.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M135.25 465.312 L138.75 465.312 M137 463.562 L137 467.062" fill="none" stroke="#a3adbb" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="468.68" font-size="13" fill="#e6e9ee">2024 · SEI (smart)</text>
+<path d="M132.625 492.938 L141.375 492.938 M135.25 492.938 L135.688 491.188 L138.312 491.188 L138.75 492.938 M133.938 492.938 L134.55 501.25 L139.45 501.25 L140.062 492.938" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="500.68" font-size="13" fill="#e6e9ee">Trash</text>
+<text x="118" y="530" font-size="11" fill="#a3adbb" font-weight="600">TAGS</text>
+<path d="M131.75 550.75 L137 550.75 L142.25 556 L137 561.25 L131.75 556 L131.75 550.75" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="560.68" font-size="13" fill="#e6e9ee">#battery</text>
+<path d="M131.75 582.75 L137 582.75 L142.25 588 L137 593.25 L131.75 588 L131.75 582.75" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="592.68" font-size="13" fill="#e6e9ee">#sei</text>
+<path d="M131.75 614.75 L137 614.75 L142.25 620 L137 625.25 L131.75 620 L131.75 614.75" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="624.68" font-size="13" fill="#e6e9ee">#review</text>
+<line x1="116" y1="794" x2="304" y2="794" stroke="#343b46" stroke-width="1"/>
+<circle cx="126" cy="818" r="2.2" fill="none" stroke="#e6e9ee" stroke-width="1.5"/>
+<circle cx="126" cy="818" r="5.6" fill="none" stroke="#e6e9ee" stroke-width="1.5" stroke-dasharray="2.2 1.6"/>
+<text x="142" y="822.68" font-size="13" fill="#e6e9ee">Settings</text>
+<text x="304" y="822.32" font-size="12" fill="#a3adbb" text-anchor="end">⌘,</text>
+<rect x="320" y="112" width="1060" height="32" fill="#22272e"/>
+<line x1="320" y1="143.5" x2="1380" y2="143.5" stroke="#343b46" stroke-width="1"/>
+<path d="M344 123 L345.8 127 L350 127.3 L346.8 130.2 L347.8 134.5 L344 132.2 L340.2 134.5 L341.2 130.2 L338 127.3 L342.2 127 L344 123" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M353.75 117.25 L356.25 117.25 L355.938 120.375 L357.5 121.938 L352.5 121.938 L354.062 120.375 L353.75 117.25 M355 121.938 L355 124.75" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="364.5" y1="121" x2="364.5" y2="136" stroke="#2a3038" stroke-width="1"/>
+<path d="M381 124 L381 134 M384 124 L384 134 M387 125 L390.5 133.5" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400" y="133.32" font-size="13" fill="#e6e9ee">Reading list</text>
+<path d="M547 126 L553 132 M553 126 L547 132" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="566.5" y1="121" x2="566.5" y2="136" stroke="#2a3038" stroke-width="1"/>
+<rect x="568" y="115" width="200" height="29" fill="#223552" rx="6"/>
+<rect x="568" y="142" width="200" height="2" fill="#3b73d9"/>
+<path d="M584 123 L590 123 L593 126 L593 135 L584 135 L584 123 M586.5 129 L590.5 129 M586.5 132 L590.5 132" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="602" y="133.32" font-size="13" fill="#a9c6f5" font-weight="600">Tanaka 2024 — ma…</text>
+<path d="M749 126 L755 132 M755 126 L749 132" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="789" cy="128" r="4.5" fill="none" stroke="#a3adbb" stroke-width="1.5"/>
+<path d="M792.5 131.5 L796 135" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="804" y="133.32" font-size="13" fill="#e6e9ee">“interphase” in …</text>
+<path d="M951 126 L957 132 M957 126 L951 132" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="970.5" y1="121" x2="970.5" y2="136" stroke="#2a3038" stroke-width="1"/>
+<path d="M987 123 L997 123 L997 131 L993 135 L987 135 L987 123 M993 135 L993 131 L997 131" fill="none" stroke="#a3adbb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1006" y="133.32" font-size="13" fill="#e6e9ee">Note · Abe 2018 …</text>
+<path d="M1153 126 L1159 132 M1159 126 L1153 132" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<line x1="1172.5" y1="121" x2="1172.5" y2="136" stroke="#2a3038" stroke-width="1"/>
+<path d="M1190 123 L1190 133 M1185 128 L1195 128" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1356 126 L1360 130 L1364 126" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320" y="144" width="740" height="36" fill="#1d2127"/>
+<line x1="320" y1="179.5" x2="1060" y2="179.5" stroke="#2a3038" stroke-width="1"/>
+<text x="332" y="166.68" font-size="13" fill="#a3adbb">Tanaka 2024</text>
+<path d="M428.3 159 L431.3 162 L428.3 165" fill="none" stroke="#a3adbb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="441.8" y="166.68" font-size="13" fill="#e6e9ee" font-weight="600">main.pdf</text>
+<rect x="562.2" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M578.2 157 L573.2 162 L578.2 167" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="594.2" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M606.2 157 L611.2 162 L606.2 167" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="630.2" y="148" width="40" height="28" fill="#1d2127" rx="6" stroke="#6b7685" stroke-width="1"/>
+<text x="650.2" y="166" font-size="12" fill="#e6e9ee" text-anchor="middle">3</text>
+<text x="676.2" y="166" font-size="12" fill="#a3adbb">/ 14</text>
+<rect x="714.2" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M723.2 162 L733.2 162" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="744.2" y="148" width="56" height="28" fill="#1d2127" rx="6" stroke="#6b7685" stroke-width="1"/>
+<text x="772.2" y="166" font-size="12" fill="#e6e9ee" text-anchor="middle">125 %</text>
+<rect x="802.2" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M816.2 157 L816.2 167 M811.2 162 L821.2 162" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1020" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M1035.5 156.5 L1039.5 156.5 L1039.5 160.5 M1032.5 167.5 L1028.5 167.5 L1028.5 163.5 M1039.5 156.5 L1035 161 M1028.5 167.5 L1033 163" fill="none" stroke="#a9c6f5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="986" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<rect x="994" y="157" width="12" height="10" fill="none" rx="1.5" stroke="#a9c6f5" stroke-width="1.4"/>
+<line x1="1000" y1="157" x2="1000" y2="167" stroke="#a9c6f5" stroke-width="1.4"/>
+<rect x="952" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M961 156 L971 156 L971 164 L967 168 L961 168 L961 156 M967 168 L967 164 L971 164" fill="none" stroke="#a9c6f5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="918" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<path d="M927 167 L927.5 164.5 L935 157 L937 159 L929.5 166.5 L927 167" fill="none" stroke="#a9c6f5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="884" y="148" width="28" height="28" fill="#1d2127" rx="6" stroke="#3a4452" stroke-width="1"/>
+<circle cx="897" cy="161" r="4.5" fill="none" stroke="#a9c6f5" stroke-width="1.5"/>
+<path d="M900.5 164.5 L904 168" fill="none" stroke="#a9c6f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="320" y="180" width="740" height="662" fill="#1d2127"/>
+<rect x="320" y="180" width="200" height="662" fill="#22272e"/>
+<line x1="519.5" y1="180" x2="519.5" y2="842" stroke="#343b46" stroke-width="1"/>
+<text x="334" y="204" font-size="11" fill="#a3adbb" font-weight="600">OUTLINE</text>
+<text x="336" y="236" font-size="13" fill="#e6e9ee">1 Introduction</text>
+<text x="336" y="268" font-size="13" fill="#e6e9ee">2 Methods</text>
+<text x="350" y="300" font-size="13" fill="#e6e9ee">2.1 Synthesis</text>
+<rect x="326" y="312" width="188" height="32" fill="#223552" rx="6"/>
+<text x="350" y="332" font-size="13" fill="#a9c6f5">2.2 Impedance</text>
+<text x="336" y="364" font-size="13" fill="#e6e9ee">3 Results</text>
+<text x="336" y="396" font-size="13" fill="#e6e9ee">4 Discussion</text>
+<text x="336" y="428" font-size="13" fill="#e6e9ee">References</text>
+<rect x="520" y="180" width="540" height="662" fill="#0f1115"/>
+<rect x="560" y="204" width="460" height="862" fill="#ffffff" filter="url(#floating)"/>
+<rect x="600" y="244" width="276" height="12" fill="#d5dce5"/>
+<rect x="600" y="274" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="290" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="306" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="322" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="338" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="354" width="380" height="6" fill="#eef1f5"/>
+<rect x="598" y="367" width="384" height="12" fill="#ffe38a" opacity="0.85"/>
+<rect x="600" y="370" width="380" height="6" fill="#eef1f5"/>
+<rect x="598" y="383" width="268.8" height="12" fill="#ffe38a" opacity="0.85"/>
+<rect x="600" y="386" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="402" width="209" height="6" fill="#d5dce5"/>
+<rect x="600" y="418" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="434" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="450" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="466" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="482" width="304" height="110" fill="#f8f9fb" stroke="#d5dce5" stroke-width="1"/>
+<rect x="600" y="608" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="624" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="640" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="656" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="672" width="209" height="6" fill="#d5dce5"/>
+<rect x="600" y="688" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="704" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="720" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="736" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="752" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="768" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="784" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="800" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="816" width="209" height="6" fill="#d5dce5"/>
+<rect x="600" y="832" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="848" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="864" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="880" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="896" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="912" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="928" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="944" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="960" width="209" height="6" fill="#d5dce5"/>
+<rect x="600" y="976" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="992" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="1008" width="380" height="6" fill="#eef1f5"/>
+<rect x="600" y="1024" width="380" height="6" fill="#eef1f5"/>
+<text x="790" y="1050" font-size="10" fill="#5f6b7c" text-anchor="middle">3</text>
+<rect x="680" y="326" width="272" height="34" rx="6" fill="#1d2127" stroke="#343b46" filter="url(#floating)"/>
+<text x="725.4" y="347" font-size="12" fill="#a9c6f5" text-anchor="middle">Highlight</text>
+<text x="808.6" y="347" font-size="12" fill="#a9c6f5" text-anchor="middle">Add note</text>
+<text x="873.8" y="347" font-size="12" fill="#a9c6f5" text-anchor="middle">Copy</text>
+<text x="924.6" y="347" font-size="12" fill="#a9c6f5" text-anchor="middle">Cite</text>
+<rect x="960" y="214" width="50" height="20" fill="rgba(0,0,0,0.800)" rx="6"/>
+<text x="985" y="228" font-size="10" fill="#ffffff" text-anchor="middle">3 / 14</text>
+<rect x="1060" y="144" width="320" height="698" fill="#1d2127"/>
+<line x1="1060.5" y1="144" x2="1060.5" y2="842" stroke="#343b46" stroke-width="1"/>
+<text x="1076" y="172" font-size="15" fill="#e6e9ee" font-weight="600">Annotations</text>
+<rect x="1244" y="156" width="94.4" height="28" fill="#191c21" rx="6"/>
+<text x="1270.4" y="174.32" font-size="12" fill="#a3adbb" text-anchor="middle">Page</text>
+<rect x="1294.8" y="158" width="41.6" height="24" fill="#1d2127" rx="4" stroke="#343b46" stroke-width="1"/>
+<text x="1315.6" y="174.32" font-size="12" fill="#e6e9ee" font-weight="500" text-anchor="middle">All</text>
+<rect x="1072" y="192" width="296" height="64" fill="#22272e" rx="6" stroke="#343b46" stroke-width="1"/>
+<rect x="1072" y="192" width="4" height="64" fill="#ffe38a"/>
+<text x="1086" y="210" font-size="12" fill="#a9c6f5" font-weight="600">p. 3</text>
+<text x="1124" y="210" font-size="12" fill="#e6e9ee" font-style="italic">“solid electrolyte interphase …</text>
+<text x="1086" y="232" font-size="12" fill="#a3adbb">Compare with Abe 2018</text>
+<rect x="1072" y="264" width="296" height="44" fill="#22272e" rx="6" stroke="#343b46" stroke-width="1"/>
+<rect x="1072" y="264" width="4" height="44" fill="#e0b84d"/>
+<text x="1086" y="282" font-size="12" fill="#a9c6f5" font-weight="600">p. 5</text>
+<text x="1124" y="282" font-size="12" fill="#e6e9ee" font-style="italic">“impedance rises after 50 cycl…</text>
+<rect x="1072" y="316" width="296" height="64" fill="#22272e" rx="6" stroke="#343b46" stroke-width="1"/>
+<rect x="1072" y="316" width="4" height="64" fill="#3b73d9"/>
+<text x="1086" y="334" font-size="12" fill="#a9c6f5" font-weight="600">p. 7</text>
+<text x="1124" y="334" font-size="12" fill="#e6e9ee" font-style="italic">“grain boundary res…</text>
+<text x="1086" y="356" font-size="12" fill="#f5d37a">AI proposal — not yet confirmed</text>
+<rect x="1290" y="324" width="70.4" height="18" fill="#223552" rx="9"/>
+<text x="1300" y="337.32" font-size="12" fill="#a9c6f5">Confirm</text>
+<rect x="1072" y="388" width="296" height="64" fill="#22272e" rx="6" stroke="#343b46" stroke-width="1"/>
+<rect x="1072" y="388" width="4" height="64" fill="#f0d58a"/>
+<text x="1086" y="406" font-size="12" fill="#a9c6f5" font-weight="600">p. 9</text>
+<text x="1124" y="406" font-size="12" fill="#e6e9ee" font-style="italic">“(page note)”</text>
+<text x="1086" y="428" font-size="12" fill="#a3adbb">Check SI table S3</text>
+<text x="1076" y="476" font-size="12" fill="#a3adbb">Clicking a card jumps to its page (PDF history).</text>
+<rect x="100" y="842" width="1280" height="34" fill="#22272e"/>
+<line x1="100" y1="842.5" x2="1380" y2="842.5" stroke="#343b46" stroke-width="1"/>
+<circle cx="120" cy="859" r="3.5" fill="#3b73d9"/>
+<text x="134" y="863.32" font-size="12" fill="#a3adbb">PDF · page 3 of 14 · 125 % · render cache 41 / 64 MiB</text>
+<text x="1368" y="863.32" font-size="12" fill="#a3adbb" text-anchor="end">⌘[ ⌘] app history · ⌥← ⌥→ page history · ⌘F find in PDF</text>
+</g>
+<circle cx="256" cy="94" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="256" y="98" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">1</text>
+<circle cx="298" cy="136" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="298" y="140" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">2</text>
+<circle cx="270" cy="274" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="270" y="278" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">3</text>
+<circle cx="1324" cy="128" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="1324" y="132" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">4</text>
+<circle cx="514.2" cy="162" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="514.2" y="166" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">5</text>
+<circle cx="540.2" cy="162" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="540.2" y="166" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">6</text>
+<circle cx="690" cy="818" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="690" y="822" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">7</text>
+<circle cx="1364" cy="160" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="1364" y="164" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">8</text>
+<circle cx="740" cy="859" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="740" y="863" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">9</text>
+<text x="100" y="916" font-size="12" fill="#e6e9ee" font-weight="700">Regions and sizes (GPUI logical px; colours: #87 DARK palette)</text>
+<circle cx="110" cy="936" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="110" y="940" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">1</text>
+<text x="128" y="940" font-size="12" fill="#e6e9ee">Global header 36 · Back/Forward ⌘[ ⌘] · search ⌘F / ⇧⌘F · Commands ⌘K · Add</text>
+<circle cx="110" cy="958" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="110" y="962" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">2</text>
+<text x="128" y="962" font-size="12" fill="#e6e9ee">Global navigation 220 (160–360) · Library, Search, Recents, Favorites; Settings ⌘,</text>
+<circle cx="110" cy="980" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="110" y="984" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">3</text>
+<text x="128" y="984" font-size="12" fill="#e6e9ee">Collection tree · tree_item = row 32 · indent 16 · smart collections, Trash</text>
+<circle cx="110" cy="1002" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="110" y="1006" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">4</text>
+<text x="128" y="1006" font-size="12" fill="#e6e9ee">Tab strip 32 · tab 200 max / 96 min · pinned 40 · overflow menu</text>
+<circle cx="110" cy="1024" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="110" y="1028" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">5</text>
+<text x="128" y="1028" font-size="12" fill="#e6e9ee">Breadcrumb: paper › attachment (the list it came from is in history)</text>
+<circle cx="760" cy="936" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="760" y="940" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">6</text>
+<text x="778" y="940" font-size="12" fill="#e6e9ee">PDF toolbar 36: page, zoom | Find, Highlight, Note, Split, Focus mode</text>
+<circle cx="760" cy="958" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="760" y="962" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">7</text>
+<text x="778" y="962" font-size="12" fill="#e6e9ee">Outline 200 + pdf_canvas; page shadow = Elevation::Raised</text>
+<circle cx="760" cy="980" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="760" y="984" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">8</text>
+<text x="778" y="984" font-size="12" fill="#e6e9ee">Annotations sidebar (Inspector slot, 320)</text>
+<circle cx="760" cy="1002" r="10" fill="#e6e9ee" stroke="#1d2127" stroke-width="2"/>
+<text x="760" y="1006" font-size="11" fill="#1d2127" font-weight="700" text-anchor="middle">9</text>
+<text x="778" y="1006" font-size="12" fill="#e6e9ee">Status: page, zoom, render cache</text>
+</svg>
