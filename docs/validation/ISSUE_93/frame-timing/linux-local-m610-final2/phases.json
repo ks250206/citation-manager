@@ -1,0 +1,51 @@
+{
+  "started_unix": 1796077231.9771237,
+  "phases": {
+    "startup": {
+      "start_unix": 1796077231.9771237,
+      "expect": null,
+      "end_unix": 1796077247.4905956
+    },
+    "list_wheel": {
+      "start_unix": 1796077247.6051135,
+      "expect": "list_scroll",
+      "end_unix": 1796077258.9063523
+    },
+    "list_keys": {
+      "start_unix": 1796077258.9063878,
+      "expect": "list_scroll",
+      "end_unix": 1796077271.6666632
+    },
+    "list_far_wheel": {
+      "start_unix": 1796077271.6667073,
+      "expect": "list_scroll",
+      "end_unix": 1796077279.9893851
+    },
+    "list_to_end": {
+      "start_unix": 1796077280.1044192,
+      "expect": "list_scroll",
+      "end_unix": 1796077302.018581
+    },
+    "list_compact": {
+      "start_unix": 1796077305.0452204,
+      "expect": "list_scroll",
+      "end_unix": 1796077313.919207
+    },
+    "list_cards": {
+      "start_unix": 1796077315.6981204,
+      "expect": "list_scroll",
+      "end_unix": 1796077324.6021483
+    },
+    "idle": {
+      "start_unix": 1796077326.0943012,
+      "expect": null,
+      "end_unix": 1796077329.0945368
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)",
+    "--list-only: PDF phases skipped"
+  ],
+  "exit_code": 0,
+  "driver": "xdotool"
+}

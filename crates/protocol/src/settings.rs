@@ -30,6 +30,28 @@ pub struct Settings {
     /// #87 display density of tables, lists and buttons.
     #[serde(default)]
     pub density: Density,
+    /// #93 how paper lists are shown: table, two-line compact rows or cards.
+    #[serde(default)]
+    pub list_layout: ListLayout,
+}
+/// #93 the form of a paper list (Library, Trash, collections, paper-only searches).
+/// `Table` is the layout used before #93.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ListLayout {
+    #[default]
+    Table,
+    Compact,
+    Cards,
+}
+impl ListLayout {
+    pub const ALL: [ListLayout; 3] = [ListLayout::Table, ListLayout::Compact, ListLayout::Cards];
+    pub fn label(self) -> &'static str {
+        match self {
+            ListLayout::Table => "Table",
+            ListLayout::Compact => "Compact",
+            ListLayout::Cards => "Cards",
+        }
+    }
 }
 /// #87 colour scheme preference. `System` follows the window appearance reported by the OS.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -79,7 +101,8 @@ pub const MAX_SESSION_BYTES: usize = 256 * 1024;
 pub const MAX_DRAFTS_BYTES: usize = 1024 * 1024;
 /// Upper bound for `recent_commands`, matching the palette's history length.
 pub const MAX_RECENT_COMMANDS: usize = 16;
-/// Library table columns in display order: (name, default width, visible by default).
+/// Library table columns in default display order: (name, default width, visible by
+/// default). #93: the user may reorder them; `Settings::valid` accepts any order of these.
 /// Title must stay visible so rows remain identifiable.
 pub const COLUMNS: [(&str, u16, bool); 8] = [
     ("Author", 160, true),
@@ -93,7 +116,8 @@ pub const COLUMNS: [(&str, u16, bool); 8] = [
 ];
 /// The column layout written before #84 (Title/Year/Type/DOI, all visible by default).
 const LEGACY_COLUMNS: [&str; 4] = ["Title", "Year", "Type", "DOI"];
-fn default_columns() -> Vec<Column> {
+/// The default column layout (order, widths and visibility of [`COLUMNS`]).
+pub fn default_columns() -> Vec<Column> {
     COLUMNS
         .into_iter()
         .map(|(name, width, visible)| Column {
@@ -117,6 +141,7 @@ impl Default for Settings {
             recent_commands: vec![],
             theme: ThemeMode::default(),
             density: Density::default(),
+            list_layout: ListLayout::default(),
         }
     }
 }
@@ -126,12 +151,12 @@ impl Settings {
             && (160..=360).contains(&self.navigation_width)
             && (300..=700).contains(&self.details_width)
             && ["Info", "Notes", "PDF"].contains(&self.details_tab.as_str())
+            // #93 columns can be reordered: each known column exactly once, in any order.
             && self.columns.len() == COLUMNS.len()
-            && self
-                .columns
+            && COLUMNS
                 .iter()
-                .zip(COLUMNS)
-                .all(|(c, (name, _, _))| c.name == name && (50..=800).contains(&c.width))
+                .all(|(name, _, _)| self.columns.iter().filter(|c| c.name == *name).count() == 1)
+            && self.columns.iter().all(|c| (50..=800).contains(&c.width))
             && self.columns.iter().any(|c| c.name == "Title" && c.visible)
             && self.recent_commands.len() <= MAX_RECENT_COMMANDS
             && self.recent_commands.iter().all(|id| {

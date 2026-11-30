@@ -189,9 +189,13 @@ python3 scripts/benchmarks/frame_timing.py --out NAME                        # m
   1024x768 display shrinks the window). If Return does not run the palette command, the
   harness clicks its first row and records `input_method`. A phase whose expected span never
   completed is reported `observed: false`.
-- **Phases**: startup idle; list wheel scrolling; list j/k (selection + details); list paging
-  (Next ›); open the first corpus PDF through the palette's "Open paper:// Link from
+- **Phases**: startup idle; list wheel scrolling; list j/k (selection + details); #93
+  continuous scrolling (a 300-tick wheel scroll across keyset pages, `G` repeated until all
+  papers are loaded, and wheel scrolling in the Compact and Cards forms; before #93 this was
+  list paging with Next ›); open the first corpus PDF through the palette's "Open paper:// Link from
   Clipboard" (input → first page painted); Expand; vim `J`×19 / `K`×19 page turns; far jumps
   through the page field (mostly uncached pages); PDF wheel and j/k scrolling; idle. Frames are attributed to phases by Unix time.
+  `--list-only` stops after the list phases (#93). On a host with several Vulkan ICDs and no GPU,
+  set `VK_ICD_FILENAMES` to the lavapipe ICD; otherwise the GUI may draw a few frames and stop.
 - Output: `target/frame-timing-benchmark/<NAME>/{environment,phases,frames,gpui-frames,summary}.json`,
   `gui.log` and screenshots. Manual workflow: `benchmark.yml` (`suite: frame-timing`).

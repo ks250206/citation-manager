@@ -1,19 +1,32 @@
 //! Framework-free paging/selection state. Query/filter/sort form one cursor identity.
+//!
+//! #93 (M6-10): one continuous list instead of explicit pages. The first keyset page
+//! replaces the rows, later pages are appended as the list scrolls ([`Library::load_more`],
+//! decided by `list_layout::should_prefetch`), and a refresh of the same list keeps the rows
+//! on screen until enough of them are loaded again ([`Library::refresh`]).
+use crate::list_layout::PAGE_SIZE;
 use cm_protocol::{domain::*, library_query::*};
+use std::collections::HashSet;
 #[derive(Default)]
 pub struct Library {
     pub query: LibraryQuery,
+    /// Every loaded paper, in list order (keyset pages appended).
     pub papers: Vec<Paper>,
+    /// Keyset cursor after the last loaded paper; `None` when the list is complete.
     pub next: Option<LibraryCursor>,
-    pub previous: Vec<Option<LibraryCursor>>,
     /// Most recently selected last: keyboard movement and the details pane follow it.
     pub selected: Vec<PaperId>,
-    /// Papers of the loaded page with a PDF attachment (the PDF column).
-    pub with_pdf: std::collections::HashSet<PaperId>,
+    /// Loaded papers with a PDF attachment (the PDF column).
+    pub with_pdf: HashSet<PaperId>,
     pub generation: u64,
-    pending_page: Option<PendingPage>,
+    pending: Option<Pending>,
+    /// Filter and sort of the rows shown: a refresh with the same ones keeps the rows.
+    shown: Option<(LibraryFilter, LibrarySort)>,
     /// Fixed end of a Shift range: the last plain or Cmd/Ctrl-clicked row.
     anchor: Option<PaperId>,
+    /// The last "more" request failed: continuous scrolling waits for the user (a scroll, a
+    /// Reload) instead of resending it on every frame.
+    more_failed: bool,
 }
 /// How a row click combines with the current selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -23,9 +36,22 @@ pub struct ClickKind {
     /// Shift: select the rows between the anchor and this one.
     pub range: bool,
 }
-struct PendingPage {
-    after: Option<LibraryCursor>,
-    previous: Vec<Option<LibraryCursor>>,
+/// The request in flight.
+enum Pending {
+    /// The first page of a new list (the rows were cleared).
+    First,
+    /// The next page, appended.
+    More,
+    /// The same list loaded again: pages collect here while the old rows stay visible, and
+    /// replace them once `until` papers (or the whole list) are in.
+    Refill {
+        rows: Vec<Paper>,
+        with_pdf: Vec<PaperId>,
+        until: usize,
+        /// The cursor for the next refill page once a reply asked for one (taken by
+        /// [`Library::follow_up`]).
+        next: Option<LibraryCursor>,
+    },
 }
 /// "1 paper" / "N papers" for status texts.
 pub fn papers_count(n: usize) -> String {
@@ -35,13 +61,23 @@ pub fn papers_count(n: usize) -> String {
         format!("{n} papers")
     }
 }
+fn append(rows: &mut Vec<Paper>, page: Vec<Paper>) {
+    // Keyset pages do not overlap, but a paper edited between two pages could move into
+    // the next one; show it once.
+    let seen: HashSet<PaperId> = rows.iter().map(|p| p.id).collect();
+    rows.extend(page.into_iter().filter(|p| !seen.contains(&p.id)));
+}
 impl Library {
-    /// Footer of the paper table: "Page 2 · 1 paper · 1 selected · loading…".
+    /// Footer of the paper list: "100+ papers · 1 selected · loading…" ("+": more load as
+    /// the list scrolls).
     pub fn page_summary(&self, loading: bool) -> String {
+        let count = if self.next.is_some() {
+            format!("{}+ papers", self.papers.len())
+        } else {
+            papers_count(self.papers.len())
+        };
         format!(
-            "Page {} · {}{}{}",
-            self.previous.len() + 1,
-            papers_count(self.papers.len()),
+            "{count}{}{}",
             match self.selected.len() {
                 0 => String::new(),
                 n => format!(" · {n} selected"),
@@ -49,39 +85,83 @@ impl Library {
             if loading { " · loading…" } else { "" }
         )
     }
+    fn identity(&self) -> (LibraryFilter, LibrarySort) {
+        (self.query.filter.clone(), self.query.sort)
+    }
+    /// A new list (another filter, sort or scope): the rows are cleared and the first page
+    /// is requested.
     pub fn reload(&mut self) -> LibraryQuery {
         self.generation += 1;
-        self.pending_page = None;
+        self.more_failed = false;
+        self.pending = Some(Pending::First);
         self.query.after = None;
-        self.previous.clear();
+        self.query.limit = PAGE_SIZE;
         self.next = None;
+        self.shown = None;
         // A new filter/sort starts a new cursor identity; old rows no longer apply.
         self.papers.clear();
+        self.with_pdf.clear();
         self.query.clone()
     }
-    pub fn next_page(&mut self) -> Option<LibraryQuery> {
-        let cursor = self.next.clone()?;
-        let mut previous = self.previous.clone();
-        previous.push(self.query.after.clone());
-        self.request_page(Some(cursor), previous)
+    /// Whether the rows shown belong to the current filter and sort.
+    pub fn same_list(&self) -> bool {
+        self.shown.as_ref() == Some(&self.identity())
     }
-    pub fn previous_page(&mut self) -> Option<LibraryQuery> {
-        let mut previous = self.previous.clone();
-        let after = previous.pop()?;
-        self.request_page(after, previous)
+    /// Load the same list again (it may have changed) without clearing it: at least `keep`
+    /// papers are loaded before the new rows replace the old ones. A different list is a
+    /// [`Self::reload`].
+    pub fn refresh(&mut self, keep: usize) -> LibraryQuery {
+        if !self.same_list() {
+            return self.reload();
+        }
+        self.generation += 1;
+        self.more_failed = false;
+        self.pending = Some(Pending::Refill {
+            rows: vec![],
+            with_pdf: vec![],
+            until: keep.max(1),
+            next: None,
+        });
+        self.query.after = None;
+        self.query.limit = PAGE_SIZE;
+        self.query.clone()
     }
-    fn request_page(
-        &mut self,
-        after: Option<LibraryCursor>,
-        previous: Vec<Option<LibraryCursor>>,
-    ) -> Option<LibraryQuery> {
-        if self.pending_page.is_some() {
+    /// The next keyset page, to append (continuous scrolling). None while a request is in
+    /// flight or when everything is loaded.
+    pub fn load_more(&mut self) -> Option<LibraryQuery> {
+        if self.pending.is_some() {
             return None;
         }
-        // Keep the visible rows, cursor and page number together until success.
         let mut query = self.query.clone();
-        query.after = after.clone();
-        self.pending_page = Some(PendingPage { after, previous });
+        query.after = Some(self.next.clone()?);
+        query.limit = PAGE_SIZE;
+        self.generation += 1;
+        self.pending = Some(Pending::More);
+        Some(query)
+    }
+    /// The last next-page request failed and no user action asked for it again.
+    pub fn more_failed(&self) -> bool {
+        self.more_failed
+    }
+    /// A user action (a scroll) may ask for the failed next page once more.
+    pub fn retry_more(&mut self) {
+        self.more_failed = false;
+    }
+    /// A request is in flight (first page, more, or a refresh).
+    pub fn loading(&self) -> bool {
+        self.pending.is_some()
+    }
+    /// The next page is being appended.
+    pub fn loading_more(&self) -> bool {
+        matches!(self.pending, Some(Pending::More))
+    }
+    /// The request a refresh needs next (it has not loaded `keep` papers yet), if any.
+    pub fn follow_up(&mut self) -> Option<LibraryQuery> {
+        let Some(Pending::Refill { next, .. }) = &mut self.pending else {
+            return None;
+        };
+        let mut query = self.query.clone();
+        query.after = Some(next.take()?);
         self.generation += 1;
         Some(query)
     }
@@ -89,20 +169,56 @@ impl Library {
         if generation != self.generation {
             return false;
         }
-        self.pending_page = None;
+        // The rows shown stay (a failed refresh keeps the old ones, a failed "more" keeps
+        // its cursor so the next scroll retries).
+        if matches!(self.pending, Some(Pending::More)) {
+            self.more_failed = true;
+        }
+        self.pending = None;
         true
     }
     pub fn complete(&mut self, generation: u64, page: LibraryPage) -> bool {
         if generation != self.generation {
             return false;
         }
-        if let Some(pending) = self.pending_page.take() {
-            self.query.after = pending.after;
-            self.previous = pending.previous;
+        let identity = self.identity();
+        match self.pending.take() {
+            None => return false,
+            Some(Pending::First) => {
+                self.papers = page.papers;
+                self.with_pdf = page.with_pdf.into_iter().collect();
+                self.next = page.next;
+                self.shown = Some(identity);
+            }
+            Some(Pending::More) => {
+                self.more_failed = false;
+                append(&mut self.papers, page.papers);
+                self.with_pdf.extend(page.with_pdf);
+                self.next = page.next;
+            }
+            Some(Pending::Refill {
+                mut rows,
+                mut with_pdf,
+                until,
+                ..
+            }) => {
+                append(&mut rows, page.papers);
+                with_pdf.extend(page.with_pdf);
+                if rows.len() >= until || page.next.is_none() {
+                    self.papers = rows;
+                    self.with_pdf = with_pdf.into_iter().collect();
+                    self.next = page.next;
+                    self.shown = Some(identity);
+                } else {
+                    self.pending = Some(Pending::Refill {
+                        rows,
+                        with_pdf,
+                        until,
+                        next: page.next,
+                    });
+                }
+            }
         }
-        self.papers = page.papers;
-        self.next = page.next;
-        self.with_pdf = page.with_pdf.into_iter().collect();
         true
     }
     pub fn has_pdf(&self, id: PaperId) -> bool {
@@ -110,7 +226,8 @@ impl Library {
     }
     /// Row reached by moving `delta` rows from the most recently selected visible
     /// paper. With no visible selection, Down starts at the first row and Up at
-    /// the last. Movement clamps to the loaded page; paging stays explicit.
+    /// the last. Movement clamps to the loaded rows; moving near the end loads the next
+    /// page (continuous scrolling follows the selection into view).
     pub fn adjacent(&self, delta: isize) -> Option<PaperId> {
         let last = self.papers.len().checked_sub(1)?;
         let current = self

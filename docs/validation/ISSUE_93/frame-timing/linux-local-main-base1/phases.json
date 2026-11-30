@@ -1,0 +1,68 @@
+{
+  "started_unix": 1796074980.4228275,
+  "phases": {
+    "startup": {
+      "start_unix": 1796074980.4228275,
+      "expect": null,
+      "end_unix": 1796074995.9353719
+    },
+    "list_wheel": {
+      "start_unix": 1796074996.1006672,
+      "expect": "list_scroll",
+      "end_unix": 1796075007.3968308
+    },
+    "list_keys": {
+      "start_unix": 1796075007.3968728,
+      "expect": "list_scroll",
+      "end_unix": 1796075020.303998
+    },
+    "list_pages": {
+      "start_unix": 1796075020.3040402,
+      "expect": null,
+      "end_unix": 1796075030.3359222
+    },
+    "pdf_open": {
+      "start_unix": 1796075030.5012298,
+      "expect": "pdf_first_page",
+      "input_unix": 1796075033.5366883,
+      "input_method": "return",
+      "first_page_seen": true,
+      "end_unix": 1796075035.5956967
+    },
+    "page_turn_forward": {
+      "start_unix": 1796075042.0838463,
+      "expect": "page_turn",
+      "end_unix": 1796075056.917287
+    },
+    "page_turn_back": {
+      "start_unix": 1796075057.032172,
+      "expect": "page_turn",
+      "end_unix": 1796075071.8648643
+    },
+    "page_jump": {
+      "start_unix": 1796075071.8649037,
+      "expect": "page_turn",
+      "end_unix": 1796075089.3805676
+    },
+    "pdf_wheel": {
+      "start_unix": 1796075090.4845579,
+      "expect": "pdf_scroll",
+      "end_unix": 1796075101.8000226
+    },
+    "pdf_keys": {
+      "start_unix": 1796075101.8000686,
+      "expect": "pdf_scroll",
+      "end_unix": 1796075110.1222153
+    },
+    "idle": {
+      "start_unix": 1796075110.236974,
+      "expect": null,
+      "end_unix": 1796075115.237199
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)"
+  ],
+  "exit_code": 0,
+  "driver": "xdotool"
+}

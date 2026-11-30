@@ -250,3 +250,24 @@ hands PDFs to). The ＋ Add popup menu (`MenuKind::Add`) is removed; the dialog'
 Tag lists are popup menus (`MenuKind::AddCollection` / `AddTags`). Inside the dialog, ↩ in the
 field runs the main button (Fetch / Add) and Esc closes it (the `Dialog` context). Design:
 [application-shell §19](application-shell.md); evidence: [ISSUE_92](../validation/ISSUE_92.md).
+
+## #93: list forms, columns and panes
+
+`commands::views` (additive provider) registers the list forms `list.view_table`,
+`list.view_compact` and `list.view_cards`, `library.reset_columns`, and the pane commands
+`layout.widen_navigation` / `layout.narrow_navigation` / `layout.widen_inspector` /
+`layout.narrow_inspector` / `layout.reset_panes` (all `Ui`, all connected by the native host
+through one `list_command` arm of `dispatch`). The pane toggles stay the #106 commands
+`layout.toggle_navigation` (⌘B) and `layout.toggle_inspector` (⌥⌘B).
+
+Fixed bindings appended to `ui::shortcuts::FIXED` in the `Library` context: ⌥⌘1 / ⌥⌘2 / ⌥⌘3
+(`Cmd+Alt+1..3`; Ctrl+Alt+1..3 off macOS) for Table / Compact / Cards. ⌘1–⌘4 remain the
+global navigation (application-shell §14.2), ⇧⌘3/⇧⌘4 were avoided (macOS screenshots), and
+`Cmd+Ctrl+…` cannot be used because Cmd and Ctrl are the same key off macOS. No other binding
+uses these keys in any context (`components::bindings_table_registers_exactly_the_keys_the_host_bound_before`
+checks the table and that no two bindings share keys and context). In the Cards form the
+`PaperTable` handler moves ↑/↓ by one row of cards and ←/→ by one card; ←/→ are not bound in
+the table otherwise, so this adds no binding. A focused splitter takes ←/→ (the M6-5
+component). The resizing and column commands have no default key (palette and menus only).
+Design: [application-shell §20](application-shell.md); evidence:
+[ISSUE_93](../validation/ISSUE_93.md).

@@ -131,7 +131,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         ]
     );
     // #92 (M6-9) adds ⇧⌘N for Add Papers last; ⌘N stays New paper.
-    let add_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 27..]
+    let add_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 27..before.len() + 28]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context, f.action))
         .collect();
@@ -141,6 +141,26 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     );
     assert_eq!(shortcuts::fixed_keys(ids::ADD_MENU), Some("Cmd+Shift+n"));
     assert_eq!(shortcuts::fixed_keys(ids::NEW), Some("Cmd+n"));
+    // #93 (M6-10) adds the list forms, after Add Papers.
+    let list_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 28..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context))
+        .collect();
+    let alt = |n: &str| {
+        if cfg!(target_os = "macos") {
+            format!("cmd-alt-{n}")
+        } else {
+            format!("ctrl-alt-{n}")
+        }
+    };
+    assert_eq!(
+        list_keys,
+        vec![
+            (alt("1"), Some("Library")),
+            (alt("2"), Some("Library")),
+            (alt("3"), Some("Library")),
+        ]
+    );
     // No two bindings share keys and context (a later one would silently win).
     for (i, a) in FIXED.iter().enumerate() {
         for b in &FIXED[i + 1..] {

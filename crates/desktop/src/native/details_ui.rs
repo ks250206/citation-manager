@@ -22,8 +22,8 @@ impl LibraryView {
             .flex()
             .flex_col()
             .bg(rgb(tok().surface))
-            .border_l_1()
-            .border_color(rgb(tok().border))
+            // #93 beside a list its left edge is the splitter's line (the drawer has a shadow).
+            .when(full, |el| el.border_l_1().border_color(rgb(tok().border)))
             .child(
                 toolbar("details-tabs", "Details", Edge::Top)
                     .px_2()

@@ -42,6 +42,8 @@ pub mod details;
 pub mod drafts;
 pub mod import_dialogs;
 pub mod library;
+/// #93 list forms (table, compact rows, cards), column layout, pane drag and keyset prefetch.
+pub mod list_layout;
 /// #20 Save Current PDF: request/status logic shared by the native host and tests.
 pub mod pdf_export;
 pub mod settings;
