@@ -153,8 +153,9 @@ pub fn column_widths(shown: &[(ColumnKind, u16)], available: f32) -> Vec<f32> {
 }
 
 /// A column-edge drag in progress. Grabbing an edge freezes the drawn widths; the dragged
-/// column then follows the pointer exactly and Title (the flexible column) gives or takes
-/// the difference, so the other columns stay where they are.
+/// column then follows the pointer exactly and one column to its right (Title when it is
+/// there, see [`ColumnResize::compensating`]) gives or takes the difference, so the other
+/// columns stay where they are.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColumnResize {
     pub kind: ColumnKind,
@@ -174,9 +175,28 @@ impl ColumnResize {
             .map_or(0., |(_, w)| *w);
         clamp_width(self.kind, start + (x - self.start_x))
     }
+    /// The column that gives or takes the dragged column's change: one to its right, so
+    /// the grabbed edge follows the pointer (a column to its left would move the dragged
+    /// column instead) — Title when it is to the right, else the next column. The last
+    /// column has none to its right: Title takes the difference then.
+    pub fn compensating(&self) -> Option<ColumnKind> {
+        let at = self.start.iter().position(|(k, _)| *k == self.kind)?;
+        let right = &self.start[at + 1..];
+        right
+            .iter()
+            .find(|(k, _)| k.flexible())
+            .or_else(|| right.first())
+            .or_else(|| {
+                self.start
+                    .iter()
+                    .find(|(k, _)| k.flexible() && *k != self.kind)
+            })
+            .map(|(k, _)| *k)
+    }
     /// Store the layout for the pointer at `x` in `columns`: the shown columns at their drawn
-    /// widths, the dragged one at [`Self::width_at`], Title narrower or wider by as much
-    /// (never below its minimum). Returns whether anything changed.
+    /// widths, the dragged one at [`Self::width_at`], the [`Self::compensating`] column
+    /// narrower or wider by as much (never below its minimum). Returns whether anything
+    /// changed.
     pub fn apply(&self, columns: &mut [Column], x: f32) -> bool {
         let width = self.width_at(x);
         let grown = self
@@ -184,11 +204,12 @@ impl ColumnResize {
             .iter()
             .find(|(k, _)| *k == self.kind)
             .map_or(0., |(_, w)| f32::from(width) - *w);
+        let compensate = self.compensating();
         let mut changed = false;
         for &(kind, drawn) in &self.start {
             let target = if kind == self.kind {
                 width
-            } else if kind.flexible() {
+            } else if Some(kind) == compensate {
                 clamp_width(kind, drawn - grown)
             } else {
                 clamp_width(kind, drawn)

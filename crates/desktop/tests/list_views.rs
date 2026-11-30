@@ -275,6 +275,44 @@ fn a_dragged_column_edge_follows_the_pointer_and_title_gives_the_room() {
 }
 
 #[test]
+fn a_column_after_title_is_compensated_on_its_right_so_its_edge_follows_the_pointer() {
+    let mut s = Settings::default();
+    let width = |s: &Settings, name: &str| s.columns.iter().find(|c| c.name == name).unwrap().width;
+    let shown = cm_desktop::columns::visible(&s.columns);
+    let drawn: Vec<(ColumnKind, f32)> = shown
+        .iter()
+        .map(|(k, _)| *k)
+        .zip(lv::column_widths(&shown, 1000.))
+        .collect();
+    // Year sits right of Title: Journal (its right neighbour) gives the room, so Title and
+    // Year's left edge stay put and Year's right edge moves with the pointer.
+    let year = ColumnResize {
+        kind: ColumnKind::Year,
+        start_x: 700.,
+        start: drawn.clone(),
+    };
+    assert_eq!(year.compensating(), Some(ColumnKind::Journal));
+    assert!(year.apply(&mut s.columns, 740.));
+    assert_eq!(width(&s, "Title"), 560, "left of the edge: unchanged");
+    assert_eq!(width(&s, "Year"), 100);
+    assert_eq!(width(&s, "Journal"), 130);
+    // Author (left of Title) still uses Title; the last column (PDF) has nothing to its
+    // right, so Title takes the difference there.
+    let author = ColumnResize {
+        kind: ColumnKind::Author,
+        start_x: 160.,
+        start: drawn.clone(),
+    };
+    assert_eq!(author.compensating(), Some(ColumnKind::Title));
+    let pdf = ColumnResize {
+        kind: ColumnKind::Pdf,
+        start_x: 1000.,
+        start: drawn,
+    };
+    assert_eq!(pdf.compensating(), Some(ColumnKind::Title));
+}
+
+#[test]
 fn reset_restores_order_and_widths_but_keeps_the_shown_columns() {
     let mut s = Settings::default();
     lv::set_width(&mut s.columns, ColumnKind::Author, 300.);
