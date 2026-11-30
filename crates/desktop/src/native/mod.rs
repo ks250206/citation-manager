@@ -25,11 +25,21 @@ mod pdf_ui;
 mod pdf_viewer_ui;
 mod search_ui;
 mod settings_ui;
-mod text_input;
+pub(crate) mod text_input;
 use self::text_input::TextInput;
+#[allow(unused_imports)]
+use crate::ui::components::{
+    Button, Crumb, Edge, MenuEvent, MenuKey, Tip, ToastEvent, Variant, WithTip, breadcrumb, button,
+    checkbox, combobox, context_menu, dialog_panel, dialog_scrim, dims, empty_state, hint, icon,
+    icon_button, kbd, line, list_icon_item, list_item, loading_inline, loading_state,
+    primary_button, section_header, segmented, shadow_of, tab, tab_list, text_field, toast_stack,
+    tok, toolbar, toolbar_separator, tree, tree_item, with_key_hints,
+};
 use crate::ui::{
     icons::Icon,
-    theme::{self, Metrics, Palette, RADIUS, Scheme},
+    shortcuts::{Bound, action_keys, display},
+    theme::{self, RADIUS},
+    toast::ToastKind,
 };
 use crate::{
     attachments::{AttachmentHost, OperationCancels, PdfForm},
@@ -77,12 +87,6 @@ actions!(
         ShowActions,
         TrashSelected,
         CopyCitation,
-        MenuNext,
-        MenuPrevious,
-        MenuConfirm,
-        MenuClose,
-        MenuOpenSubmenu,
-        MenuCloseSubmenu,
     ]
 );
 enum Event {
@@ -232,6 +236,25 @@ struct LibraryView {
     bulk: crate::bulk::BulkSlot<Lane>,
     /// The paper `membership` was loaded for; None while it loads.
     membership_for: Option<PaperId>,
+    /// #88 shortcut text for tooltips, menus and the palette (keymap + key mode).
+    hints: std::cell::RefCell<std::rc::Rc<crate::ui::shortcuts::KeyHints>>,
+    /// #88 the year filters hold something that is not a number (a ring on both fields;
+    /// the status bar says why).
+    year_error: bool,
+    /// #88 notifications for finished operations, with the undo of reversible ones.
+    toasts: crate::ui::toast::Toasts<Undo>,
+    /// The single-paper Trash / Restore in flight on the editor lane: (paper, moved to Trash).
+    lifecycle_toast: Option<(PaperId, bool)>,
+    /// The Trash / Restore bulk run in flight: its lane, ticket, papers and direction.
+    bulk_undo: Option<(Lane, u64, Vec<PaperId>, bool)>,
+}
+/// #88 What a toast's Undo runs: only requests the daemon already offers.
+#[derive(Debug, Clone, PartialEq)]
+enum Undo {
+    /// Move these papers back out of Trash (`restore`) or into it again.
+    Lifecycle { papers: Vec<PaperId>, restore: bool },
+    /// The annotation undo stack of the open PDF (`Cmd+Z` in the viewer).
+    Annotation,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -333,6 +356,13 @@ impl LibraryView {
             menu_focus: cx.focus_handle(),
             bulk: Default::default(),
             membership_for: None,
+            hints: std::cell::RefCell::new(std::rc::Rc::new(
+                crate::ui::shortcuts::KeyHints::defaults(),
+            )),
+            toasts: Default::default(),
+            year_error: false,
+            lifecycle_toast: None,
+            bulk_undo: None,
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -348,6 +378,20 @@ impl LibraryView {
                 cx.notify();
             },
         )
+        .detach();
+        // #88: a focused button or tab can disappear (its screen changed, a toast closed);
+        // focus then moves to the nearest focusable ancestor, else the list or the
+        // workbench, so the app's shortcuts keep working.
+        cx.on_focus_lost(window, |this, window, cx| {
+            let target = window.focus_lost_restore_target(cx).unwrap_or_else(|| {
+                if this.screen == Screen::Library {
+                    this.list_focus()
+                } else {
+                    this.focus.clone()
+                }
+            });
+            target.focus(window, cx);
+        })
         .detach();
         view.subscribe_annotation_inputs(window, cx);
         view.subscribe_search_inputs(window, cx);
@@ -425,6 +469,9 @@ impl LibraryView {
                         }
                         while let Ok(message) = view.receiver.try_recv() {
                             view.receive(message, cx);
+                        }
+                        if view.toasts.expire(view.now_ms()) {
+                            cx.notify();
                         }
                         view.release_page_memory(cx);
                     })
@@ -571,12 +618,35 @@ impl LibraryView {
             },
             Event::Editor(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
+                    // #88: Trash / Restore can be undone with the opposite request.
+                    match self.lifecycle_toast.take() {
+                        Some((id, trashed)) if id == p.id => self.toast(
+                            ToastKind::Info,
+                            if trashed {
+                                "Moved to Trash"
+                            } else {
+                                "Restored from Trash"
+                            },
+                            Some(Undo::Lifecycle {
+                                papers: vec![id],
+                                restore: trashed,
+                            }),
+                            cx,
+                        ),
+                        _ => self.toast(ToastKind::Success, "Saved locally", None, cx),
+                    }
                     self.set_editor(Some(*p), None, cx);
                     self.status("Saved locally", false, cx);
                     self.reload(cx);
                 }
-                Ok(_) => self.status("Unexpected editor reply", true, cx),
-                Err(e) => self.status(format!("Save/load failed: {e}. Draft retained"), true, cx),
+                Ok(_) => {
+                    self.lifecycle_toast = None;
+                    self.status("Unexpected editor reply", true, cx)
+                }
+                Err(e) => {
+                    self.lifecycle_toast = None;
+                    self.status(format!("Save/load failed: {e}. Draft retained"), true, cx)
+                }
             },
             Event::Loaded(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
@@ -682,6 +752,7 @@ impl LibraryView {
                     self.diagnostics.extend(report.diagnostics);
                     self.screen = Screen::Report;
                     self.status("Export completed", false, cx);
+                    self.toast(ToastKind::Success, "Export completed", None, cx);
                 }
                 Err(e) => self.status(format!("Export failed: {e}"), true, cx),
             },
@@ -1010,239 +1081,86 @@ impl LibraryView {
         cx.notify();
     }
 }
-// #87 design tokens. The scheme and density are chosen once per frame in `render` (from the
-// settings and the window appearance) and read by every helper below, so a theme switch is
-// one re-render. GPUI renders on the main thread only.
-thread_local! {
-    static ACTIVE_THEME: std::cell::Cell<(Scheme, Density)> =
-        const { std::cell::Cell::new((Scheme::Light, Density::Comfortable)) };
+impl LibraryView {
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+    /// #88 Show a toast for a finished operation (the status bar keeps its line too).
+    pub(super) fn toast(
+        &mut self,
+        kind: ToastKind,
+        text: impl Into<String>,
+        undo: Option<Undo>,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.now_ms();
+        self.toasts.push(kind, text, undo, now);
+        cx.notify();
+    }
+    fn toast_event(&mut self, event: &ToastEvent, cx: &mut Context<Self>) {
+        match *event {
+            ToastEvent::Dismiss(id) => {
+                self.toasts.dismiss(id);
+            }
+            ToastEvent::Undo(id) => {
+                if let Some(undo) = self.toasts.take_undo(id) {
+                    self.run_undo(undo, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+    /// Reverse a reported operation with a request the daemon already offers.
+    fn run_undo(&mut self, undo: Undo, cx: &mut Context<Self>) {
+        match undo {
+            Undo::Lifecycle { papers, restore } => {
+                if self.can_replace_editor(cx) {
+                    self.run_lifecycle(papers, !restore, cx);
+                }
+            }
+            Undo::Annotation => self.ann_undo(cx),
+        }
+    }
+    /// Move `papers` to Trash (`to_trash`) or restore them, one request each; the toast
+    /// that reports it offers the opposite.
+    pub(super) fn run_lifecycle(
+        &mut self,
+        papers: Vec<PaperId>,
+        to_trash: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let verb = if to_trash {
+            "Moved to Trash:".to_string()
+        } else {
+            "Restored".to_string()
+        };
+        let steps = papers
+            .iter()
+            .map(|&id| crate::bulk::lifecycle_step(id, to_trash))
+            .collect();
+        // Only a run this call actually started may carry Undo metadata: a refused request
+        // (another bulk run, a busy lane) must not overwrite the running one's (#88 review).
+        if let Some(ticket) = self.run_bulk(Lane::Editor, verb, steps, cx) {
+            self.bulk_undo = Some((Lane::Editor, ticket, papers, to_trash));
+        }
+    }
 }
-/// Colour tokens of the active scheme.
-fn tok() -> &'static Palette {
-    ACTIVE_THEME.with(|t| t.get().0.palette())
-}
-/// Spacing and font-size tokens of the active density.
-fn dims() -> Metrics {
-    theme::metrics(ACTIVE_THEME.with(|t| t.get().1))
-}
+/// Resolve the theme for this frame from the settings and the window appearance (#87).
 fn activate_theme(settings: &Settings, window: &Window) {
     let dark = matches!(
         window.appearance(),
         WindowAppearance::Dark | WindowAppearance::VibrantDark
     );
-    let scheme = theme::resolve(settings.theme, dark);
-    ACTIVE_THEME.with(|t| t.set((scheme, settings.density)));
+    crate::ui::components::set_theme(theme::resolve(settings.theme, dark), settings.density);
 }
-/// Shadow of a raised (PDF page) or floating (menu, palette) surface.
-fn shadow_of(elevation: theme::Elevation) -> Vec<BoxShadow> {
-    let s = theme::shadow(ACTIVE_THEME.with(|t| t.get().0), elevation);
-    vec![BoxShadow {
-        color: rgba(s.color_rgba).into(),
-        offset: point(px(0.), px(s.offset_y)),
-        blur_radius: px(s.blur),
-        spread_radius: px(0.),
-        inset: false,
-    }]
+/// Shortcut text of a palette command, read from the bindings table and the active keymap
+/// (#88: no view writes shortcut text by hand).
+fn keys_for(command: &str) -> String {
+    with_key_hints(|h| h.menu_label(command)).unwrap_or_default()
 }
-/// The vendored SVG icons, compiled in and served to GPUI's `svg()` element.
-struct IconAssets;
-impl AssetSource for IconAssets {
-    fn load(&self, path: &str) -> Result<Option<std::borrow::Cow<'static, [u8]>>> {
-        Ok(crate::ui::icons::load(path).map(std::borrow::Cow::Borrowed))
-    }
-    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(Icon::ALL
-            .iter()
-            .map(|i| i.path())
-            .filter(|p| p.starts_with(path))
-            .map(SharedString::from)
-            .collect())
-    }
-}
-/// An icon tinted with `color` (an opaque token), sized for the active density.
-fn icon(which: Icon, color: u32) -> Svg {
-    svg()
-        .path(which.path())
-        .flex_none()
-        .size(px(dims().icon))
-        .text_color(rgb(color))
-}
-/// Secondary action. Disabled buttons look inert and do not show a pointer.
-fn button(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    styled_button(id, None, Some(label.into()), enabled, false)
-}
-/// Secondary action led by an icon (`label` may be empty for an icon-only button).
-fn icon_button(
-    id: impl Into<ElementId>,
-    which: Icon,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    let label: SharedString = label.into();
-    styled_button(
-        id,
-        Some(which),
-        (!label.is_empty()).then_some(label),
-        enabled,
-        false,
-    )
-}
-/// The main action of a screen.
-fn primary_button(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    styled_button(id, None, Some(label.into()), enabled, true)
-}
-/// The main action of a screen, led by an icon.
-fn primary_icon_button(
-    id: impl Into<ElementId>,
-    which: Icon,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    styled_button(id, Some(which), Some(label.into()), enabled, true)
-}
-// GPUI accepts one hover/active refinement per element, so pick the variant once.
-fn styled_button(
-    id: impl Into<ElementId>,
-    which: Option<Icon>,
-    label: Option<SharedString>,
-    enabled: bool,
-    primary: bool,
-) -> Stateful<Div> {
-    let t = tok();
-    let (bg, border, text, hover, active) = match (enabled, primary) {
-        (false, _) => (t.disabled_bg, t.disabled_border, t.disabled_text, 0, 0),
-        (true, false) => (
-            t.surface,
-            t.button_border,
-            t.accent_text,
-            t.button_hover,
-            t.accent_soft,
-        ),
-        (true, true) => (
-            t.accent,
-            t.accent,
-            t.on_accent,
-            t.accent_hover,
-            t.accent_pressed,
-        ),
-    };
-    let m = dims();
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap_1()
-        .px(px(if label.is_some() {
-            m.control_px
-        } else {
-            m.control_py + 4.
-        }))
-        .py(px(m.control_py))
-        .rounded(px(RADIUS.md))
-        .border_1()
-        .whitespace_nowrap()
-        .border_color(rgb(border))
-        .bg(rgb(bg))
-        .text_color(rgb(text))
-        .when(enabled, |b| {
-            b.cursor_pointer()
-                .hover(move |s| s.bg(rgb(hover)))
-                .active(move |s| s.bg(rgb(active)))
-        })
-        .when_some(which, |b, which| b.child(icon(which, text)))
-        .children(label)
-}
-/// Selectable list/tab item: flat until hovered, filled when active.
-fn nav_item(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> Stateful<Div> {
-    nav_base(id, active).child(label.into())
-}
-fn nav_base(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .px_2()
-        .py(px(dims().item_py))
-        .rounded(px(RADIUS.md))
-        .cursor_pointer()
-        .overflow_hidden()
-        .text_ellipsis()
-        .whitespace_nowrap()
-        .when(active, |b| {
-            b.bg(rgb(tok().accent_soft))
-                .text_color(rgb(tok().accent_text))
-                .font_weight(FontWeight::SEMIBOLD)
-        })
-        .when(!active, |b| b.hover(|s| s.bg(rgb(tok().nav_hover))))
-}
-/// A navigation item led by an icon.
-fn nav_icon_item(
-    id: impl Into<ElementId>,
-    which: Icon,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> Stateful<Div> {
-    let color = if active {
-        tok().accent_text
-    } else {
-        tok().muted
-    };
-    nav_base(id, active)
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(icon(which, color))
-        .child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(label.into()),
-        )
-}
-/// A checkbox-style toggle row: square / checked square icon and a label.
-fn check_item(id: impl Into<ElementId>, on: bool, label: impl Into<SharedString>) -> Stateful<Div> {
-    nav_icon_item(id, crate::ui::icons::checkbox(on), label, false)
-}
-/// Small uppercase group heading.
-fn section(text: impl Into<SharedString>) -> Div {
-    div()
-        .mt_3()
-        .mb_1()
-        .px_2()
-        .text_size(px(dims().font_caption))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(tok().muted))
-        .child(text.into())
-}
-/// Shortcut label for the primary modifier: ⌘ on macOS, Ctrl elsewhere.
-/// Bindings use GPUI's `secondary-` modifier, which follows the same rule.
-fn shortcut(key: &str) -> String {
-    if cfg!(target_os = "macos") {
-        format!("⌘{key}")
-    } else {
-        format!("Ctrl+{key}")
-    }
-}
-/// Secondary explanatory text.
-fn hint(text: impl Into<SharedString>) -> Div {
-    div()
-        .text_size(px(dims().font_small))
-        .text_color(rgb(tok().muted))
-        .child(text.into())
-}
-fn line(text: impl Into<SharedString>) -> Div {
-    div().mb_2().child(text.into())
+/// Shortcut text of a binding that is not a palette command.
+fn keys_of(action: Bound) -> String {
+    action_keys(action).map(display).unwrap_or_default()
 }
 impl LibraryView {
     fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
@@ -1361,7 +1279,7 @@ impl LibraryView {
             .when(self.dirty, |el| {
                 el.child(div().font_weight(FontWeight::SEMIBOLD).child(
                     if self.screen == Screen::Library {
-                        format!("Unsaved edits — {} to save", shortcut("S"))
+                        format!("Unsaved edits — {} to save", keys_for(crate::commands::ids::SAVE))
                     } else {
                         "Unsaved edits — return to Library to save".into()
                     },
@@ -1377,13 +1295,21 @@ impl LibraryView {
                     div()
                         .text_color(rgb(tok().muted))
                         .whitespace_nowrap()
-                        .child(format!(
-                            "{} commands · {} new · {} search · ↑↓ select (⇧ extends) · ⇧F10 actions · ↩ edit · {} save",
-                            shortcut("K"),
-                            shortcut("N"),
-                            shortcut("F"),
-                            shortcut("S")
-                        )),
+                        .child({
+                            use crate::commands::ids;
+                            format!(
+                                "{} commands · {} new · {} search · {}{} select ({} extends) · {} actions · {} edit · {} save",
+                                keys_for(ids::PALETTE),
+                                keys_for(ids::NEW),
+                                keys_for(ids::SEARCH),
+                                keys_for(ids::PREVIOUS),
+                                keys_for(ids::NEXT),
+                                keys_of(Bound::ExtendNext),
+                                keys_for(ids::ACTIONS),
+                                keys_for(ids::OPEN),
+                                keys_for(ids::SAVE)
+                            )
+                        }),
                 )
             })
     }
@@ -1391,6 +1317,7 @@ impl LibraryView {
 impl Render for LibraryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         activate_theme(&self.settings, window);
+        crate::ui::components::set_key_hints(self.key_hints());
         let timing = crate::frame_timing::enabled();
         if timing {
             crate::frame_timing::frame_start();
@@ -1479,6 +1406,14 @@ impl Render for LibraryView {
             .font_family(".SystemUIFont")
             .text_size(px(dims().font_body))
             .child(workbench)
+            .when(!self.toasts.is_empty(), |el| {
+                let on = cx.listener(|this, event: &ToastEvent, _, cx| this.toast_event(event, cx));
+                el.child(toast_stack(
+                    self.toasts.visible(),
+                    crate::ui::components::toast::default_bottom(),
+                    std::rc::Rc::new(on),
+                ))
+            })
             .when(self.palette_open, |el| el.child(self.palette_overlay(cx)))
             .children(menu)
             .when(timing, |el| el.child(frame_probe::end_marker()))
@@ -1487,7 +1422,7 @@ impl Render for LibraryView {
 pub fn run(client: Arc<dyn LibraryClient>) {
     crate::frame_timing::init_from_env();
     gpui_platform::application()
-        .with_assets(IconAssets)
+        .with_assets(crate::ui::components::IconAssets)
         .run(move |cx: &mut App| {
             frame_probe::flush_on_quit(cx);
             cx.bind_keys(text_input::key_bindings());
@@ -1503,47 +1438,62 @@ pub fn run(client: Arc<dyn LibraryClient>) {
             open_main_window(client, bounds, cx);
         });
 }
-fn key_bindings() -> Vec<KeyBinding> {
-    vec![
-        KeyBinding::new(primary!("n"), New, Some("Library")),
-        KeyBinding::new(primary!("s"), Save, Some("Library")),
-        KeyBinding::new(primary!("r"), Refresh, Some("Library")),
-        KeyBinding::new(primary!("f"), Find, Some("Library")),
-        KeyBinding::new(primary!("k"), OpenPalette, Some("Library")),
-        KeyBinding::new("down", PaletteNext, Some("Palette")),
-        KeyBinding::new("up", PalettePrevious, Some("Palette")),
-        KeyBinding::new("escape", PaletteClose, Some("Palette")),
-        KeyBinding::new(primary!("c"), CopySelection, Some("PdfViewer")),
-        KeyBinding::new(primary!("z"), AnnotationUndo, Some("PdfViewer")),
-        KeyBinding::new(primary!("shift-z"), AnnotationRedo, Some("PdfViewer")),
-        KeyBinding::new("tab", NextField, Some("Library")),
-        KeyBinding::new("shift-tab", PreviousField, Some("Library")),
-        KeyBinding::new(primary!("q"), Quit, None),
-        KeyBinding::new("escape", Back, Some("Library")),
-        KeyBinding::new(primary!("1"), ShowLibrary, Some("Library")),
-        KeyBinding::new(primary!("2"), ShowImportReview, Some("Library")),
-        KeyBinding::new(primary!(","), ShowOrganize, Some("Library")),
-        KeyBinding::new("down", SelectNext, Some("PaperTable")),
-        KeyBinding::new("up", SelectPrevious, Some("PaperTable")),
-        KeyBinding::new("enter", EditSelected, Some("PaperTable")),
-        KeyBinding::new("shift-down", ExtendNext, Some("PaperTable")),
-        KeyBinding::new("shift-up", ExtendPrevious, Some("PaperTable")),
-        KeyBinding::new(primary!("a"), SelectAll, Some("PaperTable")),
-        KeyBinding::new("shift-f10", ShowActions, Some("PaperTable")),
-        KeyBinding::new("menu", ShowActions, Some("PaperTable")),
-        KeyBinding::new("delete", TrashSelected, Some("PaperTable")),
-        KeyBinding::new(primary!("backspace"), TrashSelected, Some("PaperTable")),
-        KeyBinding::new(primary!("shift-c"), CopyCitation, Some("PaperTable")),
-        KeyBinding::new("down", MenuNext, Some("Menu")),
-        KeyBinding::new("up", MenuPrevious, Some("Menu")),
-        KeyBinding::new("tab", MenuNext, Some("Menu")),
-        KeyBinding::new("shift-tab", MenuPrevious, Some("Menu")),
-        KeyBinding::new("right", MenuOpenSubmenu, Some("Menu")),
-        KeyBinding::new("left", MenuCloseSubmenu, Some("Menu")),
-        KeyBinding::new("enter", MenuConfirm, Some("Menu")),
-        KeyBinding::new("space", MenuConfirm, Some("Menu")),
-        KeyBinding::new("escape", MenuClose, Some("Menu")),
-    ]
+/// GPUI key bindings, registered from the one bindings table (`ui::shortcuts::FIXED`) that
+/// also supplies the shortcut text of tooltips, menus and the palette.
+pub(crate) fn key_bindings() -> Vec<KeyBinding> {
+    use crate::ui::components::{
+        Dismiss, FocusNext, FocusPrevious,
+        context_menu::{
+            MenuClose, MenuCloseSubmenu, MenuConfirm, MenuNext, MenuOpenSubmenu, MenuPrevious,
+        },
+    };
+    crate::ui::shortcuts::FIXED
+        .iter()
+        .map(|f| {
+            // `KeyBinding::new` wants `&'static str`; the ~45 binding strings are built once
+            // at start-up and live as long as the app.
+            let k: &'static str = Box::leak(crate::ui::shortcuts::to_gpui(f.keys).into_boxed_str());
+            let c = f.context;
+            match f.action {
+                Bound::New => KeyBinding::new(k, New, c),
+                Bound::Save => KeyBinding::new(k, Save, c),
+                Bound::Refresh => KeyBinding::new(k, Refresh, c),
+                Bound::Find => KeyBinding::new(k, Find, c),
+                Bound::OpenPalette => KeyBinding::new(k, OpenPalette, c),
+                Bound::PaletteNext => KeyBinding::new(k, PaletteNext, c),
+                Bound::PalettePrevious => KeyBinding::new(k, PalettePrevious, c),
+                Bound::PaletteClose => KeyBinding::new(k, PaletteClose, c),
+                Bound::CopySelection => KeyBinding::new(k, CopySelection, c),
+                Bound::AnnotationUndo => KeyBinding::new(k, AnnotationUndo, c),
+                Bound::AnnotationRedo => KeyBinding::new(k, AnnotationRedo, c),
+                Bound::NextField => KeyBinding::new(k, NextField, c),
+                Bound::PreviousField => KeyBinding::new(k, PreviousField, c),
+                Bound::Quit => KeyBinding::new(k, Quit, c),
+                Bound::Back => KeyBinding::new(k, Back, c),
+                Bound::ShowLibrary => KeyBinding::new(k, ShowLibrary, c),
+                Bound::ShowImportReview => KeyBinding::new(k, ShowImportReview, c),
+                Bound::ShowOrganize => KeyBinding::new(k, ShowOrganize, c),
+                Bound::SelectNext => KeyBinding::new(k, SelectNext, c),
+                Bound::SelectPrevious => KeyBinding::new(k, SelectPrevious, c),
+                Bound::EditSelected => KeyBinding::new(k, EditSelected, c),
+                Bound::ExtendNext => KeyBinding::new(k, ExtendNext, c),
+                Bound::ExtendPrevious => KeyBinding::new(k, ExtendPrevious, c),
+                Bound::SelectAll => KeyBinding::new(k, SelectAll, c),
+                Bound::ShowActions => KeyBinding::new(k, ShowActions, c),
+                Bound::TrashSelected => KeyBinding::new(k, TrashSelected, c),
+                Bound::CopyCitation => KeyBinding::new(k, CopyCitation, c),
+                Bound::MenuNext => KeyBinding::new(k, MenuNext, c),
+                Bound::MenuPrevious => KeyBinding::new(k, MenuPrevious, c),
+                Bound::MenuOpenSubmenu => KeyBinding::new(k, MenuOpenSubmenu, c),
+                Bound::MenuCloseSubmenu => KeyBinding::new(k, MenuCloseSubmenu, c),
+                Bound::MenuConfirm => KeyBinding::new(k, MenuConfirm, c),
+                Bound::MenuClose => KeyBinding::new(k, MenuClose, c),
+                Bound::FocusNext => KeyBinding::new(k, FocusNext, c),
+                Bound::FocusPrevious => KeyBinding::new(k, FocusPrevious, c),
+                Bound::Dismiss => KeyBinding::new(k, Dismiss, c),
+            }
+        })
+        .collect()
 }
 fn open_main_window(client: Arc<dyn LibraryClient>, bounds: Bounds<Pixels>, cx: &mut App) {
     let window = cx

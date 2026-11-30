@@ -53,13 +53,13 @@ actions!(
     ]
 );
 
-pub(super) struct Edited;
+pub(crate) struct Edited;
 impl gpui::EventEmitter<Edited> for TextInput {}
 /// Enter pressed outside IME composition. Owners decide what submitting means.
-pub(super) struct Submitted;
+pub(crate) struct Submitted;
 impl gpui::EventEmitter<Submitted> for TextInput {}
 
-pub(super) struct TextInput {
+pub(crate) struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
     pub enabled: bool,
@@ -733,6 +733,11 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
         div()
+            // #88: announced as a text field named by its placeholder (the text itself is
+            // not exposed: some fields hold secrets).
+            .id("text-input")
+            .role(gpui::Role::TextInput)
+            .aria_label(self.placeholder.clone())
             .flex()
             .w_full()
             .overflow_hidden()
@@ -793,7 +798,7 @@ impl Focusable for TextInput {
     }
 }
 
-pub(super) fn key_bindings() -> Vec<KeyBinding> {
+pub(crate) fn key_bindings() -> Vec<KeyBinding> {
     vec![
         KeyBinding::new("backspace", Backspace, Some("TextInput")),
         KeyBinding::new("delete", Delete, Some("TextInput")),

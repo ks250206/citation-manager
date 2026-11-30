@@ -221,3 +221,37 @@ against WCAG AA; a new colour combination in `native/` needs a new entry there. 
 vendored Lucide SVGs (ISC) compiled into the binary; only icons in `ui::icons::Icon` may be
 vendored, and their license ships in the generated third-party notices. Validation:
 [ISSUE_87](../validation/ISSUE_87.md).
+
+## #88 shared components and Component Gallery (M6-5)
+
+Screens build their controls from `crates/desktop/src/ui/components` (GPUI, `native-gpui` only):
+button, icon, tooltip, menu, context_menu, popover, dialog, toast, tabs, splitter, text_input,
+combobox, toolbar, breadcrumb, tree_item, section_header, empty_state and loading_state. Each
+component reads colours from `tok()` and sizes from `dims()` (the #87 tokens plus the #105
+`toolbar_height` 36 / 32, `tab_height` 32 / 28 and `chrome_icon` 16; the #87 values did not
+change), is a GPUI tab stop with a keyboard focus ring where it is interactive (Enter / Space
+press it), and carries an AccessKit role, label and state. `text_input` wraps the existing
+IME-capable editor (#100) with a label, an error ring and message; it does not replace it.
+
+Shortcut text is never written in a view. `ui::shortcuts::FIXED` is the one table the native
+host registers its GPUI key bindings from, and it also names the palette command each binding
+performs; the PDF Vim keys are dispatched from `ui::shortcuts::VIEWER_VIM`. Tooltips, menus,
+labels and the Command Palette read their shortcut from that table and the user's validated
+`keymap.json` (`KeyHints`), so a key and its hint cannot drift apart. No key changed in #88
+(⌘2 → ⇧⌘I and the new ⌘1–⌘4 / F6 keys are M6-16 / M6-17's).
+
+Toasts (`ui::toast`, GPUI-free queue) report save, copy, Trash / Restore, annotation delete and
+finished jobs (import, PDF registration, bibliography and PDF export). Undo is offered only
+where an existing request reverses the operation: Trash ↔ restore (`lifecycle`) and the
+annotation history's undo. No daemon, IPC or storage API was added. Menus return keyboard focus
+to where it was when they close, and a focus-lost fallback keeps the window's shortcuts working
+when a focused control disappears.
+
+`scripts/check_architecture.py` rejects colour literals (`rgb(0x…)`, numeric `hsla(…)`, hex
+colour constants, `Hsla { … }`, named GPUI colours) in `native/`, `ui/components/` and the
+gallery; the only exception is the colour a person picks for an annotation, which is content
+and is mapped in `crate::annotations`, with its opacity as the token
+`theme::ANNOTATION_FILL_ALPHA`. The Component Gallery (`--bin component-gallery`) shows every
+component in every state (hover, pressed, selected, disabled, focus, error) per group, in Light
+and Dark and both densities; CI captures it under Xvfb as the `component-gallery` artifact for
+M6-20. Validation: [ISSUE_88](../validation/ISSUE_88.md).

@@ -75,69 +75,6 @@ pub(super) const CONNECTED: &[&str] = &[
     pdf_export_ui::SAVE_PDF,
 ];
 
-/// Platform shortcuts bound directly in GPUI (see `key_bindings`), shown next to commands.
-pub(super) fn fixed_shortcut(id: &str) -> Option<&'static str> {
-    Some(match id {
-        ids::NEW => "Cmd+n",
-        ids::SAVE => "Cmd+s",
-        ids::SEARCH => "Cmd+f",
-        ids::PALETTE => "Cmd+k",
-        pdf::FIND => "/",
-        pdf::NEXT_PAGE => "J",
-        pdf::PREVIOUS_PAGE => "K",
-        pdf::HIGHLIGHT => "h",
-        pdf::SHOW_ANNOTATIONS => "a",
-        pdf::FIND_NEXT => "n",
-        pdf::FIND_PREVIOUS => "N",
-        ids::OPEN => "Enter",
-        ids::NEXT => "Down",
-        ids::PREVIOUS => "Up",
-        ids::RESTORE_FOCUS => "Esc",
-        wb::VIEW_LIBRARY => "Cmd+1",
-        wb::VIEW_IMPORT_REVIEW => "Cmd+2",
-        wb::VIEW_ORGANIZE => "Cmd+,",
-        wb::RELOAD => "Cmd+r",
-        ids::SELECT_ALL => "Cmd+a",
-        ids::ACTIONS => "Shift+F10",
-        ids::COPY => "Cmd+Shift+c",
-        wb::TRASH => "Delete",
-        _ => return None,
-    })
-}
-
-/// `Cmd+k` -> `⌘K` on macOS, `Ctrl+K` elsewhere; `g g` stays a two-key sequence.
-pub(super) fn display_keys(keys: &str) -> String {
-    keys.split(' ')
-        .map(|token| {
-            let (mods, key) = match token.rfind('+') {
-                Some(i) if i + 1 < token.len() => (&token[..=i], &token[i + 1..]),
-                // `Cmd++`: the bound key is "+" itself.
-                Some(i) if i > 0 && token.ends_with("++") => (&token[..i], "+"),
-                _ => ("", token),
-            };
-            let key = match key {
-                "Down" => "↓".to_owned(),
-                "Up" => "↑".to_owned(),
-                "Enter" => "↩".to_owned(),
-                "Delete" if mods.is_empty() && cfg!(target_os = "macos") => "⌦".to_owned(),
-                "Esc" => "esc".to_owned(),
-                k if !mods.is_empty() => k.to_uppercase(),
-                k => k.to_owned(),
-            };
-            let mods = if cfg!(target_os = "macos") {
-                mods.replace("Cmd+", "⌘")
-                    .replace("Ctrl+", "⌃")
-                    .replace("Alt+", "⌥")
-                    .replace("Shift+", "⇧")
-            } else {
-                mods.replace("Cmd+", "Ctrl+")
-            };
-            format!("{mods}{key}")
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn reason_text(availability: Availability) -> Option<String> {
     let Availability::Disabled(reason) = availability else {
         return None;
@@ -160,18 +97,29 @@ impl LibraryView {
             busy: self.locked(),
         }
     }
-    fn key_mode(&self) -> Mode {
+    pub(super) fn key_mode(&self) -> Mode {
         if self.settings.vim {
             Mode::Normal
         } else {
             Mode::VimOff
         }
     }
+    /// The palette's shortcut column: the user keymap in the current mode first, then the
+    /// fixed bindings (`ui::shortcuts`).
     pub(super) fn shortcut_label(&self, id: &str) -> Option<String> {
-        self.keymap
-            .shortcut(id, keymap::Context::Library, self.key_mode())
-            .or_else(|| fixed_shortcut(id).map(str::to_owned))
-            .map(|keys| display_keys(&keys))
+        self.key_hints().label(id)
+    }
+    /// Key hints for this frame's keymap and key mode; rebuilt only when either changed.
+    pub(super) fn key_hints(&self) -> std::rc::Rc<crate::ui::shortcuts::KeyHints> {
+        let mode = self.key_mode();
+        let mut cached = self.hints.borrow_mut();
+        if cached.mode() != mode || cached.keymap() != &self.keymap {
+            *cached = std::rc::Rc::new(crate::ui::shortcuts::KeyHints::new(
+                self.keymap.clone(),
+                mode,
+            ));
+        }
+        cached.clone()
     }
     /// Validate the user's keymap.json as a whole; any problem falls back to the defaults.
     pub(super) fn apply_keymap(&mut self, document: Option<&[u8]>, path: Option<&std::path::Path>) {
@@ -517,9 +465,12 @@ impl LibraryView {
             .collect();
         cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
         if let [line] = lines.as_slice() {
+            self.toast(ToastKind::Success, "Copied citation", None, cx);
             self.status(format!("Copied: {line}"), false, cx);
         } else {
-            self.status(format!("Copied {} citations", lines.len()), false, cx);
+            let text = format!("Copied {} citations", lines.len());
+            self.toast(ToastKind::Success, text.clone(), None, cx);
+            self.status(text, false, cx);
         }
     }
     /// Keys the table's GPUI bindings did not consume go through the user keymap
@@ -579,24 +530,13 @@ impl LibraryView {
     pub(super) fn palette_overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let entries = self.palette_entries(cx);
         let selected = self.palette_index.min(entries.len().saturating_sub(1));
-        div()
-            .id("palette-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .bg(rgba(tok().scrim_rgba))
-            .flex()
-            .justify_center()
-            .items_start()
-            .occlude()
+        dialog_scrim("palette-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.close_palette(window, cx)),
             )
             .child(
-                div()
-                    .id("palette")
+                dialog_panel("palette", "Command Palette", px(620.))
                     .key_context("Palette")
                     .on_action(cx.listener(|this, _: &PaletteNext, _, cx| this.palette_move(1, cx)))
                     .on_action(
@@ -605,17 +545,6 @@ impl LibraryView {
                     .on_action(cx.listener(|this, _: &PaletteClose, window, cx| {
                         this.close_palette(window, cx)
                     }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .mt(px(72.))
-                    .w(px(620.))
-                    .flex()
-                    .flex_col()
-                    .rounded(px(RADIUS.lg))
-                    .border_1()
-                    .border_color(rgb(tok().border))
-                    .bg(rgb(tok().surface))
-                    .shadow(shadow_of(theme::Elevation::Floating))
-                    .overflow_hidden()
                     .child(
                         div()
                             .p_2()
@@ -639,6 +568,9 @@ impl LibraryView {
                                 let id = entry.id;
                                 div()
                                     .id(("palette-row", i))
+                                    .role(Role::ListBoxOption)
+                                    .aria_label(entry.title)
+                                    .aria_selected(i == selected)
                                     .mx_1()
                                     .px_3()
                                     .py_1()
@@ -678,18 +610,7 @@ impl LibraryView {
                                                 .text_ellipsis(),
                                             ),
                                     )
-                                    .when_some(shortcut, |el, keys| {
-                                        el.child(
-                                            div()
-                                                .px_2()
-                                                .rounded(px(RADIUS.md))
-                                                .bg(rgb(tok().sidebar))
-                                                .text_size(px(dims().font_caption))
-                                                .text_color(rgb(tok().muted))
-                                                .whitespace_nowrap()
-                                                .child(keys),
-                                        )
-                                    })
+                                    .when_some(shortcut, |el, keys| el.child(kbd(keys)))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         if let Some(index) =
                                             this.palette_entries(cx).iter().position(|e| e.id == id)
@@ -706,9 +627,13 @@ impl LibraryView {
                             .py_1()
                             .border_t_1()
                             .border_color(rgb(tok().border))
-                            .child(hint(
-                                "↑↓ choose · ↩ run · esc close · recent commands first",
-                            )),
+                            .child(hint(format!(
+                                "{}{} choose · {} run · {} close · recent commands first",
+                                keys_of(Bound::PalettePrevious),
+                                keys_of(Bound::PaletteNext),
+                                display("Enter"),
+                                keys_of(Bound::PaletteClose),
+                            ))),
                     ),
             )
     }

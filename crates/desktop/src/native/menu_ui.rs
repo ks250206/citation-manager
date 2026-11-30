@@ -16,6 +16,8 @@ pub(super) enum MenuAction {
     Collection(CollectionId),
     Tag(TagId, bool),
     Column(ColumnKind),
+    /// #88 the PDF filter combobox: any / attached / none.
+    HasPdf(Option<bool>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,33 +26,24 @@ pub(super) enum MenuKind {
     Add,
     Settings,
     Columns,
+    /// #88 the list of the "PDF" filter combobox.
+    HasPdf,
 }
 
 pub(super) struct OpenMenu {
     pub kind: MenuKind,
     pub menu: Menu<MenuAction>,
     pub position: Point<Pixels>,
-}
-
-const ITEM_H: f32 = 26.;
-const SEPARATOR_H: f32 = 9.;
-const NOTE_H: f32 = 24.;
-
-fn entry_height<A>(entry: &Entry<A>) -> f32 {
-    match entry {
-        Entry::Separator => SEPARATOR_H,
-        Entry::Note(_) => NOTE_H,
-        _ => ITEM_H,
-    }
+    /// #88 / #105 §7: where focus goes back when the menu closes (the button, field or
+    /// table that had it). If that element is gone, the focus-lost fallback takes over.
+    pub restore: Option<FocusHandle>,
 }
 
 impl LibraryView {
     /// Shortcut text shown next to a menu entry: the GPUI binding that works in every key
     /// mode first, then the user keymap.
     fn menu_shortcut(&self, id: &str) -> Option<String> {
-        palette_ui::fixed_shortcut(id)
-            .map(palette_ui::display_keys)
-            .or_else(|| self.shortcut_label(id))
+        self.key_hints().menu_label(id)
     }
     fn command_entry(&self, label: impl Into<String>, id: &'static str) -> Entry<MenuAction> {
         let enabled = matches!(
@@ -96,6 +89,16 @@ impl LibraryView {
                 self.command_entry("Command Palette…", ids::PALETTE),
             ],
             MenuKind::Columns => self.column_entries(),
+            MenuKind::HasPdf => [None, Some(true), Some(false)]
+                .into_iter()
+                .map(|choice| {
+                    Entry::item(
+                        library_ui::has_pdf_label(choice),
+                        MenuAction::HasPdf(choice),
+                    )
+                    .checked(self.library.query.filter.has_pdf == choice)
+                })
+                .collect(),
             MenuKind::Row => self.row_entries(),
         }
     }
@@ -211,10 +214,30 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         self.resolver.reset();
+        let mut menu = Menu::new(self.menu_entries(kind));
+        // A combobox list opens on the current choice.
+        if kind == MenuKind::HasPdf
+            && let Some(i) = menu.entries.iter().position(|e| {
+                matches!(
+                    e,
+                    Entry::Item {
+                        checked: Some(true),
+                        ..
+                    }
+                )
+            })
+        {
+            menu.index = i;
+        }
+        let restore = window
+            .focused(cx)
+            .filter(|f| *f != self.menu_focus)
+            .or_else(|| self.menu.as_ref().and_then(|m| m.restore.clone()));
         self.menu = Some(OpenMenu {
             kind,
-            menu: Menu::new(self.menu_entries(kind)),
+            menu,
             position,
+            restore,
         });
         // Deferred: a right-click opens the menu during mouse-down, and the table under the
         // pointer would otherwise take focus back after this handler.
@@ -238,10 +261,12 @@ impl LibraryView {
         point(bounds.origin.x + px(160.), y)
     }
     pub(super) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.menu.take().is_none() {
+        let Some(open) = self.menu.take() else {
             return;
-        }
-        if self.screen == Screen::Library {
+        };
+        if let Some(previous) = open.restore {
+            previous.focus(window, cx);
+        } else if self.screen == Screen::Library {
             self.list_focus().focus(window, cx);
         } else {
             self.focus.focus(window, cx);
@@ -280,6 +305,10 @@ impl LibraryView {
     fn run_menu_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             MenuAction::Command(id) => self.run_command(id, window, cx),
+            MenuAction::HasPdf(choice) => {
+                self.library.query.filter.has_pdf = choice;
+                self.reload(cx);
+            }
             MenuAction::Column(kind) => {
                 if columns::toggle(&mut self.settings.columns, kind) {
                     self.persist(cx);
@@ -342,10 +371,10 @@ impl LibraryView {
         verb: String,
         steps: Vec<bulk::Step>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<u64> {
         if steps.is_empty() {
             self.status("Nothing to change", false, cx);
-            return;
+            return None;
         }
         // One bulk run at a time, whatever its lane: runs share the status line and the
         // follow-up reads, and a second run must never replace another run's ticket.
@@ -355,17 +384,18 @@ impl LibraryView {
                 running.verb.trim_end_matches(':')
             );
             self.status(text, true, cx);
-            return;
+            return None;
         }
         if self.locked() || self.busy(lane) {
             self.status("Wait for the current operation", true, cx);
-            return;
+            return None;
         }
         self.call(lane, Event::Bulk, |client, done| {
             bulk::run(client, steps, done);
             Ok(())
         });
-        if let Some(&ticket) = self.pending.get(&lane) {
+        let started = self.pending.get(&lane).copied();
+        if let Some(ticket) = started {
             self.bulk.start(
                 lane,
                 ticket,
@@ -377,6 +407,7 @@ impl LibraryView {
             );
         }
         cx.notify();
+        started
     }
     /// The bulk run still in progress, if any.
     pub(super) fn active_bulk(&self) -> Option<&bulk::BulkRun> {
@@ -394,10 +425,32 @@ impl LibraryView {
             verb: "Bulk change:".into(),
             refetch: lane == Lane::Editor,
         });
+        // #88 Trash / Restore of several papers: the papers that changed (the first `done`;
+        // steps stop at the first failure) can be moved back from the toast.
+        let undo = self
+            .bulk_undo
+            .take_if(|(l, t, ..)| *l == lane && *t == ticket)
+            .map(|(.., papers, to_trash)| (papers, to_trash));
         match result {
             Ok(report) => {
                 let failed = report.error.is_some();
-                self.status(report.summary(&run.verb), failed, cx);
+                let summary = report.summary(&run.verb);
+                let undo = undo.and_then(|(mut papers, to_trash)| {
+                    papers.truncate(report.done);
+                    (!papers.is_empty()).then_some(Undo::Lifecycle {
+                        papers,
+                        restore: to_trash,
+                    })
+                });
+                let kind = if failed {
+                    ToastKind::Error
+                } else if undo.is_some() {
+                    ToastKind::Info
+                } else {
+                    ToastKind::Success
+                };
+                self.toast(kind, summary.clone(), undo, cx);
+                self.status(summary, failed, cx);
             }
             Err(e) => self.status(
                 format!("{} failed: {e}", run.verb.trim_end_matches(':')),
@@ -434,243 +487,60 @@ impl LibraryView {
             return;
         }
         let restore = self.library.query.filter.visibility == PaperVisibility::Deleted;
-        let verb = if restore {
-            "Restored".to_string()
-        } else {
-            "Moved to Trash:".to_string()
-        };
-        self.run_bulk(
-            Lane::Editor,
-            verb,
-            papers
-                .into_iter()
-                .map(|id| bulk::lifecycle_step(id, !restore))
-                .collect(),
-            cx,
-        );
+        self.run_lifecycle(papers, !restore, cx);
     }
     pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(open) = &self.menu else {
             return div().into_any_element();
         };
-        let menu = &open.menu;
-        let sub = match (&menu.entries.get(menu.index), menu.sub) {
-            (Some(Entry::Submenu { entries, .. }), Some(_)) => Some(entries),
-            _ => None,
-        };
-        let sub_top: f32 = menu.entries[..menu.index.min(menu.entries.len())]
-            .iter()
-            .map(entry_height)
-            .sum();
-        div()
-            .id("menu-backdrop")
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| this.close_menu(window, cx)),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, window, cx| this.close_menu(window, cx)),
-            )
-            .child(
-                anchored()
-                    .position(open.position)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(
-                        div()
-                            .id("menu")
-                            .key_context("Menu")
-                            .track_focus(&self.menu_focus)
-                            .on_action(cx.listener(|this, _: &MenuNext, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.step(1);
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuPrevious, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.step(-1);
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuOpenSubmenu, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.open_submenu();
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuCloseSubmenu, _, cx| {
-                                if let Some(m) = &mut this.menu {
-                                    m.menu.close_submenu();
-                                }
-                                cx.notify();
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
-                                if let Some(outcome) = this.menu.as_mut().map(|m| m.menu.confirm())
-                                {
-                                    this.menu_outcome(outcome, window, cx);
-                                }
-                            }))
-                            .on_action(cx.listener(|this, _: &MenuClose, window, cx| {
-                                if let Some(outcome) = this.menu.as_mut().map(|m| m.menu.escape()) {
-                                    this.menu_outcome(outcome, window, cx);
-                                }
-                            }))
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                            .flex()
-                            .items_start()
-                            .child(self.menu_panel(&menu.entries, menu.index, None, cx))
-                            .when_some(sub, |el, entries| {
-                                el.child(div().mt(px(sub_top)).child(self.menu_panel(
-                                    entries,
-                                    menu.sub.unwrap_or(0),
-                                    Some(menu.index),
-                                    cx,
-                                )))
-                            }),
-                    ),
-            )
-            .into_any_element()
-    }
-    /// One level of a menu. `parent` is the top-level row a submenu belongs to.
-    fn menu_panel(
-        &self,
-        entries: &[Entry<MenuAction>],
-        highlighted: usize,
-        parent: Option<usize>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let any_checks = entries.iter().any(|e| {
-            matches!(
-                e,
-                Entry::Item {
-                    checked: Some(_),
-                    ..
+        let on_key = cx.listener(|this, key: &MenuKey, window, cx| {
+            let Some(m) = this.menu.as_mut() else {
+                return;
+            };
+            match key {
+                MenuKey::Next => m.menu.step(1),
+                MenuKey::Previous => m.menu.step(-1),
+                MenuKey::OpenSubmenu => {
+                    m.menu.open_submenu();
                 }
-            )
+                MenuKey::CloseSubmenu => {
+                    m.menu.close_submenu();
+                }
+                MenuKey::Confirm => {
+                    let outcome = m.menu.confirm();
+                    return this.menu_outcome(outcome, window, cx);
+                }
+                MenuKey::Close => {
+                    let outcome = m.menu.escape();
+                    return this.menu_outcome(outcome, window, cx);
+                }
+                MenuKey::Dismiss => return this.close_menu(window, cx),
+            }
+            cx.notify();
         });
-        div()
-            .id(("menu-panel", parent.map_or(0, |p| p + 1)))
-            .min_w(px(220.))
-            .max_w(px(360.))
-            .p_1()
-            .flex()
-            .flex_col()
-            .rounded(px(RADIUS.md))
-            .border_1()
-            .border_color(rgb(tok().border))
-            .bg(rgb(tok().surface))
-            .shadow(shadow_of(theme::Elevation::Floating))
-            .children(entries.iter().enumerate().map(|(i, entry)| {
-                let (top, sub) = match parent {
-                    Some(p) => (p, Some(i)),
-                    None => (i, None),
-                };
-                let row = div()
-                    .id(("menu-row", top * 1000 + sub.unwrap_or(999)))
-                    .flex_shrink_0();
-                match entry {
-                    Entry::Separator => row
-                        .h(px(SEPARATOR_H))
-                        .flex()
-                        .items_center()
-                        .child(div().h(px(1.)).w_full().bg(rgb(tok().border))),
-                    Entry::Note(text) => row
-                        .h(px(NOTE_H))
-                        .px_3()
-                        .flex()
-                        .items_center()
-                        .child(hint(text.clone())),
-                    Entry::Item { .. } | Entry::Submenu { .. } => {
-                        let (label, shortcut, enabled, checked, submenu) = match entry {
-                            Entry::Item {
-                                label,
-                                shortcut,
-                                enabled,
-                                checked,
-                                ..
-                            } => (label, shortcut.clone(), *enabled, *checked, false),
-                            Entry::Submenu { label, enabled, .. } => {
-                                (label, None, *enabled, None, true)
-                            }
-                            _ => unreachable!(),
-                        };
-                        let active = i == highlighted && enabled;
-                        row.h(px(ITEM_H))
-                            .px_2()
-                            .rounded(px(RADIUS.sm))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .when(active, |el| el.bg(rgb(tok().accent_soft)))
-                            .text_color(rgb(if enabled {
-                                tok().text
-                            } else {
-                                tok().disabled_text
-                            }))
-                            .when(any_checks, |el| {
-                                let color = if enabled {
-                                    tok().text
-                                } else {
-                                    tok().disabled_text
-                                };
-                                el.child(
-                                    div()
-                                        .w(px(14.))
-                                        .flex()
-                                        .items_center()
-                                        .when(checked == Some(true), |el| {
-                                            el.child(icon(Icon::Check, color))
-                                        }),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .whitespace_nowrap()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .child(label.clone()),
-                            )
-                            .when_some(shortcut, |el, keys| {
-                                el.child(
-                                    div()
-                                        .pl_3()
-                                        .text_size(px(dims().font_caption))
-                                        .text_color(rgb(tok().muted))
-                                        .whitespace_nowrap()
-                                        .child(keys),
-                                )
-                            })
-                            .when(submenu, |el| {
-                                el.child(icon(Icon::ChevronRight, tok().muted))
-                            })
-                            .when(enabled, |el| {
-                                el.cursor_pointer()
-                                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                                        if let Some(m) = &mut this.menu
-                                            && (m.menu.index != top || m.menu.sub != sub)
-                                        {
-                                            m.menu.hover(top, sub);
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        if let Some(outcome) =
-                                            this.menu.as_mut().map(|m| m.menu.activate(top, sub))
-                                        {
-                                            this.menu_outcome(outcome, window, cx);
-                                        }
-                                    }))
-                            })
+        let on_event = cx.listener(|this, event: &MenuEvent, window, cx| {
+            let Some(m) = this.menu.as_mut() else {
+                return;
+            };
+            match *event {
+                MenuEvent::Hover { top, sub } => {
+                    if m.menu.index != top || m.menu.sub != sub {
+                        m.menu.hover(top, sub);
+                        cx.notify();
                     }
                 }
-            }))
+                MenuEvent::Activate { top, sub } => {
+                    let outcome = m.menu.activate(top, sub);
+                    this.menu_outcome(outcome, window, cx);
+                }
+            }
+        });
+        context_menu(
+            &open.menu,
+            open.position,
+            &self.menu_focus,
+            std::rc::Rc::new(on_key),
+            std::rc::Rc::new(on_event),
+        )
     }
 }

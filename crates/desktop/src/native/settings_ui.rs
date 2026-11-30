@@ -3,41 +3,52 @@ impl LibraryView {
     /// #84 the two settings screens link to each other (they also open from ⚙ Settings in
     /// the top bar and from the Command Palette).
     pub(super) fn settings_switcher(&self, cx: &mut Context<Self>) -> Div {
+        use crate::commands::{api_ids, workbench_ids as wb};
+        let to_library =
+            cx.listener(|this, _: &ClickEvent, w, cx| this.show(Screen::Library, w, cx));
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(hint("Settings:"))
+            .child(breadcrumb(
+                "settings-path",
+                vec![
+                    Crumb::new("Library")
+                        .icon(Icon::Library)
+                        .on_click(to_library),
+                    Crumb::new("Settings").icon(Icon::Settings),
+                ],
+            ))
             .child(
-                div()
-                    .flex()
-                    .gap_1()
-                    .p(px(2.))
-                    .rounded(px(RADIUS.md))
-                    .bg(rgb(tok().sidebar))
+                segmented("settings-switcher", "Settings")
                     .child(
-                        nav_item(
+                        tab(
                             "switch-organize",
                             "Organize & export",
                             self.screen == Screen::Settings,
                         )
-                        .px_3()
+                        .build()
+                        .tip(Tip::command(wb::VIEW_ORGANIZE))
                         .on_click(cx.listener(|this, _, w, cx| this.show(Screen::Settings, w, cx))),
                     )
                     .child(
-                        nav_item(
+                        tab(
                             "switch-api",
                             "API & integrations",
                             self.screen == Screen::Api,
                         )
-                        .px_3()
+                        .build()
+                        .tip(Tip::command(api_ids::OPEN_SETTINGS))
                         .on_click(cx.listener(|this, _, w, cx| {
                             this.open_api(api_ui::ApiFocus::Settings, w, cx)
                         })),
                     ),
             )
             .child(div().flex_1())
-            .child(hint("esc returns to the library"))
+            .child(hint(format!(
+                "{} returns to the library",
+                keys_of(Bound::Back)
+            )))
     }
     pub(super) fn settings_screen(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let enabled = !self.locked() && !self.busy(Lane::Organization);
@@ -154,7 +165,7 @@ impl LibraryView {
                                 .flex_wrap()
                                 .child(hint("Parent collection:"))
                                 .child(
-                                    nav_item("parent-root", "Top level", self.parent.is_none())
+                                    list_item("parent-root", "Top level", self.parent.is_none())
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.parent = None;
                                             cx.notify();
@@ -169,7 +180,7 @@ impl LibraryView {
                                         .filter(|(_, c)| Some(c.id) != self.editing_collection)
                                         .map(|(i, c)| {
                                             let id = c.id;
-                                            nav_item(
+                                            list_item(
                                                 ("parent", i),
                                                 c.name.clone(),
                                                 self.parent == Some(id),
@@ -182,7 +193,7 @@ impl LibraryView {
                                 ),
                         )
                     })
-                    .child(section("COLLECTIONS"))
+                    .child(section_header("COLLECTIONS"))
                     .when(self.organization.collections.is_empty(), |el| {
                         el.child(hint("No collections yet."))
                     })
@@ -235,7 +246,7 @@ impl LibraryView {
                                     })),
                             )
                     }))
-                    .child(section("TAGS"))
+                    .child(section_header("TAGS"))
                     .when(self.organization.tags.is_empty(), |el| {
                         el.child(hint("No tags yet."))
                     })
@@ -284,7 +295,7 @@ impl LibraryView {
                             [(Format::Bibtex, "BibTeX"), (Format::Ris, "RIS")]
                                 .into_iter()
                                 .map(|(format, name)| {
-                                    nav_item(name, name, self.export_format == format).on_click(
+                                    list_item(name, name, self.export_format == format).on_click(
                                         cx.listener(move |this, _, _, cx| {
                                             this.export_format = format;
                                             cx.notify();
@@ -303,7 +314,7 @@ impl LibraryView {
                             .into_iter()
                             .enumerate()
                             .map(|(i, name)| {
-                                nav_item(("export-scope", i), name, self.export_scope == i)
+                                list_item(("export-scope", i), name, self.export_scope == i)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.export_scope = i;
                                         cx.notify();
@@ -329,7 +340,7 @@ impl LibraryView {
                         row()
                             .child(label("Theme".into()))
                             .children(ThemeMode::ALL.into_iter().map(|mode| {
-                                nav_item(
+                                list_item(
                                     SharedString::from(format!("theme-{}", mode.label())),
                                     mode.label(),
                                     self.settings.theme == mode,
@@ -346,7 +357,7 @@ impl LibraryView {
                         row()
                             .child(label("Density".into()))
                             .children(Density::ALL.into_iter().map(|density| {
-                                nav_item(
+                                list_item(
                                     SharedString::from(format!("density-{}", density.label())),
                                     density.label(),
                                     self.settings.density == density,
@@ -373,7 +384,7 @@ impl LibraryView {
                         row()
                             .child(
                                 div().w(px(150.)).child(
-                                    check_item(("visible", i), c.visible, c.name.clone())
+                                    checkbox(("visible", i), c.visible, c.name.clone())
                                     // Title stays visible so rows remain identifiable.
                                     .when(fixed, |el| el.cursor_default().text_color(rgb(tok().muted)))
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -468,7 +479,7 @@ impl LibraryView {
                                 .into_iter()
                                 .enumerate()
                                 .map(|(i, (field, name))| {
-                                    nav_item(("sort", i), name, self.settings.sort.field == field)
+                                    list_item(("sort", i), name, self.settings.sort.field == field)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.settings.sort.field = field;
                                             this.library.query.sort = this.settings.sort;
@@ -550,7 +561,7 @@ impl LibraryView {
             )
             .child(hint(format!(
                 "{} opens the Command Palette everywhere. Text fields always receive typed keys.",
-                shortcut("K")
+                keys_for(crate::commands::ids::PALETTE)
             )))
             .child(
                 div()
@@ -559,7 +570,7 @@ impl LibraryView {
                     .gap_2()
                     .child(div().w(px(150.)).child("Vim keys in table"))
                     .child(
-                        nav_item("vim-on", "On", self.settings.vim).on_click(cx.listener(
+                        list_item("vim-on", "On", self.settings.vim).on_click(cx.listener(
                             |this, _, window, cx| {
                                 if !this.settings.vim {
                                     this.run_command(wb::TOGGLE_VIM, window, cx)
@@ -568,7 +579,7 @@ impl LibraryView {
                         )),
                     )
                     .child(
-                        nav_item("vim-off", "Off", !self.settings.vim).on_click(cx.listener(
+                        list_item("vim-off", "Off", !self.settings.vim).on_click(cx.listener(
                             |this, _, window, cx| {
                                 if this.settings.vim {
                                     this.run_command(wb::TOGGLE_VIM, window, cx)
