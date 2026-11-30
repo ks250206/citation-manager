@@ -180,6 +180,8 @@ struct Gallery {
     clicks: usize,
     dialog_open: bool,
     dialog_focus: FocusHandle,
+    /// The window's own focus, so Tab and the component keys have a key context to start from.
+    root_focus: FocusHandle,
 }
 
 impl Gallery {
@@ -214,6 +216,7 @@ impl Gallery {
             clicks: 0,
             dialog_open: false,
             dialog_focus: cx.focus_handle(),
+            root_focus: cx.focus_handle(),
         }
     }
 
@@ -470,14 +473,13 @@ impl Gallery {
             .gap_3()
             .child(label("tabs: segmented (live: click or ←/→ when focused)"))
             .child(div().flex().child(live_tabs))
-            .child(state_header(&["Selected + normal", "Hover", "Focus"]))
             .child(
                 div()
                     .flex()
-                    .gap_4()
-                    .child(cell(tabs(None, 0, "t-n")))
-                    .child(cell(tabs(Some((1, Look::Hover)), 0, "t-h")))
-                    .child(cell(tabs(Some((2, Look::Focus)), 0, "t-f"))),
+                    .gap_6()
+                    .child(cell(label("Selected (Info) + normal")).child(tabs(None, 0, "t-n")))
+                    .child(cell(label("Hover (Notes)")).child(tabs(Some((1, Look::Hover)), 0, "t-h")))
+                    .child(cell(label("Focus (PDF)")).child(tabs(Some((2, Look::Focus)), 0, "t-f"))),
             )
             .child(label("toolbar · breadcrumb (ancestors are links; the last item is current)"))
             .child(bar)
@@ -701,7 +703,7 @@ impl Gallery {
                     .flex_col()
                     .gap_3()
                     .child(label(
-                        "toast: success, info with Undo, error (live: Undo / ✕ remove)",
+                        "toast: success, info with Undo, error (live: Undo and Close remove it)",
                     ))
                     .child(
                         div().flex().flex_col().gap_2().children(
@@ -970,6 +972,7 @@ impl Render for Gallery {
             .text_color(rgb(tok().text))
             .font_family(".SystemUIFont")
             .text_size(px(m.font_body))
+            .track_focus(&self.root_focus)
             .key_context("Gallery")
             .on_action(|_: &GalleryFocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &GalleryFocusPrevious, window, cx| window.focus_prev(cx))
@@ -1101,7 +1104,7 @@ fn specimen_row(name: &'static str, cells: Vec<AnyElement>) -> Div {
 }
 
 fn cell(el: impl IntoElement) -> Div {
-    div().p_2().child(el)
+    div().p_2().flex().flex_col().gap_1().child(el)
 }
 
 fn card(el: impl IntoElement) -> Div {
@@ -1145,7 +1148,12 @@ pub fn run(options: Options) {
                     }),
                     ..Default::default()
                 },
-                move |_, cx| cx.new(|cx| Gallery::new(options, cx)),
+                move |window, cx| {
+                    let view = cx.new(|cx| Gallery::new(options, cx));
+                    let focus = view.read(cx).root_focus.clone();
+                    focus.focus(window, cx);
+                    view
+                },
             )
             .expect("open gallery window");
             cx.activate(true);

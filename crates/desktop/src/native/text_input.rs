@@ -733,6 +733,11 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
         div()
+            // #88: announced as a text field named by its placeholder (the text itself is
+            // not exposed: some fields hold secrets).
+            .id("text-input")
+            .role(gpui::Role::TextInput)
+            .aria_label(self.placeholder.clone())
             .flex()
             .w_full()
             .overflow_hidden()

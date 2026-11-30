@@ -74,7 +74,10 @@ impl LibraryView {
                     .primary()
                     .enabled(enabled)
                     .selected(menu_open(menu_ui::MenuKind::Add))
-                    .tip(Tip::command(ids::ADD_MENU))
+                    // No tooltip over the menu it opened.
+                    .when(!menu_open(menu_ui::MenuKind::Add), |b| {
+                        b.tip(Tip::command(ids::ADD_MENU))
+                    })
                     .build()
                     .aria_expanded(menu_open(menu_ui::MenuKind::Add))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
@@ -87,9 +90,11 @@ impl LibraryView {
                     .icon(Icon::Settings)
                     .trailing(Icon::ChevronDown)
                     .selected(settings_screen.is_some() || menu_open(menu_ui::MenuKind::Settings))
-                    .tip(Tip::text("Settings").describe(
-                        "Organize & export, API & integrations, table columns, Vim keys and reading layout",
-                    ))
+                    .when(!menu_open(menu_ui::MenuKind::Settings), |b| {
+                        b.tip(Tip::text("Settings").describe(
+                            "Organize & export, API & integrations, table columns, Vim keys and reading layout",
+                        ))
+                    })
                     .build()
                     .aria_expanded(menu_open(menu_ui::MenuKind::Settings))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {

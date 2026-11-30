@@ -134,6 +134,8 @@ pub struct Button {
     tip: Option<Tip>,
 }
 
+impl gpui::prelude::FluentBuilder for Button {}
+
 impl Button {
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         let label: SharedString = label.into();

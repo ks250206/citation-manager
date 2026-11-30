@@ -62,5 +62,3 @@ impl Combobox {
             .aria_value(self.value)
     }
 }
-
-impl FluentBuilder for Button {}
