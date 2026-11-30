@@ -123,10 +123,12 @@ impl Folded {
     }
 }
 
-/// Folded text kept per field: the size of the largest raw page the extractor accepts, as
-/// the search indexes keep of a field (#91). NFKC can expand a scalar many times over
-/// (U+FDFA into 18), so folding stops there rather than materializing the whole expansion;
-/// matches past it are not located (the indexes do not hold that text either).
+/// Normalized text (UTF-8 bytes, before folding) kept per field: the size of the largest
+/// raw page the extractor accepts, the same cut the search indexes apply (#91,
+/// `normalize::normalize_bounded`). NFKC can expand a scalar many times over (U+FDFA into
+/// 18), so folding stops there rather than materializing the whole expansion; matches past
+/// it are not located (the indexes do not hold that text either). Counting before folding
+/// (whitespace runs, dropped marks) keeps the cut at exactly the indexed character.
 pub(crate) const MAX_FOLDED_BYTES: usize = 4 * MAX_CHARS_PER_PAGE as usize;
 
 pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
@@ -135,9 +137,14 @@ pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
         spans: Vec::with_capacity(text.len().min(MAX_FOLDED_BYTES)),
     };
     let mut in_space = false;
+    let mut consumed = 0;
     // Folds one piece; false once the bound is reached (the caller stops).
     let mut push = |at: usize, end: usize, piece: &str| -> bool {
         for c in piece.chars() {
+            if consumed + c.len_utf8() > MAX_FOLDED_BYTES {
+                return false;
+            }
+            consumed += c.len_utf8();
             if c.is_whitespace() || c.is_control() {
                 if in_space {
                     if let Some(last) = out.spans.last_mut() {
@@ -163,7 +170,7 @@ pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
                 out.text.push(base(lower));
             }
         }
-        out.text.len() < MAX_FOLDED_BYTES
+        consumed < MAX_FOLDED_BYTES
     };
     if normalized {
         normalize::segments_while(text, |range, piece| push(range.start, range.end, piece));
@@ -254,8 +261,14 @@ mod tests {
         // U+FDFA (3 bytes) expands to 18 scalars: a maximal page would fold to ~3.3 MB.
         let page = "\u{FDFA}".repeat(MAX_CHARS_PER_PAGE as usize);
         let folded = fold(&page, true);
-        assert!(folded.text.len() >= MAX_FOLDED_BYTES);
-        assert!(folded.text.len() < MAX_FOLDED_BYTES + 64);
+        assert!(folded.text.len() <= MAX_FOLDED_BYTES);
+        // The cut is where the indexes cut: a needle past the indexed prefix is not found,
+        // even when folding (whitespace runs) makes the folded text shorter.
+        let spaced = format!("{}{}needle", "㍿".repeat(32_000), " ".repeat(20_000));
+        assert!(!normalize::normalize_bounded(&spaced, MAX_FOLDED_BYTES).contains("needle"));
+        assert!(!fold(&spaced, true).contains(&[("needle", false)]));
+        let early = format!("{}{}needle", "㍿".repeat(100), " ".repeat(200));
+        assert!(fold(&early, true).contains(&[("needle", false)]));
         // Raw text of the same bound is still folded whole.
         let plain = "a".repeat(MAX_FOLDED_BYTES - 1);
         assert_eq!(fold(&plain, true).text.len(), MAX_FOLDED_BYTES - 1);
