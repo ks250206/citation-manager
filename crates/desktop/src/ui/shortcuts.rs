@@ -122,7 +122,12 @@ pub const FIXED: &[Fixed] = &[
     bind("Down", cx::PALETTE, Bound::PaletteNext, None),
     bind("Up", cx::PALETTE, Bound::PalettePrevious, None),
     bind("Esc", cx::PALETTE, Bound::PaletteClose, None),
-    bind("Cmd+c", cx::PDF_VIEWER, Bound::CopySelection, None),
+    bind(
+        "Cmd+c",
+        cx::PDF_VIEWER,
+        Bound::CopySelection,
+        Some(pdf::COPY_SELECTION),
+    ),
     bind("Cmd+z", cx::PDF_VIEWER, Bound::AnnotationUndo, None),
     bind("Cmd+Shift+z", cx::PDF_VIEWER, Bound::AnnotationRedo, None),
     bind("Tab", cx::LIBRARY, Bound::NextField, None),

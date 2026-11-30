@@ -1,20 +1,34 @@
 //! #84 popup menus: the row context menu, "＋ Add", the ⚙ settings menu and the table
 //! column toggles. Entries and keyboard navigation live in `crate::menu`; this file only
 //! builds entries from the current state, draws them and runs the chosen action.
+//!
+//! #107: a command row is built from the Command Registry and the Action Context
+//! (`commands::item`), so its label, shortcut, enabled state and disabled reason are the
+//! toolbar's and the palette's; it carries the invocation (with its target IDs) captured
+//! when the menu was built. Filing rows carry the papers they were built for.
 use super::*;
 use crate::{
     bulk,
     columns::{self, ColumnKind},
-    commands::{api_ids, ids, workbench_ids as wb},
+    commands::{ActionContext, Invocation, api_ids, ids, workbench_ids as wb},
     menu::{Entry, Menu, Outcome},
 };
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum MenuAction {
-    /// A palette command (same availability checks and handler).
-    Command(&'static str),
-    Collection(CollectionId),
-    Tag(TagId, bool),
+    /// A registry command with the target captured when the menu was built (same
+    /// availability checks and handler as every other entry point).
+    Command(Invocation),
+    /// Add the papers to (or, from the collection being viewed, move them to) a collection.
+    Collection {
+        target: CollectionId,
+        papers: Vec<PaperId>,
+        from: Option<CollectionId>,
+    },
+    /// Add (true) or remove a tag on exactly these papers.
+    Tag(TagId, bool, Vec<PaperId>),
+    /// #107 write these papers to a new file in this format (after the file picker).
+    Export(Format, Vec<PaperId>),
     Column(ColumnKind),
     /// #88 the PDF filter combobox: any / attached / none.
     HasPdf(Option<bool>),
@@ -43,6 +57,11 @@ pub(super) enum MenuKind {
     /// #106 a collection's menu in the tree, and a tab's menu in the strip.
     Collection(CollectionId),
     Tab(crate::shell::TabId),
+    /// #107 the toolbar's Import (BibTeX / RIS), Tag and Export menus; Tag and Export act
+    /// on `LibraryView::menu_papers`, captured when the action was chosen.
+    Import,
+    Tags,
+    Export,
 }
 
 pub(super) struct OpenMenu {
@@ -55,19 +74,33 @@ pub(super) struct OpenMenu {
 }
 
 impl LibraryView {
-    /// Shortcut text shown next to a menu entry: the GPUI binding that works in every key
-    /// mode first, then the user keymap.
-    fn menu_shortcut(&self, id: &str) -> Option<String> {
-        self.key_hints().menu_label(id)
+    /// A command row for the current Action Context.
+    pub(super) fn command_entry(
+        &self,
+        label: impl Into<String>,
+        id: &'static str,
+    ) -> Entry<MenuAction> {
+        self.command_entry_in(&self.action_context(), label, id)
     }
-    fn command_entry(&self, label: impl Into<String>, id: &'static str) -> Entry<MenuAction> {
-        let enabled = matches!(
-            self.registry.availability(id, &self.command_context()),
-            crate::commands::Availability::Enabled
+    /// A command row for `action` (e.g. a tree row's collection rather than the open one).
+    pub(super) fn command_entry_in(
+        &self,
+        action: &ActionContext,
+        label: impl Into<String>,
+        id: &'static str,
+    ) -> Entry<MenuAction> {
+        let item = crate::commands::item(
+            &self.registry,
+            &self.key_hints(),
+            &self.command_context(action),
+            id,
+            None,
         );
-        Entry::item(label, MenuAction::Command(id))
-            .shortcut(self.menu_shortcut(id))
-            .enabled(enabled)
+        let invocation = item
+            .invocation
+            .clone()
+            .unwrap_or_else(|| Invocation::plain(id));
+        item.menu_entry(label, MenuAction::Command(invocation))
     }
     fn column_entries(&self) -> Vec<Entry<MenuAction>> {
         self.settings
@@ -119,7 +152,67 @@ impl LibraryView {
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
             MenuKind::Tab(id) => self.tab_entries(id),
+            MenuKind::Import => vec![
+                self.command_entry("Import BibTeX…", ids::IMPORT),
+                self.command_entry("Import RIS…", ids::IMPORT_RIS),
+            ],
+            MenuKind::Tags => {
+                let tags = self.tag_entries(&self.menu_papers);
+                if tags.is_empty() {
+                    vec![Entry::Note(
+                        "No tags yet: create one in Settings › Collections & tags".into(),
+                    )]
+                } else {
+                    tags
+                }
+            }
+            MenuKind::Export => {
+                let n = self.menu_papers.len();
+                let papers = if n == 1 {
+                    "1 paper".to_string()
+                } else {
+                    format!("{n} papers")
+                };
+                [(Format::Bibtex, "BibTeX"), (Format::Ris, "RIS")]
+                    .into_iter()
+                    .map(|(format, name)| {
+                        Entry::item(
+                            format!("Export {papers} as {name}…"),
+                            MenuAction::Export(format, self.menu_papers.clone()),
+                        )
+                        .enabled(!self.busy(Lane::Export))
+                        .reason(Some("An export is running".into()))
+                    })
+                    .collect()
+            }
         }
+    }
+    /// One row per tag for `papers`. One paper: check boxes from its loaded memberships
+    /// (disabled until they arrive; the open menu is rebuilt then). Several papers: a tag
+    /// is added to all of them.
+    fn tag_entries(&self, papers: &[PaperId]) -> Vec<Entry<MenuAction>> {
+        let member_tags: Vec<TagId> = self.membership.tags.iter().map(|t| t.id).collect();
+        let membership = self.membership_for.map(|p| (p, member_tags.as_slice()));
+        self.organization
+            .tags
+            .iter()
+            .map(|t| match bulk::tag_choice(t.id, papers, membership) {
+                bulk::TagChoice::Toggle { present } => Entry::item(
+                    format!("#{}", t.name),
+                    MenuAction::Tag(t.id, !present, papers.to_vec()),
+                )
+                .checked(present),
+                bulk::TagChoice::AddToAll => Entry::item(
+                    format!("Add #{}", t.name),
+                    MenuAction::Tag(t.id, true, papers.to_vec()),
+                ),
+                bulk::TagChoice::Loading => Entry::item(
+                    format!("#{} (loading…)", t.name),
+                    MenuAction::Tag(t.id, true, papers.to_vec()),
+                )
+                .enabled(false),
+            })
+            .collect()
     }
     fn row_entries(&self) -> Vec<Entry<MenuAction>> {
         let selected = self.library.selected_in_order();
@@ -133,39 +226,27 @@ impl LibraryView {
             .collections
             .iter()
             .filter(|c| Some(c.id) != viewing)
-            .map(|c| Entry::item(c.name.clone(), MenuAction::Collection(c.id)))
-            .collect();
-        // One paper: check boxes from its loaded memberships (disabled until they arrive;
-        // the open menu is rebuilt then). Several papers: a tag is added to all of them.
-        let member_tags: Vec<TagId> = self.membership.tags.iter().map(|t| t.id).collect();
-        let membership = self.membership_for.map(|p| (p, member_tags.as_slice()));
-        let tags: Vec<Entry<MenuAction>> = self
-            .organization
-            .tags
-            .iter()
-            .map(|t| match bulk::tag_choice(t.id, &selected, membership) {
-                bulk::TagChoice::Toggle { present } => {
-                    Entry::item(format!("#{}", t.name), MenuAction::Tag(t.id, !present))
-                        .checked(present)
-                }
-                bulk::TagChoice::AddToAll => {
-                    Entry::item(format!("Add #{}", t.name), MenuAction::Tag(t.id, true))
-                }
-                bulk::TagChoice::Loading => Entry::item(
-                    format!("#{} (loading…)", t.name),
-                    MenuAction::Tag(t.id, true),
+            .map(|c| {
+                Entry::item(
+                    c.name.clone(),
+                    MenuAction::Collection {
+                        target: c.id,
+                        papers: selected.clone(),
+                        from: viewing,
+                    },
                 )
-                .enabled(false),
             })
             .collect();
+        let tags = self.tag_entries(&selected);
         let focused = self.library.focused().map(crate::shell::ObjectRef::Paper);
         let starred = focused
             .as_ref()
             .is_some_and(|o| self.shell.favorites.contains(o));
+        // #107 the same rows the toolbar offers, with the same availability and reasons
+        // (Edit and Open are for one paper: with several selected they say so).
         let mut entries = vec![
-            self.command_entry("Open", ids::OPEN).enabled(n >= 1),
-            self.command_entry("Open in Tab", crate::commands::shell_ids::OPEN_PAPER_TAB)
-                .enabled(n >= 1),
+            self.command_entry("Open in Tab", crate::commands::shell_ids::OPEN_PAPER_TAB),
+            self.command_entry("Edit", ids::OPEN),
             match focused {
                 Some(o) => Entry::item(
                     if starred {
@@ -175,13 +256,19 @@ impl LibraryView {
                     },
                     MenuAction::Favorite(o),
                 ),
-                None => Entry::item("Add to Favorites", MenuAction::Command("")).enabled(false),
+                None => Entry::item(
+                    "Add to Favorites",
+                    MenuAction::Favorite(crate::shell::ObjectRef::List(
+                        crate::shell::Scope::Library,
+                    )),
+                )
+                .enabled(false),
             },
             self.command_entry(
                 many("Copy citation", format!("Copy {n} citations")),
                 ids::COPY,
-            )
-            .enabled(n >= 1),
+            ),
+            self.command_entry(many("Export…", format!("Export {n} papers…")), wb::EXPORT),
             Entry::Separator,
         ];
         if trash {
@@ -201,18 +288,15 @@ impl LibraryView {
             });
         }
         entries.push(Entry::Separator);
-        entries.push(
-            self.command_entry(
-                match (trash, n > 1) {
-                    (false, false) => "Move to Trash".to_string(),
-                    (false, true) => format!("Move {n} papers to Trash"),
-                    (true, false) => "Restore from Trash".to_string(),
-                    (true, true) => format!("Restore {n} papers"),
-                },
-                wb::TRASH,
-            )
-            .enabled(n >= 1),
-        );
+        entries.push(self.command_entry(
+            match (trash, n > 1) {
+                (false, false) => "Move to Trash".to_string(),
+                (false, true) => format!("Move {n} papers to Trash"),
+                (true, false) => "Restore from Trash".to_string(),
+                (true, true) => format!("Restore {n} papers"),
+            },
+            wb::TRASH,
+        ));
         entries
     }
     /// Rebuild an open menu from the current state (e.g. memberships arrived), keeping the
@@ -338,7 +422,10 @@ impl LibraryView {
     }
     fn run_menu_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            MenuAction::Command(id) => self.run_command(id, window, cx),
+            MenuAction::Command(invocation) => self.run_invocation(invocation, window, cx),
+            MenuAction::Export(format, papers) => {
+                self.export_to_new_file(ExportSelection::Ids(papers), format, cx)
+            }
             MenuAction::Open(_)
             | MenuAction::OpenInTab(_)
             | MenuAction::Favorite(_)
@@ -354,20 +441,21 @@ impl LibraryView {
                     self.persist(cx);
                 }
             }
-            MenuAction::Collection(target) => {
-                let papers = self.library.selected_in_order();
-                let requests = bulk::collection_requests(
-                    &papers,
-                    self.library.query.filter.collection,
-                    target,
-                );
+            MenuAction::Collection {
+                target,
+                papers,
+                from,
+            } => {
+                // #107 the papers and source collection the menu was built for, never the
+                // selection at the time the row is chosen.
+                let requests = bulk::collection_requests(&papers, from, target);
                 let name = self
                     .organization
                     .collections
                     .iter()
                     .find(|c| c.id == target)
                     .map_or_else(String::new, |c| c.name.clone());
-                let verb = if self.library.query.filter.collection.is_some() {
+                let verb = if from.is_some() {
                     format!("Moved to {name}:")
                 } else {
                     format!("Added to {name}:")
@@ -379,8 +467,7 @@ impl LibraryView {
                     cx,
                 );
             }
-            MenuAction::Tag(tag, present) => {
-                let papers = self.library.selected_in_order();
+            MenuAction::Tag(tag, present, papers) => {
                 let name = self
                     .organization
                     .tags
@@ -511,10 +598,10 @@ impl LibraryView {
             });
         }
     }
-    /// Trash (or restore, in the Trash view) every selected paper. One paper keeps the
-    /// details pane's own path, which also shows the result in the editor.
-    pub(super) fn trash_selected(&mut self, cx: &mut Context<Self>) {
-        let papers = self.library.selected_in_order();
+    /// Trash (or restore, in the Trash view) exactly `papers` (#107: the invocation's
+    /// target). One paper keeps the details pane's own path, which also shows the result
+    /// in the editor.
+    pub(super) fn trash_papers(&mut self, papers: Vec<PaperId>, cx: &mut Context<Self>) {
         if papers.len() <= 1 {
             if let Some(&id) = papers.first()
                 && self.editor.as_ref().map(|p| p.id) != Some(id)

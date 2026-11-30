@@ -22,11 +22,14 @@ pub mod ids {
     pub const TOGGLE_DENSITY: &str = "appearance.toggle_density";
     pub const RELOAD_KEYMAP: &str = "keymap.reload";
     pub const COPY_DEFAULT_KEYMAP: &str = "keymap.copy_default";
+    /// #107 the collection actions (toolbar, tree menu, palette).
+    pub const RENAME_COLLECTION: &str = "collection.rename";
+    pub const NEW_SUBCOLLECTION: &str = "collection.new_child";
 }
 
 pub fn workbench_commands() -> Vec<Command> {
-    use Requirement::{Library, Selection, Ui};
-    [
+    use Requirement::{Collection, Library, Selection, Ui};
+    let commands = super::rows([
         (
             ids::VIEW_LIBRARY,
             "Go to Library",
@@ -96,7 +99,7 @@ pub fn workbench_commands() -> Vec<Command> {
         (
             ids::EXPORT,
             "Export Bibliography",
-            "Choose format and papers, then write a new BibTeX/RIS file",
+            "Write the selected papers to a new BibTeX/RIS file (none selected: choose in Settings)",
             Library,
         ),
         (
@@ -129,13 +132,29 @@ pub fn workbench_commands() -> Vec<Command> {
             "Copy the built-in keymap document to start a keymap.json",
             Ui,
         ),
-    ]
-    .into_iter()
-    .map(|(id, title, description, requirement)| Command {
-        id,
-        title,
-        description,
-        requirement,
-    })
-    .collect()
+        (
+            ids::RENAME_COLLECTION,
+            "Rename Collection…",
+            "Rename (or move) the collection in Settings; saved when you press Save collection",
+            Collection,
+        ),
+        (
+            ids::NEW_SUBCOLLECTION,
+            "New Subcollection…",
+            "Create a collection inside this one; saved when you press Create collection",
+            Collection,
+        ),
+    ]);
+    use crate::ui::icons::Icon;
+    super::with_icons(
+        commands,
+        &[
+            (ids::EXPORT, Icon::Download),
+            (ids::TRASH, Icon::Trash),
+            (ids::RENAME_COLLECTION, Icon::Pencil),
+            (ids::NEW_SUBCOLLECTION, Icon::FolderPlus),
+            (ids::VIEW_PDFS, Icon::FileText),
+            (ids::RELOAD, Icon::Refresh),
+        ],
+    )
 }

@@ -1,8 +1,8 @@
 //! Pure headless policy tests: none of these establish real GPUI focus/IME acceptance.
 use cm_desktop::{
     commands::{
-        Availability, Command, CommandContext, CommandRegistry, DisabledReason, RegistryError,
-        Requirement, deferred_commands, ids,
+        ActionContext, Availability, Command, CommandContext, CommandRegistry, DisabledReason,
+        OpenPdf, RegistryError, Requirement, TextSpan, deferred_commands, ids,
     },
     keymap::{
         ConfigSource, Context, DiagnosticCode, InputState, KeyResolver, KeyStroke, Keymap,
@@ -10,6 +10,7 @@ use cm_desktop::{
         Resolution, SEQUENCE_TIMEOUT_MS, load_or_default,
     },
 };
+use cm_protocol::domain::{AttachmentId, PaperId};
 use serde_json::{Value, json};
 
 fn binding(context: &str, mode: &str, keys: &[&str], command: &str) -> Value {
@@ -48,7 +49,7 @@ fn connected() -> CommandContext<'static> {
         ],
         library_ready: true,
         has_selection: true,
-        busy: false,
+        ..Default::default()
     }
 }
 fn resolve(
@@ -93,6 +94,7 @@ fn feature_registration_is_additive_and_duplicate_failure_preserves_original() {
         title: "日本語 🔬",
         description: "Ångström",
         requirement: Requirement::Ui,
+        icon: None,
     };
     registry.register(feature).unwrap();
     assert_eq!(registry.iter().count(), count + 1);
@@ -169,18 +171,29 @@ const TEST_DEFERRED: Command = Command {
         issue: 9999,
         reason: "fixture is not connected",
     },
+    icon: None,
 };
 
 #[test]
-fn former_placeholders_are_connected_providers_and_deferred_provider_is_empty() {
+fn former_placeholders_are_connected_providers_and_only_split_is_deferred() {
     let registry = CommandRegistry::m1();
     // #20 connected `pdf.save`; #21 connected the PDF selection/annotation and full-text
-    // placeholders; #26 connected `api.open_settings`. No built-in command is deferred.
-    assert!(deferred_commands().is_empty());
-    assert!(
-        registry
-            .iter()
-            .all(|c| !matches!(c.requirement, Requirement::Deferred { .. }))
+    // placeholders; #26 connected `api.open_settings`. #107 (M6-17) registers Split View
+    // for the PDF toolbar before M6-12 (#95) implements it: the one deferred command.
+    let deferred: Vec<_> = deferred_commands().iter().map(|c| c.id).collect();
+    assert_eq!(deferred, ["pdf.split"]);
+    let in_registry: Vec<_> = registry
+        .iter()
+        .filter(|c| matches!(c.requirement, Requirement::Deferred { .. }))
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(in_registry, ["pdf.split"]);
+    assert_eq!(
+        registry.availability("pdf.split", &connected()),
+        Availability::Disabled(DisabledReason::Deferred {
+            issue: 95,
+            reason: "Split View arrives with M6-12"
+        })
     );
     for id in [
         "pdf.save",
@@ -230,9 +243,23 @@ fn issue_21_pdf_and_search_commands_are_connectable_descriptors() {
         "link.open_clipboard",
     ] {
         let handlers = [id];
+        // #107: Find needs an open PDF and Highlight selected text in it (they were only
+        // "a paper is open" before); with both, every one of these is enabled.
+        let pdf = ActionContext {
+            pdf: Some(OpenPdf {
+                paper: PaperId(uuid::Uuid::from_u128(1)),
+                attachment: AttachmentId(uuid::Uuid::from_u128(2)),
+                text: Some(TextSpan {
+                    start: (0, 0),
+                    end: (0, 4),
+                }),
+            }),
+            ..Default::default()
+        };
         let context = CommandContext {
             connected_handlers: &handlers,
             has_selection: true,
+            action: &pdf,
             ..connected()
         };
         assert_eq!(

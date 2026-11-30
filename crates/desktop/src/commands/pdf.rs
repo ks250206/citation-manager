@@ -21,11 +21,13 @@ pub mod ids {
     pub const FULL_TEXT: &str = "search.full_text";
     pub const COPY_LINK: &str = "link.copy";
     pub const OPEN_LINK: &str = "link.open_clipboard";
+    /// #107 "Copy" for selected PDF text (the viewer's ⌘C / Ctrl+C).
+    pub const COPY_SELECTION: &str = "pdf.copy_selection";
 }
 
 pub fn pdf_commands() -> Vec<Command> {
-    use Requirement::{Library, Selection};
-    [
+    use Requirement::{Library, Pdf, PdfText, Selection};
+    let commands = super::rows([
         (
             ids::NEXT_PAGE,
             "Next Page",
@@ -50,12 +52,7 @@ pub fn pdf_commands() -> Vec<Command> {
             "Show the last PDF page",
             Selection,
         ),
-        (
-            ids::FIND,
-            "Find in PDF",
-            "Search the open PDF's text",
-            Selection,
-        ),
+        (ids::FIND, "Find in PDF", "Search the open PDF's text", Pdf),
         (
             ids::FIND_NEXT,
             "Find Next",
@@ -86,13 +83,13 @@ pub fn pdf_commands() -> Vec<Command> {
             ids::HIGHLIGHT,
             "Highlight Selection",
             "Highlight the selected PDF text",
-            Selection,
+            PdfText,
         ),
         (
             ids::ADD_NOTE,
             "Add Page Note",
             "Add a note to the current PDF page",
-            Selection,
+            Pdf,
         ),
         (
             ids::PLACE_NOTE,
@@ -124,13 +121,23 @@ pub fn pdf_commands() -> Vec<Command> {
             "Jump to the paper, page or annotation a copied paper:// link points to",
             Library,
         ),
-    ]
-    .into_iter()
-    .map(|(id, title, description, requirement)| Command {
-        id,
-        title,
-        description,
-        requirement,
-    })
-    .collect()
+        (
+            ids::COPY_SELECTION,
+            "Copy Selected Text",
+            "Copy the text selected in the PDF",
+            PdfText,
+        ),
+    ]);
+    use crate::ui::icons::Icon;
+    super::with_icons(
+        commands,
+        &[
+            (ids::FIND, Icon::Search),
+            (ids::HIGHLIGHT, Icon::Highlighter),
+            (ids::ADD_NOTE, Icon::StickyNote),
+            (ids::COPY_SELECTION, Icon::Copy),
+            (ids::SHOW_ANNOTATIONS, Icon::StickyNote),
+            (ids::ROTATE, Icon::RotateCw),
+        ],
+    )
 }

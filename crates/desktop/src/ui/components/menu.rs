@@ -89,19 +89,29 @@ pub fn menu_panel<A>(
                     .items_center()
                     .child(hint(text.clone())),
                 Entry::Item { .. } | Entry::Submenu { .. } => {
-                    let (label, shortcut, enabled, checked, submenu) = match entry {
+                    let (label, shortcut, enabled, checked, submenu, reason) = match entry {
                         Entry::Item {
                             label,
                             shortcut,
                             enabled,
                             checked,
+                            reason,
                             ..
-                        } => (label, shortcut.clone(), *enabled, *checked, false),
+                        } => (
+                            label,
+                            shortcut.clone(),
+                            *enabled,
+                            *checked,
+                            false,
+                            reason.clone().filter(|_| !*enabled),
+                        ),
                         Entry::Submenu { label, enabled, .. } => {
-                            (label, None, *enabled, None, true)
+                            (label, None, *enabled, None, true, None)
                         }
                         _ => unreachable!(),
                     };
+                    // #107 a disabled item says why in place of its shortcut.
+                    let trailing = reason.clone().or(shortcut.clone());
                     let active = i == highlighted && enabled;
                     let color = if enabled {
                         tok().text
@@ -125,6 +135,7 @@ pub fn menu_panel<A>(
                         })
                         .when(submenu, |el| el.aria_expanded(false))
                         .when_some(shortcut.clone(), |el, keys| el.aria_keyshortcuts(keys))
+                        .when_some(reason, |el, why| el.aria_description(why))
                         // The menu keeps keyboard focus; the highlighted row is announced.
                         .when(active, |el| el.aria_active_descendant())
                         .when(active, |el| el.bg(rgb(tok().accent_soft)))
@@ -148,7 +159,7 @@ pub fn menu_panel<A>(
                                 .text_ellipsis()
                                 .child(label.clone()),
                         )
-                        .when_some(shortcut, |el, keys| {
+                        .when_some(trailing, |el, keys| {
                             el.child(
                                 div()
                                     .pl_3()

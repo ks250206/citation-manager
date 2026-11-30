@@ -10,7 +10,7 @@ pub mod ids {
 
 pub fn api_commands() -> Vec<Command> {
     use Requirement::Ui;
-    [
+    super::rows([
         (
             ids::OPEN_SETTINGS,
             "Open API & Integrations Settings",
@@ -29,13 +29,5 @@ pub fn api_commands() -> Vec<Command> {
             "Create a read-only token for an AI client; writes need a separate approval",
             Ui,
         ),
-    ]
-    .into_iter()
-    .map(|(id, title, description, requirement)| Command {
-        id,
-        title,
-        description,
-        requirement,
-    })
-    .collect()
+    ])
 }

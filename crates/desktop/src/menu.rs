@@ -11,6 +11,8 @@ pub enum Entry<A> {
         enabled: bool,
         /// Some(state) shows a check box (tag membership).
         checked: Option<bool>,
+        /// #107 why a disabled item cannot run (shown in place of its shortcut).
+        reason: Option<String>,
         action: A,
     },
     Submenu {
@@ -30,8 +32,16 @@ impl<A> Entry<A> {
             shortcut: None,
             enabled: true,
             checked: None,
+            reason: None,
             action,
         }
+    }
+    /// #107 the reason a disabled item shows; ignored while the item is enabled.
+    pub fn reason(mut self, text: Option<String>) -> Self {
+        if let Self::Item { reason, .. } = &mut self {
+            *reason = text;
+        }
+        self
     }
     pub fn shortcut(mut self, keys: Option<String>) -> Self {
         if let Self::Item { shortcut, .. } = &mut self {

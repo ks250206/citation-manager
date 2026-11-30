@@ -132,6 +132,8 @@ pub struct Button {
     toggle: Option<bool>,
     look: Look,
     tip: Option<Tip>,
+    /// #107 a disabled button that says why stays a tab stop (see [`Button::reason`]).
+    reason: bool,
 }
 
 impl gpui::prelude::FluentBuilder for Button {}
@@ -151,6 +153,7 @@ impl Button {
             toggle: None,
             look: Look::Live,
             tip: None,
+            reason: false,
         }
     }
     /// An icon-only button; `name` is what assistive technology and the tooltip say.
@@ -207,6 +210,14 @@ impl Button {
         self.tip = Some(tip);
         self
     }
+    /// #107 a disabled action that explains itself: it stays a tab stop with a focus ring,
+    /// so a keyboard user can reach it, and its tooltip (and accessible description, from
+    /// `tip`) carries the reason. It still looks disabled and has no hover feedback; the
+    /// host reports the reason when it is activated instead of running anything.
+    pub fn reason(mut self, explained: bool) -> Self {
+        self.reason = explained;
+        self
+    }
     pub fn aria_label(mut self, name: impl Into<SharedString>) -> Self {
         self.aria_label = Some(name.into());
         self
@@ -250,17 +261,19 @@ impl Button {
             .when_some(self.toggle, |el, on| {
                 el.aria_toggled(if on { Toggled::True } else { Toggled::False })
             })
-            // Disabled buttons look inert, show no pointer and are not tab stops.
+            // Disabled buttons look inert, show no pointer and are not tab stops — unless
+            // they explain themselves (#107), which keeps them reachable by keyboard.
+            .when(enabled || self.reason, |el| {
+                el.tab_index(0).focus_visible(if on_accent && enabled {
+                    focus_on_accent_style
+                } else {
+                    focus_style
+                })
+            })
             .when(enabled, |el| {
-                el.tab_index(0)
-                    .cursor_pointer()
+                el.cursor_pointer()
                     .hover(move |s| s.bg(rgb(hover)))
                     .active(move |s| s.bg(rgb(pressed)))
-                    .focus_visible(if on_accent {
-                        focus_on_accent_style
-                    } else {
-                        focus_style
-                    })
             })
             .when(enabled && self.look == Look::Focus, |el| {
                 if on_accent {

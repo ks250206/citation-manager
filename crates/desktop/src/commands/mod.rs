@@ -1,5 +1,12 @@
 //! Descriptions and UI availability only. Command IDs are never authorization grants.
+//!
+//! #107 (M6-17): the registry is also the one source of every contextual action. A
+//! [`Command`] carries its ID, title, description, icon and [`Requirement`]; the
+//! [`ActionContext`] ([`context`]) says what the selection and focus point at, so
+//! availability (with a [`DisabledReason`]) and the [`Target`] an [`Invocation`] captures
+//! are computed here once for the toolbar, the menus, the palette and the shortcuts.
 mod api;
+pub mod context;
 mod deferred;
 mod library;
 mod pdf;
@@ -10,12 +17,18 @@ mod workbench;
 use std::collections::BTreeMap;
 
 pub use api::{api_commands, ids as api_ids};
-pub use deferred::deferred_commands;
+pub use context::{
+    ActionContext, ActionItem, ContextAction, Focus, Group, Invocation, OpenPdf, Target, TextSpan,
+    contextual_actions, invoke, item, toolbar_items, verify,
+};
+pub use deferred::{deferred_commands, ids as deferred_ids};
 pub use library::{ids, library_commands};
 pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
 pub use shell::{ids as shell_ids, shell_commands};
 pub use workbench::{ids as workbench_ids, workbench_commands};
+
+use crate::ui::icons::Icon;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisabledReason {
@@ -23,8 +36,45 @@ pub enum DisabledReason {
     LibraryUnavailable,
     SelectionRequired,
     Busy,
-    Deferred { issue: u32, reason: &'static str },
+    Deferred {
+        issue: u32,
+        reason: &'static str,
+    },
     NotRegistered,
+    /// #107 a single-paper action (Edit, Open) while several papers are selected.
+    SinglePaperOnly,
+    /// #107 filing (tags) is offered for active papers, not in Trash.
+    InTrash,
+    /// #107 a collection action without a collection.
+    CollectionRequired,
+    /// #107 a PDF action without an open PDF.
+    PdfRequired,
+    /// #107 a text action without selected PDF text.
+    TextRequired,
+    /// #107 what an invocation captured is no longer what the action would act on (the
+    /// open paper, the PDF or the text selection changed). Nothing is done.
+    TargetChanged,
+}
+
+impl DisabledReason {
+    /// Why the action cannot run, as tooltips, menus, the palette and the status bar show
+    /// it. One text per reason, so every entry point says the same thing.
+    pub fn text(self) -> String {
+        use DisabledReason::*;
+        match self {
+            NotConnected | NotRegistered => "Not available here".into(),
+            LibraryUnavailable => "Library is not ready".into(),
+            SelectionRequired => "Select a paper first".into(),
+            Busy => "Wait for the current operation".into(),
+            Deferred { issue, reason } => format!("{reason} (#{issue})"),
+            SinglePaperOnly => "Select only one paper".into(),
+            InTrash => "Restore the papers from Trash first".into(),
+            CollectionRequired => "Open a collection first".into(),
+            PdfRequired => "Open a PDF first".into(),
+            TextRequired => "Select text in the PDF first".into(),
+            TargetChanged => "The selection changed; nothing was done".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,21 +83,65 @@ pub enum Availability {
     Disabled(DisabledReason),
 }
 
+impl Availability {
+    /// The reason text when disabled ([`DisabledReason::text`]).
+    pub fn reason(self) -> Option<String> {
+        match self {
+            Availability::Enabled => None,
+            Availability::Disabled(reason) => Some(reason.text()),
+        }
+    }
+    pub fn enabled(self) -> bool {
+        self == Availability::Enabled
+    }
+}
+
 /// Host-supplied facts, not capabilities or permissions. Default is disconnected.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct CommandContext<'a> {
     pub connected_handlers: &'a [&'a str],
     pub library_ready: bool,
+    /// A paper is open (the Inspector or a Paper tab shows it).
     pub has_selection: bool,
     pub busy: bool,
+    /// #107 what the selection and focus point at. Defaults to nothing selected.
+    pub action: &'a ActionContext,
 }
 
-#[derive(Debug, Clone, Copy)]
+static NO_ACTION: ActionContext = ActionContext::EMPTY;
+
+impl Default for CommandContext<'_> {
+    fn default() -> Self {
+        Self {
+            connected_handlers: &[],
+            library_ready: false,
+            has_selection: false,
+            busy: false,
+            action: &NO_ACTION,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Requirement {
     Ui,
     Library,
+    /// A paper is open; the action targets the selected papers (or the open one).
     Selection,
-    Deferred { issue: u32, reason: &'static str },
+    /// #107 exactly one paper, the open one (Edit, Open). Several selected: disabled.
+    OnePaper,
+    /// #107 one or more active papers (tags); not offered in Trash.
+    Filing,
+    /// #107 a collection (the one the active list shows, or the tree row's).
+    Collection,
+    /// #107 a PDF open in the viewer.
+    Pdf,
+    /// #107 text selected in the open PDF.
+    PdfText,
+    Deferred {
+        issue: u32,
+        reason: &'static str,
+    },
 }
 
 /// Feature modules may register additional descriptors without extending a central enum.
@@ -57,31 +151,80 @@ pub struct Command {
     pub title: &'static str,
     pub description: &'static str,
     pub requirement: Requirement,
+    /// #107 the icon the toolbar and menus show for this command, if any.
+    pub icon: Option<Icon>,
 }
 
 impl Command {
-    pub fn availability(&self, context: &CommandContext<'_>) -> Availability {
-        use Availability::{Disabled, Enabled};
+    pub const fn new(
+        id: &'static str,
+        title: &'static str,
+        description: &'static str,
+        requirement: Requirement,
+    ) -> Self {
+        Self {
+            id,
+            title,
+            description,
+            requirement,
+            icon: None,
+        }
+    }
+    pub const fn with_icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+    /// The checks that do not depend on the target: deferred, connected, busy, ready.
+    pub(crate) fn base_availability(
+        &self,
+        context: &CommandContext<'_>,
+    ) -> Result<(), DisabledReason> {
         use DisabledReason::*;
         if let Requirement::Deferred { issue, reason } = self.requirement {
-            return Disabled(Deferred { issue, reason });
+            return Err(Deferred { issue, reason });
         }
         if !context.connected_handlers.contains(&self.id) {
-            return Disabled(NotConnected);
+            return Err(NotConnected);
         }
         if matches!(self.requirement, Requirement::Ui) {
-            return Enabled;
+            return Ok(());
         }
         if context.busy {
-            return Disabled(Busy);
+            return Err(Busy);
         }
         if !context.library_ready {
-            return Disabled(LibraryUnavailable);
+            return Err(LibraryUnavailable);
         }
-        if matches!(self.requirement, Requirement::Selection) && !context.has_selection {
-            return Disabled(SelectionRequired);
+        Ok(())
+    }
+    /// What the selection and focus must provide, after [`Self::base_availability`].
+    fn target_availability(&self, context: &CommandContext<'_>) -> Result<(), DisabledReason> {
+        use DisabledReason::*;
+        let action = context.action;
+        let pdf = action.pdf.as_ref();
+        match self.requirement {
+            Requirement::Ui | Requirement::Library | Requirement::Deferred { .. } => Ok(()),
+            Requirement::Collection if action.collection.is_none() => Err(CollectionRequired),
+            Requirement::Collection => Ok(()),
+            _ if !context.has_selection => Err(SelectionRequired),
+            Requirement::Selection => Ok(()),
+            Requirement::OnePaper if action.papers.len() > 1 => Err(SinglePaperOnly),
+            Requirement::OnePaper => Ok(()),
+            Requirement::Filing if action.trash => Err(InTrash),
+            Requirement::Filing => Ok(()),
+            Requirement::Pdf | Requirement::PdfText if pdf.is_none() => Err(PdfRequired),
+            Requirement::PdfText if pdf.is_some_and(|p| p.text.is_none()) => Err(TextRequired),
+            Requirement::Pdf | Requirement::PdfText => Ok(()),
         }
-        Enabled
+    }
+    pub fn availability(&self, context: &CommandContext<'_>) -> Availability {
+        match self
+            .base_availability(context)
+            .and_then(|()| self.target_availability(context))
+        {
+            Ok(()) => Availability::Enabled,
+            Err(reason) => Availability::Disabled(reason),
+        }
     }
 }
 
@@ -149,4 +292,25 @@ impl CommandRegistry {
         }
         registry
     }
+}
+
+/// Build descriptors from `(id, title, description, requirement)` rows.
+fn rows(
+    rows: impl IntoIterator<Item = (&'static str, &'static str, &'static str, Requirement)>,
+) -> Vec<Command> {
+    rows.into_iter()
+        .map(|(id, title, description, requirement)| {
+            Command::new(id, title, description, requirement)
+        })
+        .collect()
+}
+
+/// Attach icons to the commands named in `icons`.
+fn with_icons(mut commands: Vec<Command>, icons: &[(&str, Icon)]) -> Vec<Command> {
+    for command in &mut commands {
+        if let Some((_, icon)) = icons.iter().find(|(id, _)| *id == command.id) {
+            command.icon = Some(*icon);
+        }
+    }
+    commands
 }
