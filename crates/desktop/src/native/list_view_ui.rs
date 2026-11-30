@@ -211,6 +211,11 @@ impl LibraryView {
         self.lists.pending_scroll = Some((index, strategy, false));
     }
     /// Make paper `row` the first visible one at the next layout.
+    /// A saved scroll position is being restored: its pages are loading, or the scroll to
+    /// its first visible paper is queued for the next layout.
+    pub(super) fn restoring_viewport(&self) -> bool {
+        self.lists.restore.is_some() || matches!(self.lists.pending_scroll, Some((_, _, true)))
+    }
     pub(super) fn scroll_to_top_row(&mut self, row: usize) {
         self.lists.pending_scroll = Some((row, ScrollStrategy::Top, true));
     }

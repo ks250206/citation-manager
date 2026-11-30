@@ -425,7 +425,7 @@ impl LibraryView {
         self.shell.sync_editor = false;
         // #93 a saved scroll position being restored wins over centring the selection.
         if let Some(index) = self.library.index_of(id)
-            && self.lists.restore.is_none()
+            && !self.restoring_viewport()
         {
             self.scroll_to_paper(index, ScrollStrategy::Center);
         }
