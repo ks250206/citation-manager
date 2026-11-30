@@ -824,6 +824,25 @@ impl LibraryView {
         self.session_changed();
         cx.notify();
     }
+    /// Make the Inspector's details form visible before focusing it (Edit, New paper):
+    /// open the docked pane if it was hidden, or the drawer in a narrow window, and leave
+    /// reading mode. Without this, Edit would focus a field that is not rendered (#107
+    /// review).
+    pub(super) fn reveal_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.reading {
+            self.settings.reading = false;
+            self.persist(cx);
+        }
+        match self.current_layout(window).inspector {
+            Inspector::Overlay(_) => self.shell.inspector_drawer = true,
+            Inspector::Hidden => {
+                self.shell.panes.inspector_open = true;
+                self.session_changed();
+            }
+            Inspector::Docked(_) => {}
+        }
+        cx.notify();
+    }
     /// ⌥⌘B: hide or show the docked Inspector; in a narrow window open or close its drawer.
     pub(super) fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.current_layout(window).inspector {

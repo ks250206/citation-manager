@@ -251,6 +251,9 @@ impl LibraryView {
                     self.settings.details_tab = "Info".into();
                     self.persist(cx);
                 }
+                if !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_)) {
+                    self.reveal_inspector(window, cx);
+                }
                 self.focus_layout = (self.screen, self.settings.details_tab.clone());
                 if let Some(field) = self.fields.first() {
                     field.focus_handle(cx).focus(window, cx);

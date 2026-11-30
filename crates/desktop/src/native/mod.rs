@@ -1009,7 +1009,7 @@ impl LibraryView {
             tags: self.library.query.filter.tags.clone(),
         }
     }
-    fn new_paper(&mut self, _: &New, _: &mut Window, cx: &mut Context<Self>) {
+    fn new_paper(&mut self, _: &New, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() || !self.can_replace_editor(cx) {
             return;
         }
@@ -1025,6 +1025,7 @@ impl LibraryView {
         self.shell.sync_editor = false;
         self.set_editor(None, None, cx);
         self.settings.details_tab = "Info".into();
+        self.reveal_inspector(window, cx);
         self.status("New paper — preview before saving", false, cx);
     }
     fn save(&mut self, _: &Save, _: &mut Window, cx: &mut Context<Self>) {
