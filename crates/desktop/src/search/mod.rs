@@ -42,6 +42,47 @@ pub fn request(
     request
 }
 
+/// A full-text search as a view remembers it: the first page of the request last sent
+/// (the "load more" cursor is pagination, not the search).
+pub fn first_page(request: &SearchRequest) -> SearchRequest {
+    SearchRequest {
+        cursor: None,
+        ..request.clone()
+    }
+}
+
+/// What the shared full-text results must do when a list / search view becomes active.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Activation {
+    /// The results shown are this view's (or the view does not show full-text results).
+    Keep,
+    /// The results belong to another view: send this view's search again from page one.
+    Rerun(SearchRequest),
+    /// This view shows full-text results but has run no search: show none, not another
+    /// view's.
+    Clear,
+}
+
+/// Full-text hits, request and pagination are shared by every Search tab, so activating a
+/// view whose full-text search (`view`, as [`first_page`]) differs from the one that
+/// produced the shown results (`shown`) must rerun it, even when the list filter is the
+/// same and nothing else reloads.
+pub fn on_activate(
+    fulltext: bool,
+    view: Option<&SearchRequest>,
+    shown: Option<&SearchRequest>,
+) -> Activation {
+    if !fulltext {
+        return Activation::Keep;
+    }
+    match (view, shown.map(first_page)) {
+        (Some(view), Some(shown)) if *view == shown => Activation::Keep,
+        (Some(view), _) => Activation::Rerun(view.clone()),
+        (None, None) => Activation::Keep,
+        (None, Some(_)) => Activation::Clear,
+    }
+}
+
 pub fn source_label(hit: &SearchHit) -> String {
     match hit.source {
         DocumentSource::Paper => "Metadata".into(),

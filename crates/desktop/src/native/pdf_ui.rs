@@ -100,7 +100,7 @@ impl LibraryView {
                 self.go_screen(Screen::Pdf, cx);
                 self.reload(cx);
                 if let Some(paper) = self.pdf_report.files.get(self.pdf_row).and_then(|file| file.paper) {
-                    self.call(Lane::Editor, Event::Loaded, |c, done| c.submit(LibraryRequest::Get(paper), done));
+                    self.load_paper(paper);
                 }
                 let imported = self.pdf_report.files.iter().filter(|f| f.attachment.is_some()).count();
                 let failed = self.pdf_report.files.iter().filter(|f| matches!(f.disposition, FileDisposition::Failed(_))).count();

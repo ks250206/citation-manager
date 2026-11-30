@@ -690,6 +690,7 @@ impl LibraryView {
                     self.set_editor(Some(*p), None, cx);
                     self.status("Saved locally", false, cx);
                     self.reload(cx);
+                    self.resume_blocked_paper(cx);
                 }
                 Ok(_) => {
                     self.lifecycle_toast = None;
@@ -700,9 +701,21 @@ impl LibraryView {
                     self.status(format!("Save/load failed: {e}. Draft retained"), true, cx)
                 }
             },
+            // A load the user navigated away from (another tab, Back / Forward) must not
+            // replace the paper or selection the active tab shows.
+            Event::Loaded(result)
+                if !self.shell.loads.accept(match &result {
+                    Ok(LibraryReply::Paper(p)) => Some(p.id),
+                    _ => None,
+                }) => {}
             Event::Loaded(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
                     if self.dirty {
+                        // A Paper tab waiting for this paper shows it once the edits are
+                        // saved or discarded.
+                        if *self.shell.active() == crate::shell::ObjectRef::Paper(p.id) {
+                            self.shell.loads.block(p.id);
+                        }
                         self.status(
                             format!("{}; unsaved metadata edits retained. Select the saved paper after saving or discarding these edits", self.message),
                             self.error,
@@ -821,9 +834,22 @@ impl LibraryView {
         self.lock_fields(cx);
         cx.notify();
     }
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    /// Load `paper` into the details form (`Event::Loaded`). Only the latest load is
+    /// accepted, and none after the active tab changes.
+    fn load_paper(&mut self, paper: PaperId) {
+        self.shell.loads.request(paper);
+        self.call(Lane::Editor, Event::Loaded, |c, done| {
+            c.submit(LibraryRequest::Get(paper), done)
+        });
+    }
+    /// Query the list again (not the full-text results).
+    fn reload_list(&mut self, cx: &mut Context<Self>) {
         let query = self.library.reload();
         self.call(Lane::Query, Event::Query, |c, done| c.query(query, done));
+        cx.notify();
+    }
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.reload_list(cx);
         // Full-text results follow the sidebar scope (collection / Trash) too.
         if self.find_search.fulltext && self.find_search.request.is_some() {
             self.run_fulltext(cx);
@@ -902,6 +928,7 @@ impl LibraryView {
             false,
             cx,
         );
+        self.resume_blocked_paper(cx);
     }
     fn set_editor(
         &mut self,

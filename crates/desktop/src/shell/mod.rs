@@ -15,6 +15,8 @@ use cm_protocol::{
 use serde::{Deserialize, Serialize};
 
 pub mod layout;
+/// #106 paper loads tied to the navigation that asked for them.
+pub mod loads;
 /// #106 the saved window session (`ui-session.json`): Recents, Favorites, tree, panes.
 pub mod session;
 
