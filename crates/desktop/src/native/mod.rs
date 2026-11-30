@@ -1309,7 +1309,7 @@ impl LibraryView {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(120.))
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
@@ -1330,8 +1330,13 @@ impl LibraryView {
                 )
             })
             .when(!self.dirty, |el| {
+                // Hints give way first in a narrow window (message and "Local only" stay).
                 el.child(
                     div()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
                         .text_color(rgb(tok().muted))
                         .whitespace_nowrap()
                         .child({
@@ -1456,6 +1461,7 @@ impl Render for LibraryView {
             .on_action(
                 cx.listener(|this, _: &PreviousRegion, w, cx| this.cycle_region(true, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &OpenPaperTab, _, cx| this.open_paper_tab(cx)))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));

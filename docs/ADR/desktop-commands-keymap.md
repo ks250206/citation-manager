@@ -176,7 +176,8 @@ Deferred descriptors remain disabled and show their issue in the palette (none a
 #20, #21 and #26 connected theirs).
 
 Keys: platform shortcuts (⌘ on macOS, Ctrl on Linux) are GPUI bindings — ⌘K palette, ⌘N/⌘S/⌘F,
-⌘1/⌘2/⌘, screens, ↑↓/↩/Esc in the table. Keys the bindings do not consume in the table go through
+⌘1–⌘4 / ⌘, / ⇧⌘I places and the #106 shell keys (application-shell ADR §7), ↑↓/↩/Esc in the
+table. Keys the bindings do not consume in the table go through
 `KeyResolver` with `KeyStroke::from_platform` (primary modifier → `Cmd`, produced character for
 unmodified printable input). Vim off uses mode `vim_off`, so plain letters pass through. Text
 inputs are never routed through the resolver; their ↩ submits only outside IME composition.

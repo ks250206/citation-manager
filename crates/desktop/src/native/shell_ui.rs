@@ -2371,9 +2371,24 @@ impl LibraryView {
                     div()
                         .id("inspector")
                         .track_focus(&self.shell.inspector_focus)
+                        .role(Role::Complementary)
+                        .aria_label("Inspector")
                         .h_full()
                         .flex()
+                        .relative()
                         .child(self.details_screen(false, window, cx))
+                        // F6 focus: a 2 px accent frame over the pane (no layout shift).
+                        .when(self.shell.inspector_focus.is_focused(window), |el| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .size_full()
+                                    .border_2()
+                                    .border_color(rgb(tok().accent)),
+                            )
+                        })
                         .into_any_element(),
                 ),
                 _ => None,

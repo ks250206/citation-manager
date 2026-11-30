@@ -238,7 +238,8 @@ host registers its GPUI key bindings from, and it also names the palette command
 performs; the PDF Vim keys are dispatched from `ui::shortcuts::VIEWER_VIM`. Tooltips, menus,
 labels and the Command Palette read their shortcut from that table and the user's validated
 `keymap.json` (`KeyHints`), so a key and its hint cannot drift apart. No key changed in #88
-(⌘2 → ⇧⌘I and the new ⌘1–⌘4 / F6 keys are M6-16 / M6-17's).
+(⌘2 → ⇧⌘I and the new ⌘1–⌘4 / F6 keys are M6-16 / M6-17's). #106 (M6-16) made that change:
+⌘2 is Search, Import review is ⇧⌘I, and Esc no longer switches screens (application-shell §7).
 
 Toasts (`ui::toast`, GPUI-free queue) report save, copy, Trash / Restore, annotation delete and
 finished jobs (import, PDF registration, bibliography and PDF export). Undo is offered only

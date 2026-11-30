@@ -189,7 +189,7 @@ impl LibraryView {
                         .items_center()
                         .gap_2()
                         .child(hint(format!(
-                            "Searching in {} ({})",
+                            "Searching in {} · {} found",
                             match scope {
                                 crate::shell::Scope::Library => "the whole library".to_string(),
                                 other => self.object_title(&crate::shell::ObjectRef::List(other)),
