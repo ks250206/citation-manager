@@ -382,6 +382,7 @@ impl LibraryView {
         };
         let link = DeepLink { paper, target }.to_string();
         cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+        self.toast(ToastKind::Success, "Copied link", None, cx);
         self.status(format!("Copied {link}"), false, cx);
     }
 
@@ -589,17 +590,21 @@ impl LibraryView {
             .last_g
             .take()
             .is_some_and(|t| t.elapsed() < Duration::from_millis(1000));
-        let handled = match ch {
-            "j" | "k" => {
+        // Keys that run a command come from `ui::shortcuts::VIEWER_VIM`, the table the
+        // tooltips and the palette read; j/k scroll and gg is a two-key sequence.
+        let command = crate::ui::shortcuts::viewer_vim_command(ch);
+        use crate::commands::pdf_ids as pdf;
+        let handled = match (ch, command) {
+            ("j" | "k", _) => {
                 if let Some(v) = &mut self.viewer {
                     v.scroll_by(if ch == "j" { 80.0 } else { -80.0 });
                 }
                 true
             }
-            "J" | "K" => {
+            (_, Some(id @ (pdf::NEXT_PAGE | pdf::PREVIOUS_PAGE))) => {
                 if let Some(v) = &mut self.viewer {
                     let page = v.current_page();
-                    let target = if ch == "J" {
+                    let target = if id == pdf::NEXT_PAGE {
                         page + 1
                     } else {
                         page.saturating_sub(1)
@@ -608,36 +613,28 @@ impl LibraryView {
                 }
                 true
             }
-            "g" if gg => {
+            ("g", _) if gg => {
                 if let Some(v) = &mut self.viewer {
                     v.jump(0);
                 }
                 true
             }
-            "g" => {
+            ("g", _) => {
                 self.find.last_g = Some(std::time::Instant::now());
                 true
             }
-            "G" => {
+            ("G", _) => {
                 if let Some(v) = &mut self.viewer {
                     v.jump(u32::MAX);
                 }
                 true
             }
-            "h" => {
-                self.run_command(crate::commands::pdf_ids::HIGHLIGHT, window, cx);
+            (_, Some(id @ (pdf::HIGHLIGHT | pdf::SHOW_ANNOTATIONS | pdf::FIND))) => {
+                self.run_command(id, window, cx);
                 true
             }
-            "a" => {
-                self.run_command(crate::commands::pdf_ids::SHOW_ANNOTATIONS, window, cx);
-                true
-            }
-            "/" => {
-                self.run_command(crate::commands::pdf_ids::FIND, window, cx);
-                true
-            }
-            "n" | "N" => {
-                self.find_step(ch == "n", cx);
+            (_, Some(id @ (pdf::FIND_NEXT | pdf::FIND_PREVIOUS))) => {
+                self.find_step(id == pdf::FIND_NEXT, cx);
                 true
             }
             _ => false,
@@ -775,6 +772,7 @@ impl LibraryView {
                                 cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+                                    this.toast(ToastKind::Success, "Copied link", None, cx);
                                     this.status(format!("Copied {link}"), false, cx);
                                 }),
                             )),

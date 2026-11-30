@@ -29,16 +29,17 @@ pub(crate) mod text_input;
 use self::text_input::TextInput;
 #[allow(unused_imports)]
 use crate::ui::components::{
-    Button, Crumb, Edge, MenuEvent, MenuKey, Tip, ToastEvent, WithTip, breadcrumb, button,
+    Button, Crumb, Edge, MenuEvent, MenuKey, Tip, ToastEvent, Variant, WithTip, breadcrumb, button,
     checkbox, combobox, context_menu, dialog_panel, dialog_scrim, dims, empty_state, hint, icon,
     icon_button, kbd, line, list_icon_item, list_item, loading_inline, loading_state,
-    primary_button, primary_icon_button, section_header, segmented, shadow_of, tab, tab_list,
-    text_field, toast_stack, tok, toolbar, toolbar_separator, tree, tree_item, with_key_hints,
+    primary_button, section_header, segmented, shadow_of, tab, tab_list, text_field, toast_stack,
+    tok, toolbar, toolbar_separator, tree, tree_item, with_key_hints,
 };
 use crate::ui::{
     icons::Icon,
     shortcuts::{Bound, action_keys, display},
     theme::{self, RADIUS},
+    toast::ToastKind,
 };
 use crate::{
     attachments::{AttachmentHost, OperationCancels, PdfForm},
@@ -237,8 +238,15 @@ struct LibraryView {
     membership_for: Option<PaperId>,
     /// #88 shortcut text for tooltips, menus and the palette (keymap + key mode).
     hints: std::cell::RefCell<std::rc::Rc<crate::ui::shortcuts::KeyHints>>,
+    /// #88 the year filters hold something that is not a number (a ring on both fields;
+    /// the status bar says why).
+    year_error: bool,
     /// #88 notifications for finished operations, with the undo of reversible ones.
     toasts: crate::ui::toast::Toasts<Undo>,
+    /// The single-paper Trash / Restore in flight on the editor lane: (paper, moved to Trash).
+    lifecycle_toast: Option<(PaperId, bool)>,
+    /// The Trash / Restore bulk run in flight: its lane, ticket, papers and direction.
+    bulk_undo: Option<(Lane, u64, Vec<PaperId>, bool)>,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -352,6 +360,9 @@ impl LibraryView {
                 crate::ui::shortcuts::KeyHints::defaults(),
             )),
             toasts: Default::default(),
+            year_error: false,
+            lifecycle_toast: None,
+            bulk_undo: None,
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -367,6 +378,20 @@ impl LibraryView {
                 cx.notify();
             },
         )
+        .detach();
+        // #88: a focused button or tab can disappear (its screen changed, a toast closed);
+        // focus then moves to the nearest focusable ancestor, else the list or the
+        // workbench, so the app's shortcuts keep working.
+        cx.on_focus_lost(window, |this, window, cx| {
+            let target = window.focus_lost_restore_target(cx).unwrap_or_else(|| {
+                if this.screen == Screen::Library {
+                    this.list_focus()
+                } else {
+                    this.focus.clone()
+                }
+            });
+            target.focus(window, cx);
+        })
         .detach();
         view.subscribe_annotation_inputs(window, cx);
         view.subscribe_search_inputs(window, cx);
@@ -444,6 +469,9 @@ impl LibraryView {
                         }
                         while let Ok(message) = view.receiver.try_recv() {
                             view.receive(message, cx);
+                        }
+                        if view.toasts.expire(view.now_ms()) {
+                            cx.notify();
                         }
                         view.release_page_memory(cx);
                     })
@@ -590,12 +618,35 @@ impl LibraryView {
             },
             Event::Editor(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
+                    // #88: Trash / Restore can be undone with the opposite request.
+                    match self.lifecycle_toast.take() {
+                        Some((id, trashed)) if id == p.id => self.toast(
+                            ToastKind::Info,
+                            if trashed {
+                                "Moved to Trash"
+                            } else {
+                                "Restored from Trash"
+                            },
+                            Some(Undo::Lifecycle {
+                                papers: vec![id],
+                                restore: trashed,
+                            }),
+                            cx,
+                        ),
+                        _ => self.toast(ToastKind::Success, "Saved locally", None, cx),
+                    }
                     self.set_editor(Some(*p), None, cx);
                     self.status("Saved locally", false, cx);
                     self.reload(cx);
                 }
-                Ok(_) => self.status("Unexpected editor reply", true, cx),
-                Err(e) => self.status(format!("Save/load failed: {e}. Draft retained"), true, cx),
+                Ok(_) => {
+                    self.lifecycle_toast = None;
+                    self.status("Unexpected editor reply", true, cx)
+                }
+                Err(e) => {
+                    self.lifecycle_toast = None;
+                    self.status(format!("Save/load failed: {e}. Draft retained"), true, cx)
+                }
             },
             Event::Loaded(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
@@ -701,6 +752,7 @@ impl LibraryView {
                     self.diagnostics.extend(report.diagnostics);
                     self.screen = Screen::Report;
                     self.status("Export completed", false, cx);
+                    self.toast(ToastKind::Success, "Export completed", None, cx);
                 }
                 Err(e) => self.status(format!("Export failed: {e}"), true, cx),
             },
@@ -1029,6 +1081,71 @@ impl LibraryView {
         cx.notify();
     }
 }
+impl LibraryView {
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+    /// #88 Show a toast for a finished operation (the status bar keeps its line too).
+    pub(super) fn toast(
+        &mut self,
+        kind: ToastKind,
+        text: impl Into<String>,
+        undo: Option<Undo>,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.now_ms();
+        self.toasts.push(kind, text, undo, now);
+        cx.notify();
+    }
+    fn toast_event(&mut self, event: &ToastEvent, cx: &mut Context<Self>) {
+        match *event {
+            ToastEvent::Dismiss(id) => {
+                self.toasts.dismiss(id);
+            }
+            ToastEvent::Undo(id) => {
+                if let Some(undo) = self.toasts.take_undo(id) {
+                    self.run_undo(undo, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+    /// Reverse a reported operation with a request the daemon already offers.
+    fn run_undo(&mut self, undo: Undo, cx: &mut Context<Self>) {
+        match undo {
+            Undo::Lifecycle { papers, restore } => {
+                if self.can_replace_editor(cx) {
+                    self.run_lifecycle(papers, !restore, cx);
+                }
+            }
+            Undo::Annotation => self.ann_undo(cx),
+        }
+    }
+    /// Move `papers` to Trash (`to_trash`) or restore them, one request each; the toast
+    /// that reports it offers the opposite.
+    pub(super) fn run_lifecycle(
+        &mut self,
+        papers: Vec<PaperId>,
+        to_trash: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let verb = if to_trash {
+            "Moved to Trash:".to_string()
+        } else {
+            "Restored".to_string()
+        };
+        let steps = papers
+            .iter()
+            .map(|&id| crate::bulk::lifecycle_step(id, to_trash))
+            .collect();
+        self.run_bulk(Lane::Editor, verb, steps, cx);
+        if let Some(&ticket) = self.pending.get(&Lane::Editor)
+            && self.active_bulk().is_some()
+        {
+            self.bulk_undo = Some((Lane::Editor, ticket, papers, to_trash));
+        }
+    }
+}
 /// Resolve the theme for this frame from the settings and the window appearance (#87).
 fn activate_theme(settings: &Settings, window: &Window) {
     let dark = matches!(
@@ -1290,6 +1407,14 @@ impl Render for LibraryView {
             .font_family(".SystemUIFont")
             .text_size(px(dims().font_body))
             .child(workbench)
+            .when(!self.toasts.is_empty(), |el| {
+                let on = cx.listener(|this, event: &ToastEvent, _, cx| this.toast_event(event, cx));
+                el.child(toast_stack(
+                    self.toasts.visible(),
+                    crate::ui::components::toast::default_bottom(),
+                    std::rc::Rc::new(on),
+                ))
+            })
             .when(self.palette_open, |el| el.child(self.palette_overlay(cx)))
             .children(menu)
             .when(timing, |el| el.child(frame_probe::end_marker()))

@@ -465,9 +465,12 @@ impl LibraryView {
             .collect();
         cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
         if let [line] = lines.as_slice() {
+            self.toast(ToastKind::Success, "Copied citation", None, cx);
             self.status(format!("Copied: {line}"), false, cx);
         } else {
-            self.status(format!("Copied {} citations", lines.len()), false, cx);
+            let text = format!("Copied {} citations", lines.len());
+            self.toast(ToastKind::Success, text.clone(), None, cx);
+            self.status(text, false, cx);
         }
     }
     /// Keys the table's GPUI bindings did not consume go through the user keymap

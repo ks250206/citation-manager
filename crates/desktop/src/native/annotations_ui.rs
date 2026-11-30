@@ -155,6 +155,17 @@ impl LibraryView {
             (AnnOp::Record(paper) | AnnOp::RecordMany(paper) | AnnOp::Propose(paper, ..), _)
                 if !mine(paper) => {}
             (AnnOp::Record(paper), Ok(AnnotationReply::Edit(edit))) => {
+                // #88 an annotation Undo toast always reverses the newest edit; any newer
+                // edit makes older ones stale.
+                self.toasts.remove_where(|u| *u == Undo::Annotation);
+                if let Edit::Deleted(_) = edit.as_ref() {
+                    self.toast(
+                        ToastKind::Info,
+                        "Annotation deleted",
+                        Some(Undo::Annotation),
+                        cx,
+                    );
+                }
                 if let Edit::Created(a) = edit.as_ref() {
                     self.ann.pending = None;
                     self.ann.selected = Some(a.id);
@@ -267,6 +278,7 @@ impl LibraryView {
         self.ann.history.can_redo()
     }
     pub(super) fn ann_undo(&mut self, cx: &mut Context<Self>) {
+        self.toasts.remove_where(|u| *u == Undo::Annotation);
         self.ann_step(Step::Undo, cx)
     }
     pub(super) fn ann_redo(&mut self, cx: &mut Context<Self>) {
@@ -519,11 +531,19 @@ impl LibraryView {
                 .gap_2()
                 .child(div().flex_1().child(section_header("ANNOTATIONS")))
                 .child(
-                    icon_button("ann-undo", Icon::Undo, "Undo", self.ann_can_undo())
+                    Button::new("ann-undo", "Undo")
+                        .icon(Icon::Undo)
+                        .enabled(self.ann_can_undo())
+                        .tip(Tip::text("Undo annotation change").action(Bound::AnnotationUndo))
+                        .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_undo(cx))),
                 )
                 .child(
-                    icon_button("ann-redo", Icon::Redo, "Redo", self.ann_can_redo())
+                    Button::new("ann-redo", "Redo")
+                        .icon(Icon::Redo)
+                        .enabled(self.ann_can_redo())
+                        .tip(Tip::text("Redo annotation change").action(Bound::AnnotationRedo))
+                        .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_redo(cx))),
                 ),
         );

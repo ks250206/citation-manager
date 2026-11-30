@@ -35,7 +35,8 @@ impl TextField {
         self.label = Some(text.into());
         self
     }
-    /// Invalid value: a danger ring around the field and the message under it.
+    /// Invalid value: a danger ring around the field and the message under it (an empty
+    /// message draws only the ring, for fields in a row whose height must not change).
     pub fn error(mut self, message: Option<impl Into<SharedString>>) -> Self {
         self.error = message.map(Into::into);
         self
@@ -76,7 +77,7 @@ impl TextField {
                     .when_some(ring_color, |el, color| el.shadow(outer_ring(color)))
                     .child(self.input.into_any_element()),
             )
-            .when_some(self.error, |el, message| {
+            .when_some(self.error.filter(|m| !m.is_empty()), |el, message| {
                 el.child(
                     div()
                         .flex()

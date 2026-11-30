@@ -152,6 +152,13 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         if let Some((text, error)) = self.pdf_export.finish(target, result) {
+            // #88 a finished save is a completed job: toast it as well.
+            let kind = if error {
+                ToastKind::Error
+            } else {
+                ToastKind::Success
+            };
+            self.toast(kind, text.clone(), None, cx);
             self.status(text, error, cx);
         }
     }

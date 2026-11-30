@@ -3,34 +3,42 @@ impl LibraryView {
     /// #84 the two settings screens link to each other (they also open from ⚙ Settings in
     /// the top bar and from the Command Palette).
     pub(super) fn settings_switcher(&self, cx: &mut Context<Self>) -> Div {
+        use crate::commands::{api_ids, workbench_ids as wb};
+        let to_library =
+            cx.listener(|this, _: &ClickEvent, w, cx| this.show(Screen::Library, w, cx));
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(hint("Settings:"))
+            .child(breadcrumb(
+                "settings-path",
+                vec![
+                    Crumb::new("Library")
+                        .icon(Icon::Library)
+                        .on_click(to_library),
+                    Crumb::new("Settings").icon(Icon::Settings),
+                ],
+            ))
             .child(
-                div()
-                    .flex()
-                    .gap_1()
-                    .p(px(2.))
-                    .rounded(px(RADIUS.md))
-                    .bg(rgb(tok().sidebar))
+                segmented("settings-switcher", "Settings")
                     .child(
-                        list_item(
+                        tab(
                             "switch-organize",
                             "Organize & export",
                             self.screen == Screen::Settings,
                         )
-                        .px_3()
+                        .build()
+                        .tip(Tip::command(wb::VIEW_ORGANIZE))
                         .on_click(cx.listener(|this, _, w, cx| this.show(Screen::Settings, w, cx))),
                     )
                     .child(
-                        list_item(
+                        tab(
                             "switch-api",
                             "API & integrations",
                             self.screen == Screen::Api,
                         )
-                        .px_3()
+                        .build()
+                        .tip(Tip::command(api_ids::OPEN_SETTINGS))
                         .on_click(cx.listener(|this, _, w, cx| {
                             this.open_api(api_ui::ApiFocus::Settings, w, cx)
                         })),

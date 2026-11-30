@@ -1,27 +1,31 @@
 use super::*;
+/// The PDF filter's choices as the combobox and its list show them.
+pub(super) fn has_pdf_label(choice: Option<bool>) -> &'static str {
+    match choice {
+        None => "any",
+        Some(true) => "attached",
+        Some(false) => "none",
+    }
+}
 impl LibraryView {
-    pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn toolbar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        use crate::commands::{api_ids, ids, workbench_ids as wb};
         let enabled = !self.locked();
-        let tab = |id: &'static str, label: &'static str, screen: Screen| {
-            list_item(id, label, self.screen == screen).px_3()
-        };
         // Organize & export and API & integrations open from ⚙ (and the palette); while one
         // is shown its name stays visible here so the top bar still says where you are.
         let settings_screen = match self.screen {
-            Screen::Settings => Some("Organize & export"),
-            Screen::Api => Some("API & integrations"),
+            Screen::Settings => Some(("Organize & export", wb::VIEW_ORGANIZE)),
+            Screen::Api => Some(("API & integrations", api_ids::OPEN_SETTINGS)),
             _ => None,
         };
         let menu_open = |kind| self.menu.as_ref().is_some_and(|m| m.kind == kind);
-        div()
+        let screen_tab = |id: &'static str, label: &'static str, screen: Screen, command| {
+            tab(id, label, self.screen == screen)
+                .build()
+                .tip(Tip::command(command))
+        };
+        toolbar("top-bar", "Citation Manager", Edge::Top)
             .px_4()
-            .py_2()
-            .flex()
-            .items_center()
-            .gap_2()
-            .bg(rgb(tok().surface))
-            .border_b_1()
-            .border_color(rgb(tok().border))
             .child(
                 div()
                     .text_size(px(dims().font_title))
@@ -30,19 +34,15 @@ impl LibraryView {
                     .child("Citation Manager"),
             )
             .child(
-                div()
-                    .flex()
-                    .gap_1()
-                    .p(px(2.))
-                    .rounded(px(RADIUS.md))
-                    .bg(rgb(tok().sidebar))
+                segmented("screens", "Screens")
                     .child(
-                        tab("library", "Library", Screen::Library).on_click(
-                            cx.listener(|this, _, w, cx| this.show(Screen::Library, w, cx)),
-                        ),
+                        screen_tab("library", "Library", Screen::Library, wb::VIEW_LIBRARY)
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.show(Screen::Library, w, cx)),
+                            ),
                     )
                     .child(
-                        tab(
+                        screen_tab(
                             "review-tab",
                             if self.reviews.needs_attention() {
                                 "Import review •"
@@ -50,56 +50,67 @@ impl LibraryView {
                                 "Import review"
                             },
                             Screen::Import,
+                            wb::VIEW_IMPORT_REVIEW,
                         )
                         .on_click(cx.listener(|this, _, w, cx| this.show(Screen::Import, w, cx))),
                     )
                     .child(
-                        tab("pdfs", "PDFs", Screen::Pdf)
+                        screen_tab("pdfs", "PDFs", Screen::Pdf, wb::VIEW_PDFS)
                             .on_click(cx.listener(|this, _, _, cx| this.open_pdfs(cx))),
                     )
-                    .when_some(settings_screen, |el, name| {
-                        el.child(list_item("settings-screen", name, true).px_3())
+                    .when_some(settings_screen, |el, (name, command)| {
+                        el.child(
+                            tab("settings-screen", name, true)
+                                .build()
+                                .tip(Tip::command(command)),
+                        )
                     }),
             )
             .child(div().flex_1())
             .child(
-                primary_icon_button("add-menu", Icon::Plus, "Add", enabled)
-                    .child(icon(
-                        Icon::ChevronDown,
-                        if enabled {
-                            tok().on_accent
-                        } else {
-                            tok().disabled_text
-                        },
-                    ))
-                    .when(menu_open(menu_ui::MenuKind::Add), |b| {
-                        b.bg(rgb(tok().accent_pressed))
-                    })
+                Button::new("add-menu", "Add")
+                    .icon(Icon::Plus)
+                    .trailing(Icon::ChevronDown)
+                    .primary()
+                    .enabled(enabled)
+                    .selected(menu_open(menu_ui::MenuKind::Add))
+                    .tip(Tip::command(ids::ADD_MENU))
+                    .build()
+                    .aria_expanded(menu_open(menu_ui::MenuKind::Add))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        let position = point(event.position().x - px(40.), px(58.));
+                        let position = point(event.position().x - px(40.), px(dims().toolbar_height + 4.));
                         this.open_menu(menu_ui::MenuKind::Add, position, window, cx);
                     })),
             )
             .child(
-                icon_button("settings-menu", Icon::Settings, "Settings", true)
-                    .child(icon(Icon::ChevronDown, tok().accent_text))
-                    .when(
-                        settings_screen.is_some() || menu_open(menu_ui::MenuKind::Settings),
-                        |b| b.bg(rgb(tok().accent_soft)),
-                    )
+                Button::new("settings-menu", "Settings")
+                    .icon(Icon::Settings)
+                    .trailing(Icon::ChevronDown)
+                    .selected(settings_screen.is_some() || menu_open(menu_ui::MenuKind::Settings))
+                    .tip(Tip::text("Settings").describe(
+                        "Organize & export, API & integrations, table columns, Vim keys and reading layout",
+                    ))
+                    .build()
+                    .aria_expanded(menu_open(menu_ui::MenuKind::Settings))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        let position = point(event.position().x - px(60.), px(58.));
+                        let position = point(event.position().x - px(60.), px(dims().toolbar_height + 4.));
                         this.open_menu(menu_ui::MenuKind::Settings, position, window, cx);
                     })),
             )
             .child(
-                icon_button("reload", Icon::Refresh, "", !self.busy(Lane::Query))
+                Button::icon_only("reload", Icon::Refresh, "Reload library")
+                    .enabled(!self.busy(Lane::Query))
+                    .tip(Tip::command(wb::RELOAD))
+                    .build()
                     .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
             )
     }
     /// Where the ＋ Add menu opens from the palette: under the toolbar button.
     pub(super) fn add_menu_position(&self, window: &Window) -> Point<Pixels> {
-        point(window.viewport_size().width - px(330.), px(58.))
+        point(
+            window.viewport_size().width - px(330.),
+            px(dims().toolbar_height + 4.),
+        )
     }
     /// Header click / palette sort command. Keyset paging restarts under the new order.
     pub(super) fn sort_by(&mut self, field: SortField, cx: &mut Context<Self>) {
@@ -144,6 +155,7 @@ impl LibraryView {
         ] {
             field.update(cx, |f, cx| f.set_text(String::new(), cx));
         }
+        self.year_error = false;
         self.reload(cx);
     }
     pub(super) fn filter(&mut self, cx: &mut Context<Self>) {
@@ -174,10 +186,12 @@ impl LibraryView {
                 filter.year_to = to;
             }
             _ => {
+                self.year_error = true;
                 self.status("Year filters require numbers", true, cx);
                 return;
             }
         }
+        self.year_error = false;
         let query = LibraryQuery {
             filter: filter.clone(),
             sort: self.library.query.sort,
@@ -224,8 +238,16 @@ impl LibraryView {
                             .gap_2()
                             .child(div().flex_1().min_w(px(160.)).child(self.search.clone()))
                             .child(div().w(px(130.)).child(self.author.clone()))
-                            .child(div().w(px(88.)).child(self.year_from.clone()))
-                            .child(div().w(px(88.)).child(self.year_to.clone()))
+                            .child(
+                                div()
+                                    .w(px(88.))
+                                    .child(text_field(&self.year_from).error(self.year_error.then_some("")).build()),
+                            )
+                            .child(
+                                div()
+                                    .w(px(88.))
+                                    .child(text_field(&self.year_to).error(self.year_error.then_some("")).build()),
+                            )
                             .child(div().w(px(100.)).child(self.paper_type.clone()))
                             .child(
                                 primary_button("apply", "Search", true)
@@ -250,27 +272,20 @@ impl LibraryView {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .child(self.location(cx))
+                            .child(toolbar_separator())
                             .child(
-                                button(
+                                combobox(
                                     "has-pdf",
-                                    format!(
-                                        "PDF: {}",
-                                        match filter.has_pdf {
-                                            None => "any",
-                                            Some(true) => "attached",
-                                            Some(false) => "none",
-                                        }
-                                    ),
+                                    "PDF",
+                                    has_pdf_label(filter.has_pdf),
+                                    self.menu.as_ref().is_some_and(|m| m.kind == menu_ui::MenuKind::HasPdf),
                                     true,
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.library.query.filter.has_pdf =
-                                        match this.library.query.filter.has_pdf {
-                                            None => Some(true),
-                                            Some(true) => Some(false),
-                                            Some(false) => None,
-                                        };
-                                    this.reload(cx);
+                                .build()
+                                .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                                    let position = point(event.position().x - px(8.), event.position().y + px(8.));
+                                    this.open_menu(menu_ui::MenuKind::HasPdf, position, window, cx);
                                 })),
                             )
                             .child(
@@ -292,6 +307,50 @@ impl LibraryView {
                     .when(self.find_search.fulltext, |el| el.child(self.search_results(cx))),
             ))
             .child(details)
+    }
+    /// #88 / #105 §2 ⑤ where the list is: Library › collection path, or Library › Trash.
+    /// Ancestors are links to their level.
+    fn location(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let filter = &self.library.query.filter;
+        let all = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.library.query.filter.collection = None;
+            this.library.query.filter.visibility =
+                cm_protocol::library_query::PaperVisibility::Active;
+            this.reload(cx);
+        });
+        let mut crumbs = vec![Crumb::new("Library").icon(Icon::Library).on_click(all)];
+        if filter.visibility == PaperVisibility::Deleted {
+            crumbs.push(Crumb::new("Trash"));
+        } else if let Some(current) = filter.collection {
+            let mut path = Vec::new();
+            let mut at = Some(current);
+            while let Some(id) = at {
+                let Some(c) = self.organization.collections.iter().find(|c| c.id == id) else {
+                    break;
+                };
+                if path.len() > 128 {
+                    break;
+                }
+                path.push((c.id, c.name.clone()));
+                at = c.parent;
+            }
+            for (id, name) in path.into_iter().rev() {
+                let crumb = Crumb::new(name);
+                crumbs.push(if id == current {
+                    crumb
+                } else {
+                    crumb.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.library.query.filter.collection = Some(id);
+                        this.reload(cx);
+                    }))
+                });
+            }
+        } else {
+            crumbs.push(Crumb::new("All papers"));
+        }
+        breadcrumb("location", crumbs)
+            .flex_shrink_0()
+            .max_w(px(360.))
     }
     fn navigation(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let filter = &self.library.query.filter;
@@ -356,22 +415,30 @@ impl LibraryView {
                     "None yet — create one in Settings › Organize & export",
                 )))
             })
-            .children(ordered.into_iter().enumerate().map(|(i, (c, depth))| {
-                let id = c.id;
-                list_icon_item(
-                    ("collection", i),
-                    Icon::Folder,
-                    c.name.clone(),
-                    filter.collection == Some(id),
-                )
-                .pl(px(8. + depth as f32 * 14.))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.library.query.filter.collection = Some(id);
-                    this.library.query.filter.visibility =
-                        cm_protocol::library_query::PaperVisibility::Active;
-                    this.reload(cx);
-                }))
-            }))
+            .child(
+                tree("collection-tree", "Collections")
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(ordered.into_iter().enumerate().map(|(i, (c, depth))| {
+                        let id = c.id;
+                        tree_item(
+                            ("collection", i),
+                            Icon::Folder,
+                            c.name.clone(),
+                            filter.collection == Some(id),
+                            depth,
+                            None,
+                        )
+                        .build()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.library.query.filter.collection = Some(id);
+                            this.library.query.filter.visibility =
+                                cm_protocol::library_query::PaperVisibility::Active;
+                            this.reload(cx);
+                        }))
+                    })),
+            )
             .child(
                 div()
                     .flex()
@@ -535,28 +602,18 @@ impl LibraryView {
             .when(self.library.papers.is_empty(), |el| {
                 let trash = self.library.query.filter.visibility
                     == cm_protocol::library_query::PaperVisibility::Deleted;
-                el.child(
-                    div()
-                        .p_6()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap_2()
-                        .text_color(rgb(tok().muted))
-                        .child(if self.busy(Lane::Query) {
-                            "Loading library…"
-                        } else if trash {
-                            "Trash is empty."
-                        } else {
-                            "No matching papers."
-                        })
-                        .when(!self.busy(Lane::Query) && !trash, |el| {
-                            el.child(hint(format!(
-                                "Add one from the Add menu (new paper: {}, DOI, PDFs, BibTeX/RIS), or clear filters.",
-                                keys_for(crate::commands::ids::NEW)
-                            )))
-                        }),
-                )
+                el.child(if self.busy(Lane::Query) {
+                    loading_state("table-loading", "Loading library…")
+                } else if trash {
+                    empty_state("table-empty", Icon::Trash, "Trash is empty.").build()
+                } else {
+                    empty_state("table-empty", Icon::Library, "No matching papers.")
+                        .hint(format!(
+                            "Add one from the Add menu (new paper: {}, DOI, PDFs, BibTeX/RIS), or clear filters.",
+                            keys_for(crate::commands::ids::NEW)
+                        ))
+                        .build()
+                })
             })
             .child(
                 uniform_list(
@@ -657,15 +714,7 @@ impl LibraryView {
                 .min_h_0(),
             )
             .child(
-                div()
-                    .px_3()
-                    .py_1()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_t_1()
-                    .border_color(rgb(tok().border))
-                    .bg(rgb(tok().surface_alt))
+                toolbar("table-footer", "Pages and columns", Edge::Bottom)
                     .child(
                         // #98's page summary (paper/papers, selection) plus #84's sort label.
                         hint(format!(
@@ -684,7 +733,7 @@ impl LibraryView {
                         .text_ellipsis()
                         .whitespace_nowrap(),
                     )
-                    .child(button("columns-menu", "Columns…", true).on_click(cx.listener(
+                    .child(Button::new("columns-menu", "Columns…").tip(Tip::command(crate::commands::ids::COLUMNS)).build().on_click(cx.listener(
                         |this, event: &ClickEvent, window, cx| {
                             let position = point(event.position().x - px(120.), event.position().y - px(250.));
                             this.open_menu(menu_ui::MenuKind::Columns, position, window, cx)

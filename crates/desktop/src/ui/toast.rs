@@ -100,6 +100,10 @@ impl<U> Toasts<U> {
         let toast = self.items.remove(index);
         toast.undo
     }
+    /// Close every toast whose undo matches (it no longer reverses the newest change).
+    pub fn remove_where(&mut self, stale: impl Fn(&U) -> bool) {
+        self.items.retain(|t| !t.undo.as_ref().is_some_and(&stale));
+    }
     /// Oldest first (drawn top to bottom above the status bar).
     pub fn visible(&self) -> &[Toast<U>] {
         &self.items

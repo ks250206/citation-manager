@@ -178,6 +178,8 @@ struct Gallery {
     split: f32,
     toasts: Vec<Toast<()>>,
     clicks: usize,
+    dialog_open: bool,
+    dialog_focus: FocusHandle,
 }
 
 impl Gallery {
@@ -210,6 +212,8 @@ impl Gallery {
             split: 260.,
             toasts: sample_toasts(),
             clicks: 0,
+            dialog_open: false,
+            dialog_focus: cx.focus_handle(),
         }
     }
 
@@ -706,8 +710,22 @@ impl Gallery {
                                 .map(|t| c::toast::toast_card(t, Some(on_toast.clone()))),
                         ),
                     )
-                    .child(label("dialog"))
-                    .child(dialog),
+                    .child(label(
+                        "dialog (live: open it; Esc or a click outside closes it)",
+                    ))
+                    .child(dialog)
+                    .child(
+                        div().flex().child(
+                            Button::new("dlg-open", "Open dialog")
+                                .build()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.dialog_open = true;
+                                    let focus = this.dialog_focus.clone();
+                                    window.defer(cx, move |w, cx| focus.focus(w, cx));
+                                    cx.notify();
+                                })),
+                        ),
+                    ),
             )
             .child(
                 div()
@@ -916,6 +934,32 @@ impl Render for Gallery {
             Group::Layout => self.layout(cx),
         };
         let overlay = self.choice_overlay(cx);
+        let modal = self.dialog_open.then(|| {
+            let close = cx.listener(|this, _: &(), _, cx| {
+                this.dialog_open = false;
+                cx.notify();
+            });
+            let close = Rc::new(close);
+            let (a, b) = (close.clone(), close.clone());
+            c::Dialog::new("live-dialog", "Discard unsaved edits?")
+                .body(hint(
+                    "The form returns to the stored values. This cannot be undone.",
+                ))
+                .action(
+                    Button::new("live-cancel", "Keep editing")
+                        .build()
+                        .on_click(move |_, w, cx| a(&(), w, cx)),
+                )
+                .action(
+                    Button::new("live-discard", "Discard")
+                        .danger()
+                        .build()
+                        .on_click(move |_, w, cx| b(&(), w, cx)),
+                )
+                .focus(&self.dialog_focus)
+                .on_dismiss(move |w, cx| close(&(), w, cx))
+                .build()
+        });
         let m = dims();
         div()
             .size_full()
@@ -956,6 +1000,7 @@ impl Render for Gallery {
                     .child(body),
             )
             .children(overlay)
+            .children(modal)
     }
 }
 

@@ -504,7 +504,9 @@ impl LibraryView {
             Some(text) => {
                 let chars = text.chars().count();
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.status(format!("Copied {chars} characters from the PDF"), false, cx);
+                let text = format!("Copied {chars} characters from the PDF");
+                self.toast(ToastKind::Success, text.clone(), None, cx);
+                self.status(text, false, cx);
             }
             None => self.status("Select text on a page first (drag across it)", false, cx),
         }
@@ -599,9 +601,16 @@ impl LibraryView {
             .border_b_1()
             .border_color(rgb(tok().border))
             .bg(rgb(tok().surface_alt))
-            .child(button("pdf-prev", "‹", current > 0).on_click(
-                cx.listener(move |this, _, _, cx| this.viewer_jump(current.saturating_sub(1), cx)),
-            ))
+            .child(
+                Button::new("pdf-prev", "‹")
+                    .aria_label("Previous page")
+                    .enabled(current > 0)
+                    .tip(Tip::command(crate::commands::pdf_ids::PREVIOUS_PAGE))
+                    .build()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.viewer_jump(current.saturating_sub(1), cx)
+                    })),
+            )
             .child(div().w(px(56.)).child(self.page_input.clone()))
             .child(hint(format!(
                 "{} / {}",
@@ -609,19 +618,21 @@ impl LibraryView {
                 count.map_or("…".into(), |c| c.to_string())
             )))
             .child(
-                button("pdf-next", "›", count.is_some_and(|c| current + 1 < c))
+                Button::new("pdf-next", "›")
+                    .aria_label("Next page")
+                    .enabled(count.is_some_and(|c| current + 1 < c))
+                    .tip(Tip::command(crate::commands::pdf_ids::NEXT_PAGE))
+                    .build()
                     .on_click(cx.listener(move |this, _, _, cx| this.viewer_jump(current + 1, cx))),
             )
             .child(
-                icon_button(
-                    "pdf-zoom-out",
-                    Icon::Minus,
-                    "",
-                    scale > pdf_viewer::MIN_SCALE,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.viewer_zoom(ZoomMode::Scale(step_zoom(scale, false)), cx)
-                })),
+                Button::icon_only("pdf-zoom-out", Icon::Minus, "Zoom out")
+                    .enabled(scale > pdf_viewer::MIN_SCALE)
+                    .tip(Tip::command(crate::commands::pdf_ids::ZOOM_OUT))
+                    .build()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.viewer_zoom(ZoomMode::Scale(step_zoom(scale, false)), cx)
+                    })),
             )
             .child(
                 hint(format!("{:.0}%", scale * 100.0))
@@ -629,28 +640,39 @@ impl LibraryView {
                     .text_center(),
             )
             .child(
-                icon_button("pdf-zoom-in", Icon::Plus, "", scale < pdf_viewer::MAX_SCALE).on_click(
-                    cx.listener(move |this, _, _, cx| {
+                Button::icon_only("pdf-zoom-in", Icon::Plus, "Zoom in")
+                    .enabled(scale < pdf_viewer::MAX_SCALE)
+                    .tip(Tip::command(crate::commands::pdf_ids::ZOOM_IN))
+                    .build()
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         this.viewer_zoom(ZoomMode::Scale(step_zoom(scale, true)), cx)
-                    }),
-                ),
+                    })),
             )
             .child(
-                list_item("pdf-fit-width", "Width", v.mode == ZoomMode::FitWidth).on_click(
-                    cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitWidth, cx)),
-                ),
+                list_item("pdf-fit-width", "Width", v.mode == ZoomMode::FitWidth)
+                    .tip(Tip::command(crate::commands::pdf_ids::FIT_WIDTH))
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitWidth, cx)),
+                    ),
             )
             .child(
-                list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage).on_click(
-                    cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
-                ),
+                list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage)
+                    .tip(Tip::text("Fit page").describe("Show the whole page"))
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
+                    ),
             )
             .child(
-                icon_button("pdf-rotate", Icon::RotateCw, "", true)
+                Button::icon_only("pdf-rotate", Icon::RotateCw, "Rotate")
+                    .tip(Tip::command(crate::commands::pdf_ids::ROTATE))
+                    .build()
                     .on_click(cx.listener(|this, _, _, cx| this.viewer_rotate(cx))),
             )
             .child(
-                button("pdf-copy", "Copy", selection.is_some())
+                Button::new("pdf-copy", "Copy")
+                    .enabled(selection.is_some())
+                    .tip(Tip::text("Copy selected text").action(Bound::CopySelection))
+                    .build()
                     .on_click(cx.listener(|this, _, _, cx| this.viewer_copy(cx))),
             )
             .child(super::pdf_export_ui::save_pdf_button(
@@ -771,7 +793,10 @@ impl LibraryView {
                                                 .top(px(b.bottom.min(b.top)))
                                                 .w(px(b.width().abs()))
                                                 .h(px(b.height().abs()))
-                                                .bg(rgba((color << 8) | 0x66))
+                                                .bg(rgba(theme::with_alpha(
+                                                    color,
+                                                    theme::ANNOTATION_FILL_ALPHA,
+                                                )))
                                                 .when(chosen, |el| {
                                                     el.border_b_2().border_color(rgb(tok().accent))
                                                 })
@@ -1057,11 +1082,17 @@ impl LibraryView {
                 )
                 .child(div().flex_1())
                 .child(
-                    icon_button("pdf-undo", Icon::Undo, "", self.ann_can_undo())
+                    Button::icon_only("pdf-undo", Icon::Undo, "Undo annotation change")
+                        .enabled(self.ann_can_undo())
+                        .tip(Tip::text("Undo annotation change").action(Bound::AnnotationUndo))
+                        .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_undo(cx))),
                 )
                 .child(
-                    icon_button("pdf-redo", Icon::Redo, "", self.ann_can_redo())
+                    Button::icon_only("pdf-redo", Icon::Redo, "Redo annotation change")
+                        .enabled(self.ann_can_redo())
+                        .tip(Tip::text("Redo annotation change").action(Bound::AnnotationRedo))
+                        .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_redo(cx))),
                 ),
         ];
@@ -1150,12 +1181,15 @@ impl LibraryView {
                             .on_click(cx.listener(|this, _, _, cx| this.ann_save_comment(cx))),
                     )
                     .child(
-                        button("pdf-ann-delete", "Delete", true)
-                            .text_color(rgb(tok().danger))
+                        Button::new("pdf-ann-delete", "Delete")
+                            .danger()
+                            .build()
                             .on_click(cx.listener(move |this, _, _, _| this.ann_delete(id))),
                     )
                     .child(
-                        icon_button("pdf-ann-close", Icon::X, "", true)
+                        Button::icon_only("pdf-ann-close", Icon::X, "Close annotation")
+                            .ghost()
+                            .build()
                             .on_click(cx.listener(|this, _, _, cx| this.ann_select(None, cx))),
                     ),
             );
@@ -1173,27 +1207,29 @@ impl LibraryView {
             .border_color(rgb(tok().border))
             .child(div().w(px(200.)).child(self.find.input.clone()))
             .child(
-                icon_button("find-prev", Icon::ArrowUp, "", !self.find.pages.is_empty())
+                Button::icon_only("find-prev", Icon::ArrowUp, "Previous match")
+                    .enabled(!self.find.pages.is_empty())
+                    .tip(Tip::command(crate::commands::pdf_ids::FIND_PREVIOUS))
+                    .build()
                     .on_click(cx.listener(|this, _, _, cx| this.find_step(false, cx))),
             )
             .child(
-                icon_button(
-                    "find-next",
-                    Icon::ArrowDown,
-                    "",
-                    !self.find.pages.is_empty(),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.find_step(true, cx))),
+                Button::icon_only("find-next", Icon::ArrowDown, "Next match")
+                    .enabled(!self.find.pages.is_empty())
+                    .tip(Tip::command(crate::commands::pdf_ids::FIND_NEXT))
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| this.find_step(true, cx))),
             )
             .child(hint(self.find.status.clone()).flex_1())
             .child(
-                icon_button("find-close", Icon::X, "", true).on_click(cx.listener(
-                    |this, _, _, cx| {
+                Button::icon_only("find-close", Icon::X, "Close find")
+                    .ghost()
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.find.open = false;
                         this.reset_find();
                         cx.notify();
-                    },
-                )),
+                    })),
             )
     }
     pub(super) fn show_pdf_tab(&mut self, cx: &mut Context<Self>) {

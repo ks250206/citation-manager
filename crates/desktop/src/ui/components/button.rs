@@ -307,20 +307,6 @@ pub fn primary_button(
     Button::new(id, label).primary().enabled(enabled).build()
 }
 
-/// The main action of a screen, led by an icon.
-pub fn primary_icon_button(
-    id: impl Into<ElementId>,
-    which: Icon,
-    label: impl Into<SharedString>,
-    enabled: bool,
-) -> Stateful<Div> {
-    Button::new(id, label)
-        .icon(which)
-        .primary()
-        .enabled(enabled)
-        .build()
-}
-
 /// A check box with its label: square / checked-square icon, announced as a check box.
 pub fn checkbox(
     id: impl Into<ElementId>,

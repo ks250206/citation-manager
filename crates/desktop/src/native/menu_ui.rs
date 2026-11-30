@@ -16,6 +16,8 @@ pub(super) enum MenuAction {
     Collection(CollectionId),
     Tag(TagId, bool),
     Column(ColumnKind),
+    /// #88 the PDF filter combobox: any / attached / none.
+    HasPdf(Option<bool>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,12 +26,17 @@ pub(super) enum MenuKind {
     Add,
     Settings,
     Columns,
+    /// #88 the list of the "PDF" filter combobox.
+    HasPdf,
 }
 
 pub(super) struct OpenMenu {
     pub kind: MenuKind,
     pub menu: Menu<MenuAction>,
     pub position: Point<Pixels>,
+    /// #88 / #105 §7: where focus goes back when the menu closes (the button, field or
+    /// table that had it). If that element is gone, the focus-lost fallback takes over.
+    pub restore: Option<FocusHandle>,
 }
 
 impl LibraryView {
@@ -82,6 +89,16 @@ impl LibraryView {
                 self.command_entry("Command Palette…", ids::PALETTE),
             ],
             MenuKind::Columns => self.column_entries(),
+            MenuKind::HasPdf => [None, Some(true), Some(false)]
+                .into_iter()
+                .map(|choice| {
+                    Entry::item(
+                        library_ui::has_pdf_label(choice),
+                        MenuAction::HasPdf(choice),
+                    )
+                    .checked(self.library.query.filter.has_pdf == choice)
+                })
+                .collect(),
             MenuKind::Row => self.row_entries(),
         }
     }
@@ -197,10 +214,30 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         self.resolver.reset();
+        let mut menu = Menu::new(self.menu_entries(kind));
+        // A combobox list opens on the current choice.
+        if kind == MenuKind::HasPdf
+            && let Some(i) = menu.entries.iter().position(|e| {
+                matches!(
+                    e,
+                    Entry::Item {
+                        checked: Some(true),
+                        ..
+                    }
+                )
+            })
+        {
+            menu.index = i;
+        }
+        let restore = window
+            .focused(cx)
+            .filter(|f| *f != self.menu_focus)
+            .or_else(|| self.menu.as_ref().and_then(|m| m.restore.clone()));
         self.menu = Some(OpenMenu {
             kind,
-            menu: Menu::new(self.menu_entries(kind)),
+            menu,
             position,
+            restore,
         });
         // Deferred: a right-click opens the menu during mouse-down, and the table under the
         // pointer would otherwise take focus back after this handler.
@@ -224,10 +261,12 @@ impl LibraryView {
         point(bounds.origin.x + px(160.), y)
     }
     pub(super) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.menu.take().is_none() {
+        let Some(open) = self.menu.take() else {
             return;
-        }
-        if self.screen == Screen::Library {
+        };
+        if let Some(previous) = open.restore {
+            previous.focus(window, cx);
+        } else if self.screen == Screen::Library {
             self.list_focus().focus(window, cx);
         } else {
             self.focus.focus(window, cx);
@@ -266,6 +305,10 @@ impl LibraryView {
     fn run_menu_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             MenuAction::Command(id) => self.run_command(id, window, cx),
+            MenuAction::HasPdf(choice) => {
+                self.library.query.filter.has_pdf = choice;
+                self.reload(cx);
+            }
             MenuAction::Column(kind) => {
                 if columns::toggle(&mut self.settings.columns, kind) {
                     self.persist(cx);
@@ -380,10 +423,32 @@ impl LibraryView {
             verb: "Bulk change:".into(),
             refetch: lane == Lane::Editor,
         });
+        // #88 Trash / Restore of several papers: the papers that changed (the first `done`;
+        // steps stop at the first failure) can be moved back from the toast.
+        let undo = self
+            .bulk_undo
+            .take_if(|(l, t, ..)| *l == lane && *t == ticket)
+            .map(|(.., papers, to_trash)| (papers, to_trash));
         match result {
             Ok(report) => {
                 let failed = report.error.is_some();
-                self.status(report.summary(&run.verb), failed, cx);
+                let summary = report.summary(&run.verb);
+                let undo = undo.and_then(|(mut papers, to_trash)| {
+                    papers.truncate(report.done);
+                    (!papers.is_empty()).then_some(Undo::Lifecycle {
+                        papers,
+                        restore: to_trash,
+                    })
+                });
+                let kind = if failed {
+                    ToastKind::Error
+                } else if undo.is_some() {
+                    ToastKind::Info
+                } else {
+                    ToastKind::Success
+                };
+                self.toast(kind, summary.clone(), undo, cx);
+                self.status(summary, failed, cx);
             }
             Err(e) => self.status(
                 format!("{} failed: {e}", run.verb.trim_end_matches(':')),
@@ -420,20 +485,7 @@ impl LibraryView {
             return;
         }
         let restore = self.library.query.filter.visibility == PaperVisibility::Deleted;
-        let verb = if restore {
-            "Restored".to_string()
-        } else {
-            "Moved to Trash:".to_string()
-        };
-        self.run_bulk(
-            Lane::Editor,
-            verb,
-            papers
-                .into_iter()
-                .map(|id| bulk::lifecycle_step(id, !restore))
-                .collect(),
-            cx,
-        );
+        self.run_lifecycle(papers, !restore, cx);
     }
     pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(open) = &self.menu else {

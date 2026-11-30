@@ -8,6 +8,9 @@ use gpui::{
 };
 use std::rc::Rc;
 
+/// What closes a popover or dialog.
+pub type OnDismiss = Rc<dyn Fn(&mut Window, &mut App)>;
+
 /// The floating surface of menus, popovers and combobox lists.
 pub fn floating_panel() -> Div {
     div()
@@ -26,7 +29,7 @@ pub fn floating_panel() -> Div {
 pub fn popover(
     id: impl Into<ElementId>,
     position: Point<Pixels>,
-    on_dismiss: Rc<dyn Fn(&mut Window, &mut App)>,
+    on_dismiss: OnDismiss,
     content: impl IntoElement,
 ) -> Stateful<Div> {
     let right = on_dismiss.clone();

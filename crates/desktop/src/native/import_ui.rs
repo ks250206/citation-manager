@@ -155,6 +155,7 @@ impl LibraryView {
                 self.diagnostics.push(format!("Committed batch: {} created, {} merged, {} skipped. Prior commits remain if you cancel.",outcome.created.len(),outcome.merged.len(),outcome.skipped));
                 for row in outcome.rows {for diagnostic in row.diagnostics{self.diagnostics.push(format!("Row {:?}, {}: {}",row.source.row,diagnostic.field,diagnostic.message));}}
                 self.reload(cx);
+                self.toast(ToastKind::Success, format!("Import saved: {} created, {} merged, {} skipped", outcome.created.len(), outcome.merged.len(), outcome.skipped), None, cx);
                 self.status(format!("Saved batch. {} committed / {} skipped; request next preview explicitly",self.reviews.active.committed,self.reviews.active.skipped),false,cx);
                 if !self.reviews.active.from_file {let id=outcome.created.first().or(outcome.merged.first()).copied();if let Some(id)=id{self.call(Lane::Editor,Event::Loaded,|c,done|c.submit(LibraryRequest::Get(id),done));}}
             }

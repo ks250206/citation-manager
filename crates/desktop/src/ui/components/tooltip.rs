@@ -82,9 +82,6 @@ impl Tip {
         self.action = Some(action);
         self
     }
-    pub fn command_id(&self) -> Option<&'static str> {
-        self.command
-    }
     pub fn resolved(&self) -> Resolved {
         with_key_hints(|hints| {
             let command_title = self.command.and_then(|id| hints.title(id));

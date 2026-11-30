@@ -36,9 +36,7 @@ pub mod tooltip;
 pub mod tree_item;
 
 pub use breadcrumb::{Crumb, breadcrumb};
-pub use button::{
-    Button, Variant, button, checkbox, icon_button, primary_button, primary_icon_button,
-};
+pub use button::{Button, Variant, button, checkbox, icon_button, primary_button};
 pub use combobox::combobox;
 pub use context_menu::{MenuKey, context_menu};
 pub use dialog::{Dialog, dialog_panel, dialog_scrim};

@@ -22,38 +22,36 @@ impl LibraryView {
             .border_l_1()
             .border_color(rgb(tok().border))
             .child(
-                div()
-                    .flex()
-                    .items_center()
+                toolbar("details-tabs", "Details", Edge::Top)
                     .px_2()
-                    .py_2()
-                    .gap_1()
-                    .border_b_1()
-                    .border_color(rgb(tok().border))
-                    .children(["Info", "Notes", "PDF"].into_iter().map(|name| {
-                        list_item(name, name, tab == name)
-                            .px_3()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.settings.details_tab = name.into();
-                                this.persist(cx);
-                            }))
-                    }))
+                    .child(tab_list("details-tab-list", "Details").children(
+                        ["Info", "Notes", "PDF"].into_iter().map(|name| {
+                            crate::ui::components::tab(name, name, tab == name)
+                                .build()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.settings.details_tab = name.into();
+                                    this.persist(cx);
+                                }))
+                        }),
+                    ))
                     .child(div().flex_1())
                     .child(
-                        icon_button(
+                        Button::new(
                             "reading",
-                            if self.settings.reading {
-                                Icon::Minimize
-                            } else {
-                                Icon::Maximize
-                            },
                             if self.settings.reading {
                                 "Exit reading"
                             } else {
                                 "Expand"
                             },
-                            true,
                         )
+                        .icon(if self.settings.reading {
+                            Icon::Minimize
+                        } else {
+                            Icon::Maximize
+                        })
+                        .toggle(self.settings.reading)
+                        .tip(Tip::command(crate::commands::workbench_ids::READING))
+                        .build()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.settings.reading = !this.settings.reading;
                             this.persist(cx);
@@ -108,7 +106,7 @@ impl LibraryView {
                             }),
                     )
                     .child(
-                        primary_button(
+                        Button::new(
                             "save",
                             format!(
                                 "{}  {}",
@@ -119,8 +117,11 @@ impl LibraryView {
                                 },
                                 keys_for(crate::commands::ids::SAVE)
                             ),
-                            enabled && (self.dirty || self.editor.is_none()),
                         )
+                        .primary()
+                        .enabled(enabled && (self.dirty || self.editor.is_none()))
+                        .tip(Tip::command(crate::commands::ids::SAVE))
+                        .build()
                         .on_click(cx.listener(|this, _, w, cx| this.save(&Save, w, cx))),
                     ),
             )
@@ -144,18 +145,21 @@ impl LibraryView {
                             .flex_1(),
                         )
                         .child(
-                            button(
+                            Button::new(
                                 "delete-restore",
                                 if deleted {
                                     "Restore paper"
                                 } else {
                                     "Move to Trash"
                                 },
-                                enabled,
                             )
-                            .when(!deleted && enabled, |b| {
-                                b.text_color(rgb(tok().danger)).border_color(rgb(tok().danger_border))
-                            })
+                            .enabled(enabled)
+                            .variant(if deleted { Variant::Secondary } else { Variant::Danger })
+                            .tip(
+                                Tip::command(crate::commands::workbench_ids::TRASH)
+                                    .titled(if deleted { "Restore from Trash" } else { "Move to Trash" }),
+                            )
+                            .build()
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_trash(cx))),
                         ),
                 )
@@ -215,6 +219,7 @@ impl LibraryView {
         if self.locked() || !self.can_replace_editor(cx) {
             return;
         }
+        self.lifecycle_toast = Some((id, !deleted));
         self.call(Lane::Editor, Event::Editor, |c, done| {
             c.lifecycle(
                 id,

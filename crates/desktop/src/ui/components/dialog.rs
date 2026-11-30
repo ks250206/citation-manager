@@ -59,7 +59,7 @@ pub struct Dialog {
     body: Vec<AnyElement>,
     footer: Vec<AnyElement>,
     focus: Option<FocusHandle>,
-    on_dismiss: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    on_dismiss: Option<super::popover::OnDismiss>,
 }
 
 impl Dialog {

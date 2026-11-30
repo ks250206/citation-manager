@@ -105,6 +105,7 @@ impl LibraryView {
                 let imported = self.pdf_report.files.iter().filter(|f| f.attachment.is_some()).count();
                 let failed = self.pdf_report.files.iter().filter(|f| matches!(f.disposition, FileDisposition::Failed(_))).count();
                 let warning = release_error.as_ref().map(|error| format!("; preview release failed: {error}; retry before another review")).unwrap_or_default();
+                self.toast(if failed > 0 || release_error.is_some() { ToastKind::Error } else { ToastKind::Success }, format!("PDFs finished: {imported} attachments saved, {failed} failed"), None, cx);
                 self.status(format!("PDF report: {} assessed; {} attachments saved; {} failures{}{}", self.pdf_report.assessed, imported, failed, if self.pdf_report.cancelled { "; cancelled (prior successes retained)" } else { "" }, warning), failed > 0 || release_error.is_some(), cx);
             }
             Ok(PdfReply::Preview(preview)) => {
