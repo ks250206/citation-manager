@@ -111,6 +111,8 @@ impl LibraryView {
                                 None => "New paper",
                             }),
                     )
+                    // #89 the open paper's edits are its kept draft (or a conflict).
+                    .children(self.open_draft_badge())
                     .child(
                         Button::new(
                             "save",
@@ -131,6 +133,7 @@ impl LibraryView {
                         .on_click(cx.listener(|this, _, w, cx| this.save(&Save, w, cx))),
                     ),
             )
+            .children(self.open_draft_banner(cx))
             .when(self.editor.is_none(), |el| {
                 el.child(hint(
                     "Fill in the fields, then preview. Nothing is saved until you confirm the preview.",

@@ -740,6 +740,13 @@ impl Session {
                 session,
                 Box::new(move |r| done(r.map(|()| Reply::Unit).map_err(Into::into))),
             ),
+            Command::LoadDrafts => self.engine.load_drafts(Box::new(move |r| {
+                done(r.map(Reply::Drafts).map_err(Into::into))
+            })),
+            Command::SaveDrafts(drafts) => self.engine.save_drafts(
+                drafts,
+                Box::new(move |r| done(r.map(|()| Reply::Unit).map_err(Into::into))),
+            ),
             Command::Import(mut request) => {
                 let redact = !held.contains(&Capability::LibraryRead)
                     && !held.contains(&Capability::MetadataRead);

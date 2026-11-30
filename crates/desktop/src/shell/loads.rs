@@ -2,6 +2,10 @@
 //! the editor lane) are tied to the navigation that asked for them: a reply that arrives
 //! after the user moved to another tab is dropped, and a Paper tab blocked by another
 //! paper's unsaved edits loads its paper once those edits are saved or discarded.
+//!
+//! #89: unsaved edits normally move into their paper's draft (`crate::drafts`) and block
+//! nothing. A Paper tab is blocked only when the edits cannot be kept as a draft (too many
+//! drafts, too large, an IME conversion in progress, a new paper filled from a DOI lookup).
 //! Framework-free; the GPUI shell keeps one [`PaperLoads`] per window.
 use super::ObjectRef;
 use cm_protocol::domain::PaperId;

@@ -16,6 +16,7 @@
 //! - **States:** normal, hover, pressed, selected, disabled, focus and error look the same in
 //!   every screen; [`Look`] forces one of them so the Component Gallery can show all states
 //!   side by side without a pointer.
+pub mod badge;
 pub mod breadcrumb;
 pub mod button;
 pub mod combobox;
@@ -35,6 +36,7 @@ pub mod toolbar;
 pub mod tooltip;
 pub mod tree_item;
 
+pub use badge::{Tone, badge};
 pub use breadcrumb::{Crumb, breadcrumb};
 pub use button::{Button, Variant, button, checkbox, icon_button, primary_button};
 pub use combobox::combobox;

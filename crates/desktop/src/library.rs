@@ -265,5 +265,10 @@ pub fn newer_row<'a>(editor: Option<&Paper>, page: &'a [Paper]) -> Option<&'a Pa
     let editor = editor?;
     page.iter()
         .find(|p| p.id == editor.id)
-        .filter(|p| *p != editor && p.updated_at > editor.updated_at)
+        .filter(|p| *p != editor && is_newer(&p.updated_at, &editor.updated_at))
+}
+/// Whether a stored `updated_at` is later than `base` (#84: the store's fixed-width UTC
+/// text orders as text). #89 uses the same comparison for a draft's base version.
+pub fn is_newer(stored: &Option<String>, base: &Option<String>) -> bool {
+    stored > base
 }

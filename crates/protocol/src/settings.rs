@@ -73,6 +73,10 @@ fn enabled() -> bool {
 /// state). The desktop owns and validates the format (`cm_desktop::shell::session`); the
 /// worker only stores the text under the same private-file rules as the settings.
 pub const MAX_SESSION_BYTES: usize = 256 * 1024;
+/// #89 Upper bound of the private editing drafts (`ui-drafts.json` beside the settings file:
+/// unsaved metadata edits per paper). The desktop owns and validates the format
+/// (`cm_desktop::drafts`); the worker only stores the text under the same private-file rules.
+pub const MAX_DRAFTS_BYTES: usize = 1024 * 1024;
 /// Upper bound for `recent_commands`, matching the palette's history length.
 pub const MAX_RECENT_COMMANDS: usize = 16;
 /// Library table columns in display order: (name, default width, visible by default).
