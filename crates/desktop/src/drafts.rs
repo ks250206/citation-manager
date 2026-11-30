@@ -193,6 +193,67 @@ impl Draft {
     }
 }
 
+/// Which draft action read the stored paper (#89; #115 review).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveIntent {
+    /// Save (preview): show what would change; write only after Save is pressed.
+    Preview,
+    /// ⌘S in the form: write at once unless the paper changed elsewhere.
+    Save,
+    /// Resolve conflict: show the field diff.
+    Resolve,
+    /// Save pressed in a preview that was made against the stored version with this
+    /// `updated_at`: the paper was read again, and a newer version is not written over.
+    Confirm(Option<String>),
+}
+
+/// What a draft action does once the stored paper has been read ([`save_step`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveStep {
+    /// Write the target's values on top of the stored paper.
+    Commit,
+    /// Show the save preview; write nothing until Save is pressed.
+    Preview,
+    /// The paper changed elsewhere: show the field diff, write nothing.
+    Conflict,
+    /// The paper changed elsewhere, but the values to save are not the kept draft (the
+    /// form's latest edits could not be kept, [`DraftError`]): the diff and its choices
+    /// work on the kept draft and would replace the form, so nothing is shown or written
+    /// and the form keeps its values.
+    Refused,
+    /// Nothing differs from the stored paper; nothing to write.
+    Unchanged,
+    /// Resolve asked, but the paper did not change elsewhere.
+    NoConflict,
+}
+
+/// The rule after the stored paper was read for a draft action. `target` is what would be
+/// saved: the values the form shows for the open paper ([`DraftStore::form_draft`]), else
+/// the kept draft; `kept` says whether the store holds exactly that ([`DraftStore::holds`]).
+///
+/// #115 review: a save never sends anything but `target` (an older kept draft is never
+/// saved in place of the form), and a confirmed preview whose paper was saved elsewhere
+/// while the preview was open opens the field diff instead of writing over that version.
+pub fn save_step(target: &Draft, kept: bool, stored: &Paper, intent: &SaveIntent) -> SaveStep {
+    let moved = match intent {
+        SaveIntent::Confirm(seen) => crate::library::is_newer(&stored.updated_at, seen),
+        _ => false,
+    };
+    if moved || target.conflicts_with(stored) {
+        return if kept {
+            SaveStep::Conflict
+        } else {
+            SaveStep::Refused
+        };
+    }
+    match intent {
+        SaveIntent::Resolve => SaveStep::NoConflict,
+        _ if target.changes(stored).is_empty() => SaveStep::Unchanged,
+        SaveIntent::Preview => SaveStep::Preview,
+        SaveIntent::Save | SaveIntent::Confirm(_) => SaveStep::Commit,
+    }
+}
+
 /// What [`DraftStore::record`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recorded {
@@ -321,19 +382,48 @@ impl DraftStore {
             self.remove(stored.id);
             return Ok(Recorded::Clean);
         }
-        let draft = match self.get(stored.id) {
+        let draft = self.form_draft(stored, values);
+        self.insert(draft).map(|()| Recorded::Kept)
+    }
+    /// The draft of the open form's `values` on `shown` (the version the form shows): the
+    /// paper's kept draft's base when it has one (so a conflict stays one), else `shown`.
+    /// It is what a save of the form sends even when [`DraftStore::record`] could not keep
+    /// these values (#115 review): the older kept draft is never saved in their place.
+    pub fn form_draft(&self, shown: &Paper, values: Vec<String>) -> Draft {
+        match self.get(shown.id) {
             Some(existing) => Draft {
                 values,
                 ..existing.clone()
             },
             None => Draft {
-                paper: stored.id,
-                base_updated_at: stored.updated_at.clone(),
-                base: current,
+                paper: shown.id,
+                base_updated_at: shown.updated_at.clone(),
+                base: form_values(shown),
                 values,
             },
-        };
-        self.insert(draft).map(|()| Recorded::Kept)
+        }
+    }
+    /// Whether the store holds exactly `draft` (the values to save are the kept ones).
+    pub fn holds(&self, draft: &Draft) -> bool {
+        self.get(draft.paper) == Some(draft)
+    }
+    /// `sent` values of `paper` were saved: drop its draft when it still holds them, or
+    /// still holds `held` (what it held when the save was sent: an older draft that the
+    /// form's values replaced). A draft edited after the save was sent stays. Returns
+    /// whether a draft was dropped.
+    pub fn settle_saved(
+        &mut self,
+        paper: PaperId,
+        sent: &[String],
+        held: Option<&[String]>,
+    ) -> bool {
+        let settled = self
+            .get(paper)
+            .is_some_and(|d| d.values == sent || Some(d.values.as_slice()) == held);
+        if settled {
+            self.remove(paper);
+        }
+        settled
     }
     /// Add or replace a whole draft (a rebased draft, an undone discard).
     pub fn insert(&mut self, draft: Draft) -> Result<(), DraftError> {

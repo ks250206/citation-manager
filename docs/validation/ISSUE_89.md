@@ -154,3 +154,83 @@ Component Gallery, Feedback: the badge tones (captured before the group caption 
 - Screen reader output for the badges and dialogs: roles and labels are set, no assistive
   technology was run.
 - Two windows editing the same paper: not supported (one window per app).
+
+## Review follow-up (PR #115)
+
+Two P1 findings from the Codex review, both about what Save writes.
+
+### 1. An edit too large to keep as a draft was lost on Save
+
+Before: when a paper already had a draft and further edits went over the per-draft (64 KiB) or
+total (1 MiB) bound, `keep_form_draft` failed and left the older draft in the store. ⌘S (and Save
+(preview) through `sync_open_draft`) then saved that older draft, and `draft_committed` reset the
+form to the saved version, so the latest edits were gone.
+
+Now a save is about what the form shows, never the store's copy:
+
+- `DraftStore::form_draft(shown, values)` builds the save target from the form's values on the kept
+  draft's base (or on the shown version when there is no draft), whether or not the store could keep
+  them. The preview dialog now carries that target (`DraftDialog::target`): it lists, and Save sends,
+  exactly those values.
+- `drafts::save_step(target, kept, stored, intent)` decides after the stored paper is read: `Commit`,
+  `Preview`, `Conflict`, `Refused`, `Unchanged` or `NoConflict`. When the base is unchanged the form's
+  values are saved (preview first for Save (preview)), so the person is never stuck. When the paper
+  changed elsewhere **and** the form's values are not the kept draft, the step is `Refused`: the
+  field diff and its choices work on the kept draft and would replace the form, so nothing is shown
+  or written, the status says why, and the form keeps its values.
+- `DraftStore::settle_saved(paper, sent, held)` drops the draft after a save when it still holds the
+  sent values or what it held when the save was sent (the older draft the form's values replaced),
+  so the saved version is shown rather than the older draft over it. Edits made after sending stay.
+- ⌘S on an existing paper always takes this path when the form is dirty or has a draft (before, a
+  dirty form with no kept draft fell back to an Update without the conflict check).
+
+### 2. A version saved elsewhere while the preview was open was overwritten
+
+Before: pressing Save in the preview sent an Update built from the snapshot read when the dialog
+opened, with no second check; `update_in_transaction` has no expected `updated_at`, so another
+client's change was overwritten.
+
+Now Save in the preview (`draft_confirm`) reads the stored paper again (Save is disabled while it
+is read) and goes through `save_step` with `SaveIntent::Confirm(<updated_at the preview was made
+against>)`: a newer version opens the field diff instead of writing; the same version is written.
+
+**Compare-and-set not added.** A storage-level check is not possible as a purely additive change:
+`LibraryRequest::Update(Box<Paper>)` is a newtype over the domain `Paper`, so there is no request
+struct to give an optional `expected_updated_at` with a serde default (the only struct-shaped write,
+`PaperPatch`, is the public REST `PATCH` body with `deny_unknown_fields`, so a field there would
+change REST); and a distinct "stale" error needs a new `ServiceError` variant, which the REST, API
+audit, CLI, native-host and MCP error mappings match exhaustively. **Remaining race window:** the
+re-read and the Update are two requests, so a write by another client that lands between the
+re-read reply and the Update (one round trip to the library worker, milliseconds) is still
+overwritten. Before this fix the window was the whole time the preview was open.
+
+### Tests (all in `crates/desktop/tests/drafts.rs`)
+
+| Area | Test |
+|---|---|
+| The form's values are saved / previewed when they cannot be kept; the older draft leaves the store after the save; an unkept form with a newer stored version is refused; no kept draft at all | `drafts::a_save_sends_the_forms_values_even_when_they_cannot_be_kept_as_a_draft` |
+| Confirm re-checks: same version commits, a newer one (or an unknown previewed version) is a conflict | `drafts::confirming_a_preview_never_writes_over_a_version_saved_while_it_was_open` |
+| A saved draft leaves the store; edits after sending stay | `drafts::a_saved_draft_leaves_the_store_but_later_edits_stay` |
+
+These use API added by the fix (`form_draft`, `holds`, `save_step`, `settle_saved`), so they do not
+build without it; the GUI wiring is checked below.
+
+### In the running app (Linux, Xvfb)
+
+Same setup as above (Xvfb 1320 × 860, debug build of the fix, new library seeded with the 16
+generated records). The oversized edit is a 70 000-character abstract pasted with `xclip` + Ctrl+V;
+the other client is the same `papers add file … --merge … --merge-fields title --yes` as above.
+
+| Step | Result | Screenshot |
+|---|---|---|
+| A ("Sparse attention…"): title edited (kept, badge "Draft"), then the oversized abstract pasted: status "not kept as a draft: these edits are too large…", "1 draft" | pass | [50](ISSUE_89/50-a-oversized-abstract.png) |
+| Ctrl+S: "Saved locally", badge and "1 draft" gone, form shows the title and the abstract; `papers show` A: title "(v2)", abstract 70 000 characters | pass | [51](ISSUE_89/51-a-ctrl-s-saved.png) |
+| B ("Bayesian models…"): year edited (kept), oversized abstract pasted; toolbar Save draft…: the preview lists 2 fields (Year and the abstract), i.e. the form's values, not the kept draft's 1 | pass | [52](ISSUE_89/52-b-preview-shows-form-values.png) |
+| Save: "Saved locally"; `papers show` B: the new year and the 70 000-character abstract | pass | [53](ISSUE_89/53-b-saved-from-preview.png) |
+| D ("Transformers…"): Volume 12, Save draft…: preview "1 field" Volume | pass | [54](ISSUE_89/54-d-preview-open.png) |
+| With the preview open, the CLI changes D's title; Save: no write, the conflict diff opens (Title "Changed elsewhere", Volume "Changed here"), status "saved elsewhere while the preview was open: nothing was saved"; `papers show` D: the CLI's title, no volume | pass | [55](ISSUE_89/55-d-confirm-opens-conflict.png) |
+| Keep my draft, Save draft… (1 field, the form now shows the CLI's title), Save: `papers show` D: the CLI's title and Volume 12 | pass | [56](ISSUE_89/56-d-preview-after-keep.png) [57](ISSUE_89/57-d-saved.png) |
+| C ("Retrieval-augmented…"): journal edited (kept), oversized abstract pasted, the CLI changes C's title, Ctrl+S: "Nothing saved: the paper changed elsewhere, and your latest edits cannot be kept as a draft to compare…"; the form keeps the journal and the abstract; `papers show` C: the CLI's title, journal unchanged, no abstract | pass | [58](ISSUE_89/58-c-oversized-conflict-refused.png) |
+
+Not reproduced: the pre-fix build was not run in the GUI (the failure follows from the code path
+described in the review), and the remaining race window above was not exercised.

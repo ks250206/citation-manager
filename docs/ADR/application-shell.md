@@ -469,6 +469,16 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   Save (preview) は stored を読み直し、変わるフィールドを表で示し、Save を押したときだけ既存の
   `LibraryRequest::Update` を送る（未編集の項目は stored のまま）。フォームの ⌘S は preview を出さずに同じ確認を
   してから保存する。送信後に編集された値はストアから消さない。
+- **保存するのはフォームの値（PR #115 のレビュー）:** 開いている文献の Save / ⌘S は、ストアの下書きではなく
+  フォームに表示中の値を送る。上限を超えて下書きに入らなかった編集でも同じで、古い下書きが代わりに保存される
+  ことはない（判定は `drafts::save_step`、対象は `DraftStore::form_draft`）。ただしその文献が別の場所で
+  変わっていた場合、差分ダイアログはストアの下書きを扱いフォームを置き換えるため、保存も差分表示もせずに
+  理由を示す（フォームの値はそのまま）。Save (preview) の Save を押したときは stored を読み直し、プレビュー
+  を開いた時点より新しい版なら書き込まずに差分ダイアログを開く。読み直しと Update は別のリクエストなので、
+  その間（往復 1 回分）に他のクライアントが書いた変更はなお上書きされうる。`LibraryRequest::Update` は
+  `Paper` をそのまま運ぶ newtype で任意項目を足す場所がなく、専用のエラーには `ServiceError` の新しい
+  バリアント（REST / MCP / CLI / native-host が網羅的に扱う）が要るため、ストレージでの compare-and-set は
+  追加だけの変更では入れられず、見送った。
 - **保存先:** `ui-settings.json` と同じディレクトリの `ui-drafts.json`（worker が書く、0700 / 0600、リンク拒否、
   一時ファイル→ rename、上限 1 MiB）。IPC は `LoadDrafts` / `SaveDrafts` を追加（追加のみ、認可は
   `SettingsRead` / `SettingsWrite`）。`ui-session.json` は ID だけを持つ規則（§6.5）なので、本文を含む下書きは

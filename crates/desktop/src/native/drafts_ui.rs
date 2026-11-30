@@ -14,7 +14,7 @@
 //! - Restoring the file at start reads it only; the library is never written from it.
 use super::*;
 use crate::commands::{ActionContext, draft_ids};
-use crate::drafts::{Draft, DraftError, DraftStore, Prefer, Recorded, Side};
+use crate::drafts::{Draft, DraftError, DraftStore, Prefer, Recorded, SaveStep, Side};
 use crate::ui::components::{Dialog, Tone, badge};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,23 +23,21 @@ const SAVE_DELAY_MS: u64 = 400;
 /// How long quitting waits for a pending write of the drafts (GPUI allows 200 ms).
 const QUIT_WAIT_MS: u64 = 180;
 
-/// Why a paper was read before a draft action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Intent {
-    /// Save (preview): show the changes, save after confirmation.
-    Preview,
-    /// ⌘S in the form: save at once unless the paper changed elsewhere.
-    Save,
-    /// Resolve conflict: show the field diff.
-    Resolve,
-}
+/// Why a paper was read before a draft action (the rule is [`crate::drafts::save_step`]).
+pub(super) use crate::drafts::SaveIntent as Intent;
 
 pub(super) enum DraftReply {
     Loaded(Result<Option<String>, ServiceError>),
     Saved(Result<(), ServiceError>),
-    Fetched(PaperId, Intent, Result<LibraryReply, ServiceError>),
-    /// The Update for these draft values finished.
-    Committed(PaperId, Vec<String>, Result<LibraryReply, ServiceError>),
+    /// The stored paper was read for a draft action about these values.
+    Fetched(Box<Draft>, Intent, Result<LibraryReply, ServiceError>),
+    /// The Update for these values finished (with what the store held when it was sent).
+    Committed(
+        PaperId,
+        Vec<String>,
+        Option<Vec<String>>,
+        Result<LibraryReply, ServiceError>,
+    ),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +49,8 @@ pub(super) enum DialogKind {
 /// The open draft dialog: the paper, the stored version read for it, and what it shows.
 pub(super) struct DraftDialog {
     paper: PaperId,
+    /// The values the dialog shows and Save sends (the form's values for the open paper).
+    target: Draft,
     stored: Paper,
     kind: DialogKind,
     error: Option<String>,
@@ -391,17 +391,17 @@ impl LibraryView {
                 true,
                 cx,
             ),
-            DraftReply::Fetched(paper, intent, result) => {
+            DraftReply::Fetched(target, intent, result) => {
                 if self.drafts.in_flight == Some(serial) {
                     self.drafts.in_flight = None;
-                    self.draft_fetched(paper, intent, result, cx);
+                    self.draft_fetched(*target, intent, result, cx);
                 }
             }
-            DraftReply::Committed(paper, values, result) => {
+            DraftReply::Committed(paper, values, held, result) => {
                 if self.drafts.in_flight == Some(serial) {
                     self.drafts.in_flight = None;
                 }
-                self.draft_committed(paper, values, result, cx);
+                self.draft_committed(paper, values, held, result, cx);
             }
         }
         self.lock_fields(cx);
@@ -468,38 +468,57 @@ impl LibraryView {
 
     // ── Draft actions ─────────────────────────────────────────────────────────────────
 
-    /// The open form's latest values are in the store before an action reads it.
+    /// The open form's latest values are in the store before an action reads it (when
+    /// they can be kept; the action itself uses [`Self::save_target`]).
     fn sync_open_draft(&mut self, paper: PaperId, cx: &Context<Self>) {
         if self.dirty && self.editor.as_ref().map(|p| p.id) == Some(paper) {
             let _ = self.keep_form_draft(cx);
         }
     }
+    /// What a draft action on `paper` is about: the values the form shows when `paper` is
+    /// open with edits (whether or not the store could keep them, #115 review), else the
+    /// kept draft.
+    fn save_target(&self, paper: PaperId, cx: &Context<Self>) -> Option<Draft> {
+        match &self.editor {
+            Some(p) if p.id == paper && self.dirty => {
+                Some(self.drafts.store.form_draft(p, self.form_values(cx)))
+            }
+            _ => self.drafts.store.get(paper).cloned(),
+        }
+    }
     /// Save (preview) / Resolve: read the stored paper, then show the preview or the diff.
     pub(super) fn draft_check(&mut self, paper: PaperId, intent: Intent, cx: &mut Context<Self>) {
         self.sync_open_draft(paper, cx);
-        if !self.drafts.store.contains(paper) {
+        let Some(target) = self.save_target(paper, cx) else {
             let id = match intent {
                 Intent::Resolve => draft_ids::RESOLVE,
                 _ => draft_ids::SAVE,
             };
             return self.refuse(id, crate::commands::DisabledReason::NoDraft, cx);
-        }
+        };
         if self.locked() {
             return self.status("Wait for the current operation", true, cx);
         }
+        self.draft_read(target, intent, cx);
+        self.status("Reading the stored paper…", false, cx);
+    }
+    /// Read the stored paper for a draft action about `target`.
+    fn draft_read(&mut self, target: Draft, intent: Intent, cx: &mut Context<Self>) {
+        let paper = target.paper;
+        let target = Box::new(target);
         self.draft_request(LibraryRequest::Get(paper), move |r| {
-            DraftReply::Fetched(paper, intent, r)
+            DraftReply::Fetched(target.clone(), intent.clone(), r)
         });
         self.lock_fields(cx);
-        self.status("Reading the stored paper…", false, cx);
     }
     fn draft_fetched(
         &mut self,
-        paper: PaperId,
+        target: Draft,
         intent: Intent,
         result: Result<LibraryReply, ServiceError>,
         cx: &mut Context<Self>,
     ) {
+        let paper = target.paper;
         let stored = match result {
             Ok(LibraryReply::Paper(p)) => *p,
             Ok(_) => return self.status("Unexpected reply; draft retained", true, cx),
@@ -511,34 +530,57 @@ impl LibraryView {
                 );
             }
         };
-        let Some(draft) = self.drafts.store.get(paper).cloned() else {
-            return self.status("That draft is gone; nothing to do", false, cx);
-        };
+        let kept = self.drafts.store.holds(&target);
+        if !kept && self.save_target(paper, cx).as_ref() != Some(&target) {
+            self.close_dialog_quietly(cx);
+            return self.status("That draft changed or is gone; nothing saved", false, cx);
+        }
         // The list may show an older row: keep what was read for the badge.
         if let Some(row) = self.library.papers.iter_mut().find(|p| p.id == paper)
             && crate::library::is_newer(&stored.updated_at, &row.updated_at)
         {
             *row = stored.clone();
         }
-        if draft.conflicts_with(&stored) {
-            self.status(
-                if intent == Intent::Resolve {
-                    "Compare the stored paper with your draft, then choose (nothing is saved)"
-                } else {
-                    "The paper changed elsewhere since you edited it: nothing was saved. Choose how to settle it"
-                },
-                intent != Intent::Resolve,
-                cx,
-            );
-            return self.open_draft_dialog(paper, stored, DialogKind::Conflict, cx);
-        }
-        match intent {
-            Intent::Resolve => self.status(
+        match crate::drafts::save_step(&target, kept, &stored, &intent) {
+            SaveStep::Conflict => {
+                self.status(
+                    match intent {
+                        Intent::Resolve => {
+                            "Compare the stored paper with your draft, then choose (nothing is saved)"
+                        }
+                        Intent::Confirm(_) => {
+                            "The paper was saved elsewhere while the preview was open: nothing was saved. Choose how to settle it"
+                        }
+                        _ => {
+                            "The paper changed elsewhere since you edited it: nothing was saved. Choose how to settle it"
+                        }
+                    },
+                    intent != Intent::Resolve,
+                    cx,
+                );
+                self.open_draft_dialog(target, stored, DialogKind::Conflict, cx)
+            }
+            SaveStep::Refused => {
+                self.close_dialog_quietly(cx);
+                let why = self.drafts.overflow.map_or_else(
+                    || "they are not the kept draft".to_string(),
+                    |e| e.to_string(),
+                );
+                self.status(
+                    format!(
+                        "Nothing saved: the paper changed elsewhere, and your latest edits cannot be kept as a draft to compare ({why}). The form keeps them; shorten them (or save or discard another draft) and save again"
+                    ),
+                    true,
+                    cx,
+                );
+            }
+            SaveStep::NoConflict => self.status(
                 "The paper did not change elsewhere; nothing to resolve",
                 false,
                 cx,
             ),
-            _ if draft.changes(&stored).is_empty() => {
+            SaveStep::Unchanged => {
+                self.close_dialog_quietly(cx);
                 self.drafts.store.remove(paper);
                 self.drafts_changed();
                 if self.editor.as_ref().map(|p| p.id) == Some(paper) {
@@ -550,22 +592,41 @@ impl LibraryView {
                     cx,
                 );
             }
-            Intent::Preview => {
+            SaveStep::Preview => {
                 self.status(
                     "Review what saving changes, then Save (nothing is saved before)",
                     false,
                     cx,
                 );
-                self.open_draft_dialog(paper, stored, DialogKind::Preview, cx)
+                self.open_draft_dialog(target, stored, DialogKind::Preview, cx)
             }
-            Intent::Save => self.draft_commit(paper, stored, cx),
+            SaveStep::Commit => self.draft_commit(target, stored, cx),
         }
     }
-    /// Send the existing Update for the draft's values on top of `stored`.
-    fn draft_commit(&mut self, paper: PaperId, stored: Paper, cx: &mut Context<Self>) {
-        let Some(values) = self.drafts.store.get(paper).map(|d| d.values.clone()) else {
+    /// The open draft dialog goes away without a message (the next step replaces it).
+    fn close_dialog_quietly(&mut self, cx: &mut Context<Self>) {
+        if self.drafts.dialog.is_some() {
+            self.close_draft_dialog(None, cx);
+        }
+    }
+    /// Save pressed in the preview: read the stored paper again first, so a version saved
+    /// elsewhere while the preview was open opens the field diff instead of being written
+    /// over (#115 review). The preview stays open (Save disabled) while it is read.
+    fn draft_confirm(&mut self, cx: &mut Context<Self>) {
+        if self.locked() {
+            return;
+        }
+        let Some(dialog) = &mut self.drafts.dialog else {
             return;
         };
+        dialog.error = None;
+        let (target, seen) = (dialog.target.clone(), dialog.stored.updated_at.clone());
+        self.draft_read(target, Intent::Confirm(seen), cx);
+        self.status("Checking the stored paper before saving…", false, cx);
+    }
+    /// Send the existing Update for `target`'s values on top of `stored` (just read).
+    fn draft_commit(&mut self, target: Draft, stored: Paper, cx: &mut Context<Self>) {
+        let (paper, values) = (target.paper, target.values);
         let update = match crate::drafts::saved_paper(&stored, &values) {
             Ok(p) => p,
             Err(e) => {
@@ -576,9 +637,10 @@ impl LibraryView {
                 return self.status(text, true, cx);
             }
         };
-        self.close_draft_dialog(None, cx);
+        self.close_dialog_quietly(cx);
+        let held = self.drafts.store.get(paper).map(|d| d.values.clone());
         self.draft_request(LibraryRequest::Update(Box::new(update)), move |r| {
-            DraftReply::Committed(paper, values.clone(), r)
+            DraftReply::Committed(paper, values.clone(), held.clone(), r)
         });
         self.lock_fields(cx);
         self.status("Saving…", false, cx);
@@ -587,6 +649,7 @@ impl LibraryView {
         &mut self,
         paper: PaperId,
         values: Vec<String>,
+        held: Option<Vec<String>>,
         result: Result<LibraryReply, ServiceError>,
         cx: &mut Context<Self>,
     ) {
@@ -595,17 +658,17 @@ impl LibraryView {
             Ok(_) => return self.status("Unexpected save reply; draft retained", true, cx),
             Err(e) => return self.status(format!("Save failed: {e}. Draft retained"), true, cx),
         };
-        // Only the values that were saved leave the store (never edits made after them).
+        // Only the values that were saved (or the older draft they replaced) leave the
+        // store, never edits made after them.
         if self
             .drafts
             .store
-            .get(paper)
-            .is_some_and(|d| d.values == values)
+            .settle_saved(paper, &values, held.as_deref())
         {
-            self.drafts.store.remove(paper);
             self.drafts_changed();
         }
         if self.editor.as_ref().map(|p| p.id) == Some(paper) {
+            self.drafts.overflow = None;
             self.set_editor(Some(saved.clone()), None, cx);
         }
         if let Some(row) = self.library.papers.iter_mut().find(|p| p.id == paper) {
@@ -624,14 +687,12 @@ impl LibraryView {
             self.drafts_changed();
         }
     }
-    /// ⌘S on an existing paper: save the form after checking that the paper did not change
-    /// elsewhere. Falls back to the direct Update when the edits could not be kept as a
-    /// draft (the form is the only copy of them).
+    /// ⌘S on an existing paper: save what the form shows, after checking that the paper did
+    /// not change elsewhere. The form's values are sent even when they could not be kept as
+    /// a draft (too large): an older kept draft is never saved in their place (#115 review).
+    /// `false` (the caller sends the plain Update) only for a clean form without a draft.
     pub(super) fn save_open_paper(&mut self, paper: PaperId, cx: &mut Context<Self>) -> bool {
-        if self.dirty {
-            let _ = self.keep_form_draft(cx);
-        }
-        if !self.drafts.store.contains(paper) {
+        if !self.dirty && !self.drafts.store.contains(paper) {
             return false;
         }
         self.draft_check(paper, Intent::Save, cx);
@@ -763,13 +824,14 @@ impl LibraryView {
 
     fn open_draft_dialog(
         &mut self,
-        paper: PaperId,
+        target: Draft,
         stored: Paper,
         kind: DialogKind,
         cx: &mut Context<Self>,
     ) {
         self.drafts.dialog = Some(DraftDialog {
-            paper,
+            paper: target.paper,
+            target,
             stored,
             kind,
             error: None,
@@ -809,7 +871,7 @@ impl LibraryView {
     /// The Save (preview) or conflict dialog, over the window.
     pub(super) fn draft_dialog_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let dialog = self.drafts.dialog.as_ref()?;
-        let draft = self.drafts.store.get(dialog.paper)?;
+        let draft = &dialog.target;
         let title = draft.title().to_owned();
         let dismiss =
             cx.listener(|this, _: &ClickEvent, window, cx| this.dismiss_draft_dialog(window, cx));
@@ -835,12 +897,7 @@ impl LibraryView {
                             .primary()
                             .enabled(!self.locked())
                             .build()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(d) = &this.drafts.dialog {
-                                    let (paper, stored) = (d.paper, d.stored.clone());
-                                    this.draft_commit(paper, stored, cx);
-                                }
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.draft_confirm(cx))),
                     )
             }
             DialogKind::Conflict => {

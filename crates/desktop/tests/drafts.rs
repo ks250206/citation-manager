@@ -5,7 +5,8 @@ use cm_desktop::{
     details::FIELDS,
     drafts::{
         DRAFTS_VERSION, Draft, DraftError, DraftStore, DraftsError, FieldChange, MAX_DRAFTS,
-        MAX_DRAFTS_BYTES, Prefer, Recorded, Side, form_values, saved_paper,
+        MAX_DRAFTS_BYTES, Prefer, Recorded, SaveIntent, SaveStep, Side, form_values, save_step,
+        saved_paper,
     },
     library::{is_newer, newer_row},
 };
@@ -366,4 +367,161 @@ fn merging_a_read_file_keeps_edits_made_before_it_arrived() {
     assert!(!live.contains(b.id));
     live.insert(removed).unwrap();
     assert!(live.contains(b.id));
+}
+
+/// #115 review (P1): a paper has a kept draft, and the next edits are too large to keep.
+/// ⌘S / Save (preview) must save what the form shows, never the older kept draft (which
+/// the editor would then show as saved, losing the latest edits).
+#[test]
+fn a_save_sends_the_forms_values_even_when_they_cannot_be_kept_as_a_draft() {
+    let a = paper(1, "Alpha", T0);
+    let mut store = DraftStore::default();
+    let older = edited(&a, &[(TITLE, "Alpha, edited")]);
+    store.record(&a, older.clone()).unwrap();
+    let huge = "x".repeat(70 * 1024);
+    let form = edited(&a, &[(TITLE, "Alpha, edited"), (1, huge.as_str())]);
+    assert_eq!(store.record(&a, form.clone()), Err(DraftError::TooLarge));
+    assert_eq!(
+        store.get(a.id).unwrap().values,
+        older,
+        "the older draft is left"
+    );
+
+    // What a save is about: the form's values on the kept draft's base.
+    let target = store.form_draft(&a, form.clone());
+    assert_eq!(target.values, form);
+    assert_eq!(target.base, store.get(a.id).unwrap().base);
+    assert_eq!(target.base_updated_at.as_deref(), Some(T0));
+    assert!(
+        !store.holds(&target),
+        "the store does not hold the form's values"
+    );
+
+    // The paper did not change elsewhere: the form's values are saved (⌘S) or previewed.
+    assert_eq!(
+        save_step(&target, false, &a, &SaveIntent::Save),
+        SaveStep::Commit
+    );
+    assert_eq!(
+        save_step(&target, false, &a, &SaveIntent::Preview),
+        SaveStep::Preview
+    );
+    let changed: Vec<usize> = target.changes(&a).iter().map(|c| c.index).collect();
+    assert_eq!(
+        changed,
+        vec![TITLE, 1],
+        "the preview shows the latest edits"
+    );
+    let update = saved_paper(&a, &target.values).unwrap();
+    assert_eq!(update.title, "Alpha, edited");
+    assert_eq!(
+        update.bibliography.abstract_text.as_deref(),
+        Some(huge.as_str())
+    );
+
+    // After the save, the older draft the form replaced leaves the store, so the saved
+    // version is shown, not the older draft over it.
+    let held = store.get(a.id).map(|d| d.values.clone());
+    assert!(store.settle_saved(a.id, &target.values, held.as_deref()));
+    assert!(!store.contains(a.id));
+
+    // The paper changed elsewhere: the diff works on the kept draft and would replace the
+    // form, so an unkept form is refused (nothing written, the form keeps its values);
+    // a kept one opens the diff as before.
+    let mut store = DraftStore::default();
+    store.record(&a, older.clone()).unwrap();
+    let newer = paper(1, "Alpha (elsewhere)", T1);
+    let target = store.form_draft(&a, form);
+    for intent in [SaveIntent::Save, SaveIntent::Preview, SaveIntent::Resolve] {
+        assert_eq!(
+            save_step(&target, false, &newer, &intent),
+            SaveStep::Refused
+        );
+    }
+    let kept = store.get(a.id).unwrap().clone();
+    assert!(store.holds(&kept));
+    assert_eq!(
+        save_step(&kept, true, &newer, &SaveIntent::Save),
+        SaveStep::Conflict
+    );
+    assert_eq!(
+        save_step(&kept, true, &a, &SaveIntent::Resolve),
+        SaveStep::NoConflict
+    );
+
+    // No kept draft at all (a first edit already too large): based on the shown version.
+    let fresh = DraftStore::default().form_draft(&a, edited(&a, &[(1, "y")]));
+    assert_eq!(fresh.base, form_values(&a));
+    assert_eq!(fresh.base_updated_at.as_deref(), Some(T0));
+    assert_eq!(
+        save_step(&fresh, false, &a, &SaveIntent::Save),
+        SaveStep::Commit
+    );
+    assert_eq!(
+        save_step(&fresh, false, &a, &SaveIntent::Preview),
+        SaveStep::Preview
+    );
+    let same = DraftStore::default().form_draft(&a, form_values(&a));
+    assert_eq!(
+        save_step(&same, false, &a, &SaveIntent::Save),
+        SaveStep::Unchanged
+    );
+}
+
+/// #115 review (P1): Save pressed in a preview reads the paper again. A version saved
+/// elsewhere while the preview was open opens the field diff instead of being written over.
+#[test]
+fn confirming_a_preview_never_writes_over_a_version_saved_while_it_was_open() {
+    let a = paper(1, "Alpha", T0);
+    let mut store = DraftStore::default();
+    store.record(&a, edited(&a, &[(YEAR, "2021")])).unwrap();
+    let draft = store.get(a.id).unwrap().clone();
+    assert_eq!(
+        save_step(&draft, true, &a, &SaveIntent::Preview),
+        SaveStep::Preview
+    );
+    let seen = SaveIntent::Confirm(a.updated_at.clone());
+    // Read again, unchanged: the previewed values are written.
+    assert_eq!(save_step(&draft, true, &a, &seen), SaveStep::Commit);
+    // Read again, another client saved it (another field): the diff, no write.
+    let mut elsewhere = paper(1, "Alpha", T1);
+    elsewhere.bibliography.journal = Some("Other journal".into());
+    assert_eq!(
+        save_step(&draft, true, &elsewhere, &seen),
+        SaveStep::Conflict
+    );
+    let diff = draft.conflict_diff(&elsewhere);
+    assert_eq!(
+        diff.iter().map(|d| (d.index, d.side)).collect::<Vec<_>>(),
+        vec![(YEAR, Side::Draft), (JOURNAL, Side::Stored)]
+    );
+    // The check is against the version previewed, not only the draft's base: a preview
+    // whose version is unknown is not trusted even when the base matches.
+    assert_eq!(
+        save_step(&draft, true, &a, &SaveIntent::Confirm(None)),
+        SaveStep::Conflict,
+        "a preview made against an unknown version is not trusted"
+    );
+    assert_eq!(
+        save_step(&draft, true, &elsewhere, &SaveIntent::Save),
+        SaveStep::Conflict
+    );
+}
+
+#[test]
+fn a_saved_draft_leaves_the_store_but_later_edits_stay() {
+    let a = paper(1, "Alpha", T0);
+    let sent = edited(&a, &[(TITLE, "Sent")]);
+    let mut store = DraftStore::default();
+    store.record(&a, sent.clone()).unwrap();
+    assert!(store.settle_saved(a.id, &sent, Some(&sent)));
+    assert!(!store.contains(a.id));
+
+    store.record(&a, sent.clone()).unwrap();
+    store
+        .record(&a, edited(&a, &[(TITLE, "Edited after sending")]))
+        .unwrap();
+    assert!(!store.settle_saved(a.id, &sent, Some(&sent)));
+    assert_eq!(store.get(a.id).unwrap().title(), "Edited after sending");
+    assert!(!store.settle_saved(id(2), &sent, None));
 }
