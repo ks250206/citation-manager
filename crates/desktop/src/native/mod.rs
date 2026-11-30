@@ -996,8 +996,13 @@ impl LibraryView {
             cx.notify();
             return;
         }
-        self.set_editor(None, None, cx);
+        // Navigate first: returning to a list restores its view and asks the Inspector to
+        // show that list's focused paper (`sync_list_editor`). Turn that request off before
+        // clearing the editor, or the existing paper would be loaded into the "New paper"
+        // form (now or when the page arrives) and Save would overwrite it (#113 review).
         self.go_screen(Screen::Library, cx);
+        self.shell.sync_editor = false;
+        self.set_editor(None, None, cx);
         self.settings.details_tab = "Info".into();
         self.status("New paper — preview before saving", false, cx);
     }
