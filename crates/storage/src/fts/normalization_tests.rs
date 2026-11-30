@@ -393,8 +393,8 @@ fn normalization_steps_are_bounded_by_normalized_bytes() {
     }
     assert_eq!(done, total);
     assert!(copies >= 2, "{copies} copy steps");
-    // The migration ends with the projection-only check (a read, no FTS integrity-check).
-    assert!(db.search_index().verify_projection().unwrap().ok());
+    // The steps alone leave the library healthy (the job runs no whole-library check).
+    assert!(db.search_index().verify().unwrap().ok());
     assert_synced(&db);
 }
 

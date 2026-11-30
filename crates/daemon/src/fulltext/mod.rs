@@ -165,20 +165,17 @@ impl JobHandler for SearchRebuildHandler {
                 })
             });
             match normalized {
-                // The steps were transactional: check only the projection (a read), not
-                // a whole-index integrity-check holding the writer lock (#91).
-                Ok(Some(progress)) => match index.verify_projection() {
-                    Ok(health) if health.ok() => {
-                        return Outcome::Succeeded(json!({
-                            "documents": progress.total,
-                            "generation": index.generation().unwrap_or_default(),
-                            "normalization": progress.active,
-                        }));
-                    }
-                    // A projection that drifted behind the triggers: rebuild it below.
-                    Ok(_) => {}
-                    Err(e) => return Outcome::Retryable(e.to_string()),
-                },
+                // Each step copied its rows transactionally and the migration never writes
+                // the projection, so no whole-library check follows (#91): it would scale
+                // with all stored text and hold no budget. Damage found later by a search
+                // still goes through the full `verify()` and rebuild (#18).
+                Ok(Some(progress)) => {
+                    return Outcome::Succeeded(json!({
+                        "documents": progress.total,
+                        "generation": index.generation().unwrap_or_default(),
+                        "normalization": progress.active,
+                    }));
+                }
                 Ok(None) if cancel.is_cancelled() => return Outcome::Cancelled,
                 Ok(None) => return Outcome::Retryable("lease lost".into()),
                 // Out of disk: the partial index was discarded; retrying alone cannot help.
