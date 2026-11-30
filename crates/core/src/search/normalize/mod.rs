@@ -273,6 +273,14 @@ fn normalize_segment(segment: &str, out: &mut String) {
 /// (a segment is one character plus whatever can combine with it). The concatenation of
 /// the normalized texts is `normalize(text)`.
 pub fn segments(text: &str, mut visit: impl FnMut(Range<usize>, &str)) {
+    segments_while(text, |range, piece| {
+        visit(range, piece);
+        true
+    });
+}
+
+/// `segments`, stopping as soon as `visit` returns false (no later segment is normalized).
+pub fn segments_while(text: &str, mut visit: impl FnMut(Range<usize>, &str) -> bool) {
     let mut buffer = String::new();
     let mut chars = text.char_indices().peekable();
     while let Some((start, c)) = chars.next() {
@@ -286,12 +294,16 @@ pub fn segments(text: &str, mut visit: impl FnMut(Range<usize>, &str)) {
         }
         let segment = &text[start..end];
         if c.is_ascii() && end == start + 1 {
-            visit(start..end, segment);
+            if !visit(start..end, segment) {
+                return;
+            }
             continue;
         }
         buffer.clear();
         normalize_segment(segment, &mut buffer);
-        visit(start..end, &buffer);
+        if !visit(start..end, &buffer) {
+            return;
+        }
     }
 }
 

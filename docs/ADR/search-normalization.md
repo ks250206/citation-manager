@@ -30,7 +30,11 @@ begins with a starter that is never the second of a composition). NFKC of the wh
 equals the concatenation of the segments' NFKC, and every normalized character keeps the
 byte range of its segment, so snippets, highlights and `matched_fields`
 (`search::fold`) locate matches in normalized text and mark the original: `Li6` highlights
-`Li₆`, `ガラス` highlights `ｶﾞﾗｽ`.
+`Li₆`, `ガラス` highlights `ｶﾞﾗｽ`. Folding a field stops at the same bound as the indexes
+(`MAX_FOLDED_BYTES` = 4 × `MAX_CHARS_PER_PAGE` bytes), each field of a hit is folded at most
+once, and hits built after the request deadline plus `RESULT_GRACE` are returned without
+located matches (excerpt from the start, no highlights), so building one result page stays
+bounded whatever the text expands to.
 
 **Greek letters** stay letters in the index; queries are expanded
 (`normalize::variants`). A clause matches when any variant matches:

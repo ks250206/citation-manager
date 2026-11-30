@@ -12,6 +12,7 @@
 //! `normalize::VERSION`) the text is first normalized segment by segment (NFKC, dashes):
 //! every folded character keeps the original range of its whole segment, so a match of
 //! `li6` covers the original `Li₆` and one of `ガ` the original `ｶﾞ`.
+use super::extraction::MAX_CHARS_PER_PAGE;
 use super::normalize;
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -122,13 +123,20 @@ impl Folded {
     }
 }
 
+/// Folded text kept per field: the size of the largest raw page the extractor accepts, as
+/// the search indexes keep of a field (#91). NFKC can expand a scalar many times over
+/// (U+FDFA into 18), so folding stops there rather than materializing the whole expansion;
+/// matches past it are not located (the indexes do not hold that text either).
+pub(crate) const MAX_FOLDED_BYTES: usize = 4 * MAX_CHARS_PER_PAGE as usize;
+
 pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
     let mut out = Folded {
-        text: String::with_capacity(text.len()),
-        spans: Vec::with_capacity(text.len()),
+        text: String::with_capacity(text.len().min(MAX_FOLDED_BYTES)),
+        spans: Vec::with_capacity(text.len().min(MAX_FOLDED_BYTES)),
     };
     let mut in_space = false;
-    let mut push = |at: usize, end: usize, piece: &str| {
+    // Folds one piece; false once the bound is reached (the caller stops).
+    let mut push = |at: usize, end: usize, piece: &str| -> bool {
         for c in piece.chars() {
             if c.is_whitespace() || c.is_control() {
                 if in_space {
@@ -155,12 +163,15 @@ pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
                 out.text.push(base(lower));
             }
         }
+        out.text.len() < MAX_FOLDED_BYTES
     };
     if normalized {
-        normalize::segments(text, |range, piece| push(range.start, range.end, piece));
+        normalize::segments_while(text, |range, piece| push(range.start, range.end, piece));
     } else {
         for (at, c) in text.char_indices() {
-            push(at, at + c.len_utf8(), c.encode_utf8(&mut [0; 4]));
+            if !push(at, at + c.len_utf8(), c.encode_utf8(&mut [0; 4])) {
+                break;
+            }
         }
     }
     out
@@ -236,5 +247,22 @@ mod tests {
                 .find_all(&[fold_needle("Li6", false)], 10)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn folding_stops_at_the_indexed_size() {
+        // U+FDFA (3 bytes) expands to 18 scalars: a maximal page would fold to ~3.3 MB.
+        let page = "\u{FDFA}".repeat(MAX_CHARS_PER_PAGE as usize);
+        let folded = fold(&page, true);
+        assert!(folded.text.len() >= MAX_FOLDED_BYTES);
+        assert!(folded.text.len() < MAX_FOLDED_BYTES + 64);
+        // Raw text of the same bound is still folded whole.
+        let plain = "a".repeat(MAX_FOLDED_BYTES - 1);
+        assert_eq!(fold(&plain, true).text.len(), MAX_FOLDED_BYTES - 1);
+        assert_eq!(fold(&plain, false).text.len(), MAX_FOLDED_BYTES - 1);
+        // Matches inside the folded prefix map back to the original text.
+        let text = format!("Li₆ {page}");
+        let found = fold(&text, true).find_bounded(&[("li6", false)], 4);
+        assert_eq!(found, vec![(0, 5)]);
     }
 }

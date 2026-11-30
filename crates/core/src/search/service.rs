@@ -27,7 +27,7 @@
 //!   database (`SearchIndex::set_deadline`). An interrupted index lookup yields an explicit
 //!   timed-out page; the short-term scan stops at its window with a continuation.
 use super::{
-    fold::{fold, fold_needle},
+    fold::{Folded, fold, fold_needle},
     normalize::{self, Variant},
     query::{self, ClauseKind, Span},
     types::*,
@@ -747,12 +747,16 @@ fn execute(
     }
     let mut hits = Vec::with_capacity(page.len());
     for (id, score) in page {
+        // Past the deadline and its grace, the remaining hits of the page are still returned
+        // (ranked, with their excerpt's start) but no longer located or highlighted, so a page
+        // of huge matching fields cannot hold a reader for long.
+        let late = Instant::now() >= deadline + RESULT_GRACE;
         // A document deleted between the two reads is skipped rather than invented.
         if let Some(doc) = documents.get(&id) {
             hits.push(hit(
                 doc,
                 score,
-                &needles,
+                if late { &[] } else { &needles },
                 &weights,
                 request.snippet_chars as usize,
                 normalized,
@@ -815,16 +819,22 @@ fn hit(
         .map(|(n, words)| (fold_needle(n, normalized), *words))
         .collect();
     let folded: Vec<(&str, bool)> = folded.iter().map(|(n, w)| (n.as_str(), *w)).collect();
+    // Each field is folded at most once (for `matched_fields` and again for the excerpt).
+    let mut folds: HashMap<usize, Folded> = HashMap::new();
     let matched: Vec<SearchField> = SearchField::ALL
         .into_iter()
         .filter(|f| {
-            doc.fields[f.index()].as_deref().is_some_and(|text| {
-                // Fast literal check first; then the unicode61-like folded comparison
-                // (phrases across line breaks, case and Latin diacritics).
-                let ascii = text.to_ascii_lowercase();
-                lowered.iter().any(|n| ascii.contains(n.as_str()))
-                    || fold(text, normalized).contains(&folded)
-            })
+            !needles.is_empty()
+                && doc.fields[f.index()].as_deref().is_some_and(|text| {
+                    // Fast literal check first; then the unicode61-like folded comparison
+                    // (phrases across line breaks, case and Latin diacritics).
+                    let ascii = text.to_ascii_lowercase();
+                    lowered.iter().any(|n| ascii.contains(n.as_str()))
+                        || folds
+                            .entry(f.index())
+                            .or_insert_with(|| fold(text, normalized))
+                            .contains(&folded)
+                })
         })
         .collect();
     let fallback = match doc.source {
@@ -843,7 +853,14 @@ fn hit(
         })
         .unwrap_or(fallback);
     let text = doc.fields[field.index()].as_deref().unwrap_or("");
-    let (snippet, highlights, truncated) = excerpt(text, needles, snippet_chars, normalized);
+    let (snippet, highlights, truncated) = if needles.is_empty() {
+        excerpt_folded(text, None, needles, snippet_chars, normalized)
+    } else {
+        let folded = folds
+            .remove(&field.index())
+            .unwrap_or_else(|| fold(text, normalized));
+        excerpt_folded(text, Some(&folded), needles, snippet_chars, normalized)
+    };
     SearchHit {
         paper_id: doc.paper_id,
         paper_title: doc.paper_title.clone(),
@@ -887,12 +904,27 @@ fn excerpt(
     max_chars: usize,
     normalized: bool,
 ) -> (String, Vec<SnippetRange>, bool) {
+    let folded = (!needles.is_empty()).then(|| fold(text, normalized));
+    excerpt_folded(text, folded.as_ref(), needles, max_chars, normalized)
+}
+
+/// `excerpt` over `text` already folded (`None`: nothing to locate, the excerpt starts the
+/// text).
+fn excerpt_folded(
+    text: &str,
+    folded_text: Option<&Folded>,
+    needles: &[(String, bool)],
+    max_chars: usize,
+    normalized: bool,
+) -> (String, Vec<SnippetRange>, bool) {
     let folded: Vec<(String, bool)> = needles
         .iter()
         .map(|(n, words)| (fold_needle(n, normalized), *words))
         .collect();
     let folded: Vec<(&str, bool)> = folded.iter().map(|(n, w)| (n.as_str(), *w)).collect();
-    let mut matches = fold(text, normalized).find_bounded(&folded, 4 * MAX_HIGHLIGHTS);
+    let mut matches = folded_text
+        .map(|f| f.find_bounded(&folded, 4 * MAX_HIGHLIGHTS))
+        .unwrap_or_default();
     matches.sort_unstable();
     let first = matches.first().map_or(0, |m| m.0);
     let char_starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
