@@ -92,22 +92,9 @@ impl LibraryView {
                                     },
                                     enabled && self.editing_tag.is_none(),
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if this.editing_tag.is_some() {
-                                        return;
-                                    }
-                                    let input = CollectionInput {
-                                        name: this.name.read(cx).content.to_string(),
-                                        parent: this.parent,
-                                        sort_order: 0,
-                                    };
-                                    let request = if let Some(id) = this.editing_collection {
-                                        OrganizationRequest::UpdateCollection(id, input)
-                                    } else {
-                                        OrganizationRequest::CreateCollection(input)
-                                    };
-                                    this.organize(request, cx);
-                                })),
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.save_collection_form(cx)),
+                                ),
                             )
                             .child(
                                 button(
@@ -119,19 +106,7 @@ impl LibraryView {
                                     },
                                     enabled && self.editing_collection.is_none(),
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    if this.editing_collection.is_some() {
-                                        return;
-                                    }
-                                    let input =
-                                        TagInput::named(this.name.read(cx).content.to_string());
-                                    let request = if let Some(id) = this.editing_tag {
-                                        OrganizationRequest::UpdateTag(id, input)
-                                    } else {
-                                        OrganizationRequest::CreateTag(input)
-                                    };
-                                    this.organize(request, cx);
-                                })),
+                                .on_click(cx.listener(|this, _, _, cx| this.save_tag_form(cx))),
                             )
                             .when(
                                 self.editing_collection.is_some() || self.editing_tag.is_some(),
@@ -641,6 +616,47 @@ impl LibraryView {
                     .unwrap_or("keymap.json beside the settings file")
             )))
     }
+    /// "Create collection" / "Save collection": the name field with the chosen parent.
+    pub(super) fn save_collection_form(&mut self, cx: &mut Context<Self>) {
+        if self.editing_tag.is_some() {
+            return;
+        }
+        let input = CollectionInput {
+            name: self.name.read(cx).content.to_string(),
+            parent: self.parent,
+            sort_order: 0,
+        };
+        let request = if let Some(id) = self.editing_collection {
+            OrganizationRequest::UpdateCollection(id, input)
+        } else {
+            OrganizationRequest::CreateCollection(input)
+        };
+        self.organize(request, cx);
+    }
+    /// "Create tag" / "Save tag".
+    pub(super) fn save_tag_form(&mut self, cx: &mut Context<Self>) {
+        if self.editing_collection.is_some() {
+            return;
+        }
+        let input = TagInput::named(self.name.read(cx).content.to_string());
+        let request = if let Some(id) = self.editing_tag {
+            OrganizationRequest::UpdateTag(id, input)
+        } else {
+            OrganizationRequest::CreateTag(input)
+        };
+        self.organize(request, cx);
+    }
+    /// #107 ↩ in the name field saves a rename or a new subcollection (what the toolbar's
+    /// Rename / New subcollection started), so the flow works without the pointer. With
+    /// nothing chosen it does nothing: whether a new name is a collection or a tag is
+    /// still decided by its button.
+    pub(super) fn submit_name(&mut self, cx: &mut Context<Self>) {
+        if self.editing_tag.is_some() {
+            self.save_tag_form(cx);
+        } else if self.editing_collection.is_some() || self.parent.is_some() {
+            self.save_collection_form(cx);
+        }
+    }
     pub(super) fn pick_export(&mut self, cx: &mut Context<Self>) {
         if self.busy(Lane::Export) {
             return;
@@ -660,7 +676,19 @@ impl LibraryView {
                 ExportSelection::Collection(id)
             }
         };
-        let format = self.export_format;
+        self.export_to_new_file(selection, self.export_format, cx);
+    }
+    /// Ask for a new file and export `selection` to it (#107: the toolbar's Export passes
+    /// the paper IDs it captured). Nothing is written unless a path is chosen.
+    pub(super) fn export_to_new_file(
+        &mut self,
+        selection: ExportSelection,
+        format: Format,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy(Lane::Export) {
+            return;
+        }
         let Some(directory) = std::env::var_os("HOME")
             .map(std::path::PathBuf::from)
             .filter(|path| path.is_absolute())

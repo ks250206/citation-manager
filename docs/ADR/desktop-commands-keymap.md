@@ -40,11 +40,12 @@ All are disconnected until the host explicitly connects them. Even palette.open/
 not claim a palette/clipboard implementation exists here. `paper.open` means paper details; it does
 not claim a PDF viewer is available. The small `commands::deferred` provider holds only known
 design examples, with an issue and disabled reason, until their owner connects them. Every former
-placeholder is connected now, so the provider is **empty**:
+placeholder is connected now; #107 (M6-17) registered one new one, because the PDF toolbar names
+Split before Split View exists:
 
 | ID | Connecting owner | Reason |
 |---|---|---|
-| _(none)_ | | |
+| `pdf.split` | #95 (M6-12) | "Split View arrives with M6-12" — shown disabled with this reason, never runs |
 
 `pdf.save` was connected by #20: `commands::pdf_export` registers "Save Current PDF…"
 (Selection requirement) and the native host dispatches it ([pdf-export](pdf-export.md)).
@@ -172,8 +173,8 @@ most-recent-first history of at most 16 registered IDs. Ranking never executes a
 `commands::workbench` is an additive provider for the #15 workbench (screens, filters, Trash,
 reading layout, export entry, Vim toggle, keymap reload/copy). The native host connects every
 library and workbench ID through one `run_command`, which rechecks availability before running.
-Deferred descriptors remain disabled and show their issue in the palette (none are registered now:
-#20, #21 and #26 connected theirs).
+Deferred descriptors remain disabled and show their issue in the palette (#20, #21 and #26 connected theirs;
+#107 registered `pdf.split` for #95).
 
 Keys: platform shortcuts (⌘ on macOS, Ctrl on Linux) are GPUI bindings — ⌘K palette, ⌘N/⌘S/⌘F,
 ⌘1–⌘4 / ⌘, / ⇧⌘I places and the #106 shell keys (application-shell ADR §7), ↑↓/↩/Esc in the
@@ -206,3 +207,24 @@ palette and next to menu items. A `Menu` key context (↑/↓, Tab/Shift+Tab, �
 Esc) belongs to the popup menus, which are siblings of the `Library` context like the palette,
 so workbench shortcuts cannot fire behind an open menu. Menu entries and their keyboard
 navigation are framework-free (`cm_desktop::menu`) and unit-tested.
+
+## #107: Command Registry + Action Context (contextual actions)
+
+`Command` gains an optional `icon`; `Requirement` gains `OnePaper` (exactly one paper, the open
+one: Edit, Open in Tab), `Filing` (one or more active papers, not in Trash: Tag), `Collection`,
+`Pdf` (a PDF open in the viewer: Find, Add Page Note) and `PdfText` (text selected in it:
+Highlight, Copy Selected Text). `CommandContext.action` is the new `ActionContext`
+(`commands::context`): focused content region, selected / open papers, shown collection, open
+PDF and text selection, Trash. Every `DisabledReason` has one sentence (`DisabledReason::text`)
+that the toolbar tooltip, menu row, palette row and status bar all show.
+
+`commands::invoke` checks availability and captures the command's target (`Target`: papers,
+collection, PDF, PDF text span) into an `Invocation`; `commands::verify` rechecks it when it runs.
+The target is never replaced by the selection at run time; for actions on what is shown (the open
+paper's form, the open PDF, its text selection) a changed object is refused with
+`TargetChanged`. The native host has one dispatch (`dispatch`) reached only through
+`run_invocation`, from the toolbar, menus, palette and every key. New IDs: `import.menu`,
+`paper.tag`, `collection.rename`, `collection.new_child`, `pdf.copy_selection` (⌘C in the PDF
+pages); `pdf.split` is deferred (above). `paper.open` is retitled "Edit Paper" (what ↩ always
+did). Design: [application-shell §16](application-shell.md);
+evidence: [ISSUE_107](../validation/ISSUE_107.md).

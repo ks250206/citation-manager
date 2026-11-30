@@ -7,11 +7,11 @@ pub mod ids {
 }
 
 pub fn pdf_export_commands() -> Vec<Command> {
-    vec![Command {
-        id: ids::SAVE,
-        title: "Save Current PDF…",
-        description: "Save a copy of the open PDF with its highlights, comments and notes",
+    vec![Command::new(
+        ids::SAVE,
+        "Save Current PDF…",
+        "Save a copy of the open PDF with its highlights, comments and notes",
         // A paper must be open; the host additionally requires an open PDF at dispatch.
-        requirement: Requirement::Selection,
-    }]
+        Requirement::Selection,
+    )]
 }

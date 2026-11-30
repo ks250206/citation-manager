@@ -41,7 +41,7 @@ fn ranking_puts_recent_first_for_empty_query_and_reports_availability() {
         connected_handlers: &handlers,
         library_ready: true,
         has_selection: false,
-        busy: false,
+        ..Default::default()
     };
     let recent = vec![
         ids::IMPORT.to_owned(),
@@ -56,11 +56,19 @@ fn ranking_puts_recent_first_for_empty_query_and_reports_availability() {
         copy.availability,
         Availability::Disabled(DisabledReason::SelectionRequired)
     );
-    // #21 and #26 connected the last deferred placeholders: no palette entry is deferred.
-    assert!(entries.iter().all(|e| !matches!(
-        e.availability,
-        Availability::Disabled(DisabledReason::Deferred { .. })
-    )));
+    // #21 and #26 connected the earlier deferred placeholders. #107 registers Split View
+    // (M6-12, #95) for the PDF toolbar: the only deferred entry, shown disabled with why.
+    let deferred: Vec<_> = entries
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.availability,
+                Availability::Disabled(DisabledReason::Deferred { .. })
+            )
+        })
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(deferred, ["pdf.split"]);
     let highlight = entries
         .iter()
         .find(|e| e.id == "pdf.highlight_selection")

@@ -2,8 +2,7 @@
 use super::*;
 use crate::{
     commands::{
-        Availability, CommandContext, DisabledReason, api_ids, ids, pdf_ids as pdf,
-        shell_ids as sh, workbench_ids as wb,
+        Invocation, Target, api_ids, ids, pdf_ids as pdf, shell_ids as sh, workbench_ids as wb,
     },
     keymap::{self, InputState, KeyStroke, Mode, Resolution},
     palette,
@@ -93,30 +92,15 @@ pub(super) const CONNECTED: &[&str] = &[
     sh::TOGGLE_FAVORITE,
     sh::CLEAR_RECENTS,
     sh::CLEAR_FAVORITES,
+    // #107 contextual actions.
+    ids::IMPORT_MENU,
+    ids::TAG,
+    wb::RENAME_COLLECTION,
+    wb::NEW_SUBCOLLECTION,
+    pdf::COPY_SELECTION,
 ];
 
-fn reason_text(availability: Availability) -> Option<String> {
-    let Availability::Disabled(reason) = availability else {
-        return None;
-    };
-    Some(match reason {
-        DisabledReason::NotConnected | DisabledReason::NotRegistered => "Not available here".into(),
-        DisabledReason::LibraryUnavailable => "Library is not ready".into(),
-        DisabledReason::SelectionRequired => "Select a paper first".into(),
-        DisabledReason::Busy => "Wait for the current operation".into(),
-        DisabledReason::Deferred { issue, reason } => format!("{reason} (#{issue})"),
-    })
-}
-
 impl LibraryView {
-    pub(super) fn command_context(&self) -> CommandContext<'static> {
-        CommandContext {
-            connected_handlers: CONNECTED,
-            library_ready: true,
-            has_selection: self.editor.is_some(),
-            busy: self.locked(),
-        }
-    }
     pub(super) fn key_mode(&self) -> Mode {
         if self.settings.vim {
             Mode::Normal
@@ -170,6 +154,12 @@ impl LibraryView {
         self.resolver = keymap::KeyResolver::new(self.keymap.clone());
     }
     pub(super) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // #107 / ADR §7 rule 2: Esc returns focus to where it was (the list, the PDF, the
+        // tree, a toolbar button…), not always to the main pane.
+        if !self.palette_open {
+            let query = self.palette_query.focus_handle(cx);
+            self.palette_restore = window.focused(cx).filter(|f| *f != query);
+        }
         self.palette_open = true;
         self.palette_index = 0;
         self.palette_query
@@ -182,13 +172,17 @@ impl LibraryView {
             return;
         }
         self.palette_open = false;
-        self.main_focus().focus(window, cx);
+        match self.palette_restore.take() {
+            Some(previous) => previous.focus(window, cx),
+            None => self.main_focus().focus(window, cx),
+        }
         cx.notify();
     }
     fn palette_entries(&self, cx: &App) -> Vec<palette::Entry> {
+        let action = self.action_context();
         palette::rank(
             &self.registry,
-            &self.command_context(),
+            &self.command_context(&action),
             &self.palette_query.read(cx).content,
             &self.settings.recent_commands,
         )
@@ -210,23 +204,34 @@ impl LibraryView {
             return;
         };
         let id = entry.id;
-        if let Some(reason) = reason_text(entry.availability) {
+        if let Some(reason) = entry.availability.reason() {
             self.status(format!("{} — {reason}", entry.title), true, cx);
             return;
         }
+        // #107 the target is captured now, from the context the palette was opened over;
+        // closing the palette first puts focus back where it was before the command runs.
+        let action = self.action_context();
+        let invocation =
+            crate::commands::invoke(&self.registry, id, &self.command_context(&action));
         self.close_palette(window, cx);
         palette::record(&mut self.settings.recent_commands, id, &self.registry);
         self.persist(cx);
-        self.run_command(id, window, cx);
-    }
-    /// Single dispatch point for palette and keymap requests. Availability is rechecked here.
-    pub(super) fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let availability = self.registry.availability(id, &self.command_context());
-        if let Some(reason) = reason_text(availability) {
-            let title = self.registry.get(id).map_or(id, |c| c.title);
-            self.status(format!("{title} — {reason}"), true, cx);
-            return;
+        match invocation {
+            Ok(invocation) => self.run_invocation(invocation, window, cx),
+            Err(reason) => self.refuse(id, reason, cx),
         }
+    }
+    /// The one handler table every entry point reaches through `run_invocation` (#107):
+    /// toolbar, menus, palette and shortcuts. Availability and the target were checked
+    /// there; handlers act on `invocation.target`, never on whatever is selected now.
+    pub(super) fn dispatch(
+        &mut self,
+        invocation: Invocation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = invocation.command;
+        let target = invocation.target;
         self.resolver.reset();
         match id {
             ids::NEXT => self.move_selection(1, cx),
@@ -237,10 +242,17 @@ impl LibraryView {
                 }
             }
             ids::OPEN => {
-                self.show(Screen::Library, window, cx);
+                // `verify` checked that the open paper is the one Edit was chosen for. A
+                // Paper tab edits in place; elsewhere the list's Inspector form is used.
+                if !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_)) {
+                    self.show(Screen::Library, window, cx);
+                }
                 if self.settings.details_tab != "Info" {
                     self.settings.details_tab = "Info".into();
                     self.persist(cx);
+                }
+                if !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_)) {
+                    self.reveal_inspector(window, cx);
                 }
                 self.focus_layout = (self.screen, self.settings.details_tab.clone());
                 if let Some(field) = self.fields.first() {
@@ -248,7 +260,7 @@ impl LibraryView {
                 }
             }
             ids::SEARCH => self.find(&Find, window, cx),
-            ids::COPY => self.copy_citation(cx),
+            ids::COPY => self.copy_citations(&target.papers(), cx),
             ids::RESTORE_FOCUS => self.back(&Back, window, cx),
             ids::PALETTE => self.open_palette(window, cx),
             ids::NEW => self.new_paper(&New, window, cx),
@@ -278,9 +290,34 @@ impl LibraryView {
                 }
             }
             ids::ADD_MENU => {
-                let position = self.add_menu_position(window);
+                let position = self
+                    .action_anchor
+                    .take()
+                    .unwrap_or_else(|| self.add_menu_position(window));
                 self.open_menu(menu_ui::MenuKind::Add, position, window, cx);
             }
+            ids::IMPORT_MENU => {
+                let position = self
+                    .action_anchor
+                    .take()
+                    .unwrap_or_else(|| self.add_menu_position(window));
+                self.open_menu(menu_ui::MenuKind::Import, position, window, cx);
+            }
+            ids::TAG => {
+                self.menu_papers = target.papers();
+                let position = self
+                    .action_anchor
+                    .take()
+                    .unwrap_or_else(|| self.keyboard_menu_position());
+                self.open_menu(menu_ui::MenuKind::Tags, position, window, cx);
+            }
+            wb::RENAME_COLLECTION | wb::NEW_SUBCOLLECTION => {
+                let Target::Collection(collection) = target else {
+                    return;
+                };
+                self.edit_collection(collection, id == wb::RENAME_COLLECTION, window, cx);
+            }
+            pdf::COPY_SELECTION => self.viewer_copy(cx),
             ids::ACTIONS => {
                 self.show(Screen::Library, window, cx);
                 let position = self.keyboard_menu_position();
@@ -359,15 +396,29 @@ impl LibraryView {
             sh::NEXT_REGION | sh::PREVIOUS_REGION => {
                 self.cycle_region(id == sh::PREVIOUS_REGION, window, cx)
             }
-            sh::OPEN_PAPER_TAB => self.open_paper_tab(cx),
+            sh::OPEN_PAPER_TAB => {
+                if let [paper] = target.papers().as_slice() {
+                    self.open_paper_tab_for(*paper, cx);
+                }
+            }
             sh::TOGGLE_FAVORITE => self.toggle_favorite(None, cx),
             sh::CLEAR_RECENTS => self.clear_recents(cx),
             sh::CLEAR_FAVORITES => self.clear_favorites(cx),
-            wb::TRASH => self.trash_selected(cx),
+            wb::TRASH => self.trash_papers(target.papers(), cx),
             wb::DISCARD => self.discard_edits(cx),
             wb::READING => {
                 self.settings.reading = !self.settings.reading;
                 self.persist(cx);
+            }
+            // #107 with papers selected, Export writes exactly those (the IDs captured when
+            // it was chosen); with none it opens the Settings card as before.
+            wb::EXPORT if !target.papers().is_empty() => {
+                self.menu_papers = target.papers();
+                let position = self
+                    .action_anchor
+                    .take()
+                    .unwrap_or_else(|| self.keyboard_menu_position());
+                self.open_menu(menu_ui::MenuKind::Export, position, window, cx);
             }
             wb::EXPORT => {
                 self.show(Screen::Settings, window, cx);
@@ -489,20 +540,29 @@ impl LibraryView {
         }
         cx.notify();
     }
-    /// One citation per selected paper, in table order; the open paper when nothing on
-    /// this page is selected.
-    pub(super) fn copy_citation(&mut self, cx: &mut Context<Self>) {
-        let selected = self.library.selected_in_order();
-        let papers: Vec<&Paper> = if selected.len() > 1 {
-            selected
-                .iter()
-                .filter_map(|id| self.library.papers.iter().find(|p| p.id == *id))
-                .collect()
-        } else {
-            self.editor.iter().collect()
-        };
+    /// One citation per paper the invocation captured, in that (table) order. Stored
+    /// values only: unsaved edits are not cited. A paper that is no longer loaded stops
+    /// the copy instead of citing a different one (#107).
+    pub(super) fn copy_citations(&mut self, ids: &[PaperId], cx: &mut Context<Self>) {
+        let papers: Vec<&Paper> = ids
+            .iter()
+            .filter_map(|id| {
+                self.editor
+                    .as_ref()
+                    .filter(|p| p.id == *id)
+                    .or_else(|| self.library.papers.iter().find(|p| p.id == *id))
+            })
+            .collect();
         if papers.is_empty() {
             self.status("Select a paper to copy its citation", true, cx);
+            return;
+        }
+        if papers.len() != ids.len() {
+            self.status(
+                "Some of those papers are no longer shown; nothing was copied",
+                true,
+                cx,
+            );
             return;
         }
         let lines: Vec<String> = papers
@@ -560,7 +620,8 @@ impl LibraryView {
             composing: false,
         };
         let now = self.started.elapsed().as_millis() as u64;
-        let context = self.command_context();
+        let action = self.action_context();
+        let context = self.command_context(&action);
         match self
             .resolver
             .resolve(&key, input, now, &self.registry, &context)
@@ -609,7 +670,7 @@ impl LibraryView {
                                 el.child(div().p_3().child(hint("No matching commands")))
                             })
                             .children(entries.into_iter().enumerate().map(|(i, entry)| {
-                                let disabled = reason_text(entry.availability);
+                                let disabled = entry.availability.reason();
                                 let shortcut = self.shortcut_label(entry.id);
                                 let id = entry.id;
                                 div()

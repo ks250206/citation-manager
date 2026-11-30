@@ -204,7 +204,7 @@ mod tests {
             connected_handlers: palette_ui::CONNECTED,
             library_ready: true,
             has_selection: true,
-            busy: false,
+            ..Default::default()
         };
         assert_eq!(
             registry.availability(SAVE_PDF, &context),

@@ -28,7 +28,7 @@ fn context(handlers: &'static [&'static str], has_selection: bool) -> CommandCon
         connected_handlers: handlers,
         library_ready: true,
         has_selection,
-        busy: false,
+        ..Default::default()
     }
 }
 

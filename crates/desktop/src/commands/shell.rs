@@ -27,8 +27,8 @@ pub mod ids {
 }
 
 pub fn shell_commands() -> Vec<Command> {
-    use Requirement::{Selection, Ui};
-    [
+    use Requirement::{OnePaper, Ui};
+    let commands = super::rows([
         (
             ids::BACK,
             "Back",
@@ -129,7 +129,7 @@ pub fn shell_commands() -> Vec<Command> {
             ids::OPEN_PAPER_TAB,
             "Open Paper in Tab",
             "Open the selected paper's page in its own tab",
-            Selection,
+            OnePaper,
         ),
         (
             ids::TOGGLE_FAVORITE,
@@ -149,13 +149,17 @@ pub fn shell_commands() -> Vec<Command> {
             "Remove every favorite (papers and collections stay in the library)",
             Ui,
         ),
-    ]
-    .into_iter()
-    .map(|(id, title, description, requirement)| Command {
-        id,
-        title,
-        description,
-        requirement,
-    })
-    .collect()
+    ]);
+    use crate::ui::icons::Icon;
+    super::with_icons(
+        commands,
+        &[
+            (ids::OPEN_PAPER_TAB, Icon::FileText),
+            (ids::TOGGLE_FAVORITE, Icon::Star),
+            (ids::TOGGLE_INSPECTOR, Icon::PanelRight),
+            (ids::TOGGLE_NAVIGATION, Icon::PanelLeft),
+            (ids::BACK, Icon::ArrowLeft),
+            (ids::FORWARD, Icon::ArrowRight),
+        ],
+    )
 }

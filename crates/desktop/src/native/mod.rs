@@ -12,6 +12,7 @@ macro_rules! primary {
         concat!("ctrl-", $key)
     };
 }
+mod actions_ui;
 mod annotations_ui;
 mod api_ui;
 mod details_ui;
@@ -267,6 +268,16 @@ struct LibraryView {
     bulk_undo: Option<(Lane, u64, Vec<PaperId>, bool)>,
     /// #106 tabs, history, Recents, Favorites, panes and the saved window session.
     shell: shell_ui::ShellState,
+    /// #107 the content region (list, tree, PDF) that last had focus: the Action Context's
+    /// focus, and the element Esc in the toolbar returns to.
+    action_focus: crate::commands::Focus,
+    content_focus: Option<FocusHandle>,
+    /// #107 where focus goes back when the Command Palette closes.
+    palette_restore: Option<FocusHandle>,
+    /// #107 where a menu opened by a toolbar action appears (below its button).
+    action_anchor: Option<Point<Pixels>>,
+    /// #107 the papers the open Tag / Export menu acts on, captured with the action.
+    menu_papers: Vec<PaperId>,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -368,7 +379,8 @@ impl LibraryView {
             find: search_ui::FindState::new(cx),
             pdf_export: Default::default(),
             pending_jump: None,
-            viewer_focus: cx.focus_handle(),
+            // #107 a tab stop, so Tab reaches the pages (and the PDF actions) from the keyboard.
+            viewer_focus: cx.focus_handle().tab_stop(true),
             page_input: cx.new(|cx| TextInput::new("Page", cx)),
             api: Default::default(),
             api_inputs: api_ui::ApiInputs::new(cx),
@@ -384,6 +396,11 @@ impl LibraryView {
             lifecycle_toast: None,
             bulk_undo: None,
             shell: shell_ui::ShellState::new(cx),
+            action_focus: Default::default(),
+            content_focus: None,
+            palette_restore: None,
+            action_anchor: None,
+            menu_papers: Vec::new(),
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -455,6 +472,10 @@ impl LibraryView {
         }
         cx.subscribe(&view.doi, |this, _, _: &text_input::Submitted, cx| {
             this.lookup_doi(cx)
+        })
+        .detach();
+        cx.subscribe(&view.name, |this, _, _: &text_input::Submitted, cx| {
+            this.submit_name(cx)
         })
         .detach();
         cx.subscribe(&view.doi, |this, _, _: &text_input::Edited, cx| {
@@ -988,7 +1009,7 @@ impl LibraryView {
             tags: self.library.query.filter.tags.clone(),
         }
     }
-    fn new_paper(&mut self, _: &New, _: &mut Window, cx: &mut Context<Self>) {
+    fn new_paper(&mut self, _: &New, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked() || !self.can_replace_editor(cx) {
             return;
         }
@@ -1004,6 +1025,7 @@ impl LibraryView {
         self.shell.sync_editor = false;
         self.set_editor(None, None, cx);
         self.settings.details_tab = "Info".into();
+        self.reveal_inspector(window, cx);
         self.status("New paper — preview before saving", false, cx);
     }
     fn save(&mut self, _: &Save, _: &mut Window, cx: &mut Context<Self>) {
@@ -1065,6 +1087,18 @@ impl LibraryView {
             .iter()
             .position(|f| f.focus_handle(cx).is_focused(window))
         else {
+            // #107 outside the metadata fields, Tab / ⇧Tab move between the controls of
+            // the context toolbar (as ←/→ do) and of the Inspector (its tabs, the PDF
+            // viewer's controls and pages), so both are operable from the keyboard.
+            if self.shell.toolbar_focus.contains_focused(window, cx)
+                || self.shell.inspector_focus.contains_focused(window, cx)
+            {
+                if back {
+                    window.focus_prev(cx);
+                } else {
+                    window.focus_next(cx);
+                }
+            }
             return;
         };
         let next = if back {
@@ -1248,22 +1282,28 @@ impl LibraryView {
         }
         self.change_selection(cx, |library| library.extend(delta));
     }
-    /// Enter on the table jumps into the first metadata field for editing.
+    /// Enter on the table jumps into the first metadata field for editing: the Edit command
+    /// (#107: the same invocation as the toolbar's Edit, so one paper only).
     fn edit_selected(&mut self, _: &EditSelected, window: &mut Window, cx: &mut Context<Self>) {
-        if self.screen != Screen::Library || self.settings.details_tab != "Info" {
+        if self.screen != Screen::Library {
             return;
         }
-        if let Some(field) = self.fields.first() {
-            field.focus_handle(cx).focus(window, cx);
-        }
+        self.run_command(crate::commands::ids::OPEN, window, cx);
     }
     /// Esc (`focus.restore`, ADR §7): close a drawer and return focus to the main pane.
-    /// It never switches tabs or screens any more; ⌘[ goes back.
+    /// It never switches tabs or screens any more; ⌘[ goes back. #107: from the context
+    /// toolbar it returns to the list, tree or PDF the toolbar's actions were for.
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         self.resolver.reset();
         self.shell.inspector_drawer = false;
         self.shell.tree_drawer = false;
-        self.main_focus().focus(window, cx);
+        if self.shell.toolbar_focus.contains_focused(window, cx)
+            && let Some(previous) = self.content_focus.clone()
+        {
+            previous.focus(window, cx);
+        } else {
+            self.main_focus().focus(window, cx);
+        }
         cx.notify();
     }
     /// Show a screen of the old single-window layout in the shell: Settings and API are
@@ -1410,6 +1450,7 @@ impl Render for LibraryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         activate_theme(&self.settings, window);
         crate::ui::components::set_key_hints(self.key_hints());
+        self.update_action_focus(window, cx);
         let timing = crate::frame_timing::enabled();
         if timing {
             crate::frame_timing::frame_start();
@@ -1493,7 +1534,9 @@ impl Render for LibraryView {
             .on_action(
                 cx.listener(|this, _: &PreviousRegion, w, cx| this.cycle_region(true, w, cx)),
             )
-            .on_action(cx.listener(|this, _: &OpenPaperTab, _, cx| this.open_paper_tab(cx)))
+            .on_action(cx.listener(|this, _: &OpenPaperTab, w, cx| {
+                this.run_command(crate::commands::shell_ids::OPEN_PAPER_TAB, w, cx)
+            }))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));

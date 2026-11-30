@@ -28,11 +28,15 @@ pub mod ids {
     pub const SORT_YEAR: &str = "library.sort_year";
     pub const SORT_JOURNAL: &str = "library.sort_journal";
     pub const SORT_ADDED: &str = "library.sort_added";
+    /// #107 "Import" in the toolbar when nothing is selected: BibTeX or RIS.
+    pub const IMPORT_MENU: &str = "import.menu";
+    /// #107 "Tag" for one or more selected papers (the bulk tag menu).
+    pub const TAG: &str = "paper.tag";
 }
 
 pub fn library_commands() -> Vec<Command> {
-    use Requirement::{Library, Selection, Ui};
-    [
+    use Requirement::{Filing, Library, OnePaper, Selection, Ui};
+    let commands = super::rows([
         (
             ids::NEXT,
             "Next paper",
@@ -59,9 +63,11 @@ pub fn library_commands() -> Vec<Command> {
         ),
         (
             ids::OPEN,
-            "Open paper",
-            "Open the selected paper's details",
-            Selection,
+            // #107: this is what ↩ always did (focus the metadata form), so the toolbar's
+            // "Edit" and the palette say the same thing. One paper only.
+            "Edit Paper",
+            "Edit the open paper's details; nothing is saved until you press Save",
+            OnePaper,
         ),
         (
             ids::SEARCH,
@@ -171,13 +177,32 @@ pub fn library_commands() -> Vec<Command> {
             "Newest papers first (again: oldest first)",
             Library,
         ),
-    ]
-    .into_iter()
-    .map(|(id, title, description, requirement)| Command {
-        id,
-        title,
-        description,
-        requirement,
-    })
-    .collect()
+        (
+            ids::IMPORT_MENU,
+            "Import…",
+            "Import a BibTeX or RIS file; you review the preview before anything is saved",
+            Ui,
+        ),
+        (
+            ids::TAG,
+            "Tag Papers…",
+            "Add or remove a tag on the selected papers",
+            Filing,
+        ),
+    ]);
+    use crate::ui::icons::Icon;
+    super::with_icons(
+        commands,
+        &[
+            (ids::ADD_MENU, Icon::Plus),
+            (ids::IMPORT_MENU, Icon::Import),
+            (ids::IMPORT, Icon::Import),
+            (ids::IMPORT_RIS, Icon::Import),
+            (ids::OPEN, Icon::Pencil),
+            (ids::COPY, Icon::Quote),
+            (ids::TAG, Icon::Tag),
+            (ids::NEW, Icon::Plus),
+            (ids::SEARCH, Icon::Search),
+        ],
+    )
 }

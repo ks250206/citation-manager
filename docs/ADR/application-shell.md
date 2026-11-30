@@ -407,3 +407,36 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   幅 1080 未満（220 + 380 + 480）。M6-18 で 320 にすると §9 の 1020 になる。
 - **PDF / Split / 拡張タブ:** M6-16 では開く導線を作らず、中身は M6-11 / M6-12 が差し込む（復元されたときは
   その旨と「文献を開く」を表示する）。Note タブは Notes 一覧の「Open in tab」から開ける。
+
+## 16. M6-17（#107）Contextual Actions
+
+ツールバー⑥・右クリックメニュー・Command Palette・ショートカットの操作定義を、既存の
+`commands::CommandRegistry` に一本化した。純粋なロジックは `cm_desktop::commands::context`
+（テスト: `crates/desktop/tests/contextual_actions.rs`）、GPUI 側は `native/actions_ui.rs`。
+
+- **一つの定義:** コマンド ID・タイトル・説明・アイコン・要件（`Requirement`）はレジストリ、ショートカットは
+  `ui::shortcuts::FIXED` とユーザーの keymap（`KeyHints`）、実行可否と理由は `Command::availability` と
+  `DisabledReason::text`、実行処理はホストの `dispatch` 一つ。ツールバーのボタン、メニューの行
+  （`ActionItem::menu_entry`）、Palette の行はすべて `commands::item` から作る。状態ごとの短いラベル
+  （同じ `pdf.add_note` がページでは "Annotate"、テキスト選択では "Add note"）だけを
+  `contextual_actions` の表が持つ。
+- **Action Context:** フォーカスのある内容領域（一覧・コレクションツリー・PDF）、一覧の選択（なければ開いている
+  文献）、表示中のコレクション、開いている PDF とテキスト選択、Trash 表示。ツールバー・メニュー・Palette・
+  ヘッダーにフォーカスが移っても変わらない。F6 が領域の枠を通過しただけでは変わらない（一覧から F6 で
+  ツールバーへ行ってもツリーの操作にならない）。
+- **選択に応じた操作:** 未選択 Add / Import、1 件 Open / Cite / Edit、複数 Tag / Export、コレクション
+  Rename / New subcollection、PDF Annotate / Split / Find、テキスト選択 Highlight / Add note / Copy。
+  Split（M6-12 #95）は deferred として登録し、理由付きで無効表示する（実行経路はない）。
+- **対象の取り込み:** `invoke` が実行時点の対象 ID（文献の集合・コレクション・PDF・テキスト範囲）を
+  `Invocation` に取り込み、メニュー・ツールバーはそれを保持する。実行直前に `verify` で再確認し、対象を現在の
+  選択で置き換えない。開いている文献のフォームや PDF・テキスト選択に作用する操作は、それが変わっていれば
+  `TargetChanged`（"The selection changed; nothing was done"）で何もしない。タグ・コレクション追加・
+  エクスポート・ゴミ箱・引用コピーは取り込んだ ID だけに作用する（§4「選択の誤適用防止」）。
+- **キーボード:** ツールバーは ←/→ と Tab で移動、↩ / Space で実行、Esc でツールバーに入る前の要素
+  （一覧の行・PDF・ツリーの行）へ戻る。Palette の Esc も開く前の要素へ戻す（以前はメインペイン）。
+  無効な操作もフォーカスでき、↩ で理由をステータスバーに出す。PDF のページは Tab で到達できる。
+  入力欄・IME 中は従来どおり keymap を通さない（`desktop-commands-keymap`）。
+- **維持したもの:** 名前変更・サブコレクション作成は Settings のフォームを埋めてフォーカスするだけで、保存は
+  ↩ または Save / Create（既存の organization 要求）。エクスポートはファイル選択で確定するまで書かない。
+  ネットワークを使う操作は追加していない。Undo はゴミ箱移動と注釈（#88 の規則）だけで、タグ付けなどには
+  出さない。

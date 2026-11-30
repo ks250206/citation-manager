@@ -111,6 +111,8 @@ pub(super) struct ShellState {
     /// unsaved edits to be resolved.
     pub(super) loads: PaperLoads,
     pub(super) nav_focus: FocusHandle,
+    /// #107 the collection tree inside the navigation (its rows are the collection context).
+    pub(super) tree_focus: FocusHandle,
     pub(super) tabs_focus: FocusHandle,
     pub(super) toolbar_focus: FocusHandle,
     pub(super) inspector_focus: FocusHandle,
@@ -137,6 +139,7 @@ impl ShellState {
             sync_editor: false,
             loads: PaperLoads::default(),
             nav_focus: cx.focus_handle(),
+            tree_focus: cx.focus_handle(),
             tabs_focus: cx.focus_handle(),
             toolbar_focus: cx.focus_handle(),
             inspector_focus: cx.focus_handle(),
@@ -530,19 +533,11 @@ impl LibraryView {
         self.shell_go(cx, |w| w.activate(id).ok());
         self.shell_open(object, OpenMode::NewTab, cx);
     }
-    /// ⌘↩ / “Open in Tab”: the focused paper (or the details form's) in a Paper tab.
-    pub(super) fn open_paper_tab(&mut self, cx: &mut Context<Self>) {
-        let id = self
-            .library
-            .focused()
-            .or_else(|| self.editor.as_ref().map(|p| p.id));
-        match id {
-            Some(id) => {
-                self.remember_names();
-                self.shell_open(ObjectRef::Paper(id), OpenMode::Reuse, cx);
-            }
-            None => self.status("Select a paper to open it in a tab", true, cx),
-        }
+    /// ⌘↩ / “Open in Tab” / the toolbar's Open (#107): the paper the invocation captured
+    /// (the open one) in a Paper tab.
+    pub(super) fn open_paper_tab_for(&mut self, id: PaperId, cx: &mut Context<Self>) {
+        self.remember_names();
+        self.shell_open(ObjectRef::Paper(id), OpenMode::Reuse, cx);
     }
     pub(super) fn open_note_tab(
         &mut self,
@@ -706,11 +701,8 @@ impl LibraryView {
         }
         entries.push(Entry::Separator);
         entries.push(
-            Entry::item(
-                "Clear Recents",
-                menu_ui::MenuAction::Command(sh::CLEAR_RECENTS),
-            )
-            .enabled(!self.shell.recents.is_empty()),
+            self.command_entry("Clear Recents", sh::CLEAR_RECENTS)
+                .enabled(!self.shell.recents.is_empty()),
         );
         entries
     }
@@ -740,11 +732,8 @@ impl LibraryView {
                 .collect(),
         ));
         entries.push(
-            Entry::item(
-                "Clear Favorites",
-                menu_ui::MenuAction::Command(sh::CLEAR_FAVORITES),
-            )
-            .enabled(!favorites.is_empty()),
+            self.command_entry("Clear Favorites", sh::CLEAR_FAVORITES)
+                .enabled(!favorites.is_empty()),
         );
         entries
     }
@@ -755,6 +744,10 @@ impl LibraryView {
         use crate::menu::Entry;
         let object = ObjectRef::List(Scope::Collection(id));
         let starred = self.shell.favorites.contains(&object);
+        // #107 the collection actions act on this row's collection, whichever list is open.
+        let mut action = self.action_context();
+        action.focus = crate::commands::Focus::Collections;
+        action.collection = Some(id);
         vec![
             Entry::item("Open", menu_ui::MenuAction::Open(object.clone())),
             Entry::item(
@@ -774,6 +767,9 @@ impl LibraryView {
                 },
                 menu_ui::MenuAction::Favorite(object),
             ),
+            Entry::Separator,
+            self.command_entry_in(&action, "Rename…", wb::RENAME_COLLECTION),
+            self.command_entry_in(&action, "New Subcollection…", wb::NEW_SUBCOLLECTION),
         ]
     }
     pub(super) fn tab_entries(&self, id: TabId) -> Vec<crate::menu::Entry<menu_ui::MenuAction>> {
@@ -791,16 +787,8 @@ impl LibraryView {
             Entry::Separator,
             Entry::item("Close Tab", menu_ui::MenuAction::Close(id))
                 .shortcut(self.key_hints().menu_label(sh::CLOSE_TAB)),
-            self.command_entry_for("Reopen Closed Tab", sh::REOPEN_TAB),
+            self.command_entry("Reopen Closed Tab", sh::REOPEN_TAB),
         ]
-    }
-    fn command_entry_for(
-        &self,
-        label: &str,
-        id: &'static str,
-    ) -> crate::menu::Entry<menu_ui::MenuAction> {
-        crate::menu::Entry::item(label, menu_ui::MenuAction::Command(id))
-            .shortcut(self.key_hints().menu_label(id))
     }
     pub(super) fn run_shell_menu_action(
         &mut self,
@@ -834,6 +822,25 @@ impl LibraryView {
         self.shell.panes.navigation_open = !self.shell.panes.navigation_open;
         self.shell.tree_drawer = false;
         self.session_changed();
+        cx.notify();
+    }
+    /// Make the Inspector's details form visible before focusing it (Edit, New paper):
+    /// open the docked pane if it was hidden, or the drawer in a narrow window, and leave
+    /// reading mode. Without this, Edit would focus a field that is not rendered (#107
+    /// review).
+    pub(super) fn reveal_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.reading {
+            self.settings.reading = false;
+            self.persist(cx);
+        }
+        match self.current_layout(window).inspector {
+            Inspector::Overlay(_) => self.shell.inspector_drawer = true,
+            Inspector::Hidden => {
+                self.shell.panes.inspector_open = true;
+                self.session_changed();
+            }
+            Inspector::Docked(_) => {}
+        }
         cx.notify();
     }
     /// ⌥⌘B: hide or show the docked Inspector; in a narrow window open or close its drawer.
@@ -1435,6 +1442,7 @@ impl LibraryView {
             })
             .child(
                 tree("collection-tree", "Collections")
+                    .track_focus(&self.shell.tree_focus)
                     .flex()
                     .flex_col()
                     .gap(px(2.))
@@ -1969,7 +1977,7 @@ impl LibraryView {
     }
 
     /// ⑥ The context toolbar: the breadcrumb, what is shown (screen, scope, selection) and
-    /// the actions for it. M6-17 will fill the actions from the Command Registry.
+    /// the actions for it, from the Command Registry and the Action Context (#107).
     pub(super) fn context_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let object = self.shell.active().clone();
         let browsing = self.shell.browsing();
@@ -2001,6 +2009,9 @@ impl LibraryView {
         } else {
             screen.to_string()
         };
+        // #107 when the actions are for the PDF or a collection, say that instead (the
+        // list's own summary would describe a selection the actions do not use).
+        let summary = self.context_summary().unwrap_or(summary);
         let target = self.favorite_target();
         let starred = target
             .as_ref()
@@ -2014,6 +2025,10 @@ impl LibraryView {
         let filter = &self.library.query.filter;
         toolbar("context-toolbar", "Context toolbar", Edge::Top)
             .track_focus(&self.shell.toolbar_focus)
+            // #107 a toolbar moves with ←/→ (and Tab) between its controls.
+            .key_context(crate::ui::shortcuts::contexts::TAB_LIST)
+            .on_action(|_: &crate::ui::components::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::ui::components::FocusPrevious, window, cx| window.focus_prev(cx))
             .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
             .child(self.location(cx))
             .child(toolbar_separator())
@@ -2043,15 +2058,9 @@ impl LibraryView {
                         })),
                 )
             })
-            .when(browsing && selected > 0, |el| {
-                el.child(
-                    Button::new("open-paper-tab", if narrow { "" } else { "Open" })
-                        .icon(Icon::FileText)
-                        .aria_label("Open paper in a tab")
-                        .tip(Tip::command(sh::OPEN_PAPER_TAB))
-                        .build()
-                        .on_click(cx.listener(|this, _, _, cx| this.open_paper_tab(cx))),
-                )
+            // #107 the actions for the selection and focus, from the Command Registry.
+            .when(self.shell.route.is_none(), |el| {
+                el.child(self.context_actions(narrow, cx))
             })
             .when(target.is_some() && self.shell.route.is_none(), |el| {
                 let name = target

@@ -186,6 +186,14 @@ impl Viewer {
     pub(super) fn attachment_id(&self) -> AttachmentId {
         self.attachment
     }
+    /// #107 the selected text as the Action Context sees it (first / last character).
+    pub(super) fn text_span(&self) -> Option<crate::commands::TextSpan> {
+        let (start, end) = pdf_viewer::ordered(self.anchor?, self.head?);
+        Some(crate::commands::TextSpan {
+            start: (start.page, u32::try_from(start.index).unwrap_or(u32::MAX)),
+            end: (end.page, u32::try_from(end.index).unwrap_or(u32::MAX)),
+        })
+    }
     pub(super) fn scroll_by(&mut self, dy: f32) {
         let offset = self.scroll.offset();
         self.scroll
@@ -681,9 +689,11 @@ impl LibraryView {
             .child(
                 Button::new("pdf-copy", "Copy")
                     .enabled(selection.is_some())
-                    .tip(Tip::text("Copy selected text").action(Bound::CopySelection))
+                    .tip(Tip::command(crate::commands::pdf_ids::COPY_SELECTION))
                     .build()
-                    .on_click(cx.listener(|this, _, _, cx| this.viewer_copy(cx))),
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
+                    })),
             )
             .child(super::pdf_export_ui::save_pdf_button(
                 &self.pdf_export,
@@ -939,7 +949,9 @@ impl LibraryView {
                     .key_context("PdfViewer")
                     .on_key_down(cx.listener(Self::viewer_key))
                     .track_focus(&self.viewer_focus)
-                    .on_action(cx.listener(|this, _: &CopySelection, _, cx| this.viewer_copy(cx)))
+                    .on_action(cx.listener(|this, _: &CopySelection, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
+                    }))
                     .flex_1()
                     .min_h_0()
                     .overflow_scroll()
@@ -1076,8 +1088,11 @@ impl LibraryView {
                     },
                 ))
                 .child(
-                    primary_button("pdf-highlight", "Highlight", has_selection)
-                        .on_click(cx.listener(|this, _, _, cx| this.highlight_selection(cx))),
+                    primary_button("pdf-highlight", "Highlight", has_selection).on_click(
+                        cx.listener(|this, _, w, cx| {
+                            this.run_command(crate::commands::pdf_ids::HIGHLIGHT, w, cx)
+                        }),
+                    ),
                 )
                 .child(
                     icon_button("pdf-note", Icon::Plus, "Note", true).on_click(cx.listener(
