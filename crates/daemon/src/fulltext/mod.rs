@@ -168,6 +168,10 @@ impl JobHandler for SearchRebuildHandler {
                 },
                 Ok(None) if cancel.is_cancelled() => return Outcome::Cancelled,
                 Ok(None) => return Outcome::Retryable("lease lost".into()),
+                // Out of disk: the partial index was discarded; retrying alone cannot help.
+                Err(e @ cm_storage::StorageError::Migration(_)) => {
+                    return Outcome::Fatal(e.to_string());
+                }
                 Err(e) => return Outcome::Retryable(e.to_string()),
             }
         }

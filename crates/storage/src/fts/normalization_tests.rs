@@ -397,3 +397,49 @@ fn normalization_steps_are_bounded_by_normalized_bytes() {
     assert!(db.search_index().verify_projection().unwrap().ok());
     assert_synced(&db);
 }
+
+#[test]
+fn a_migration_out_of_disk_discards_the_partial_index_and_keeps_searching() {
+    let (_temp, directory, papers) = legacy_library();
+    let mut db = LibraryDb::open_with_backup(&directory, &mut NoBackup).unwrap();
+    let owner = paper(&mut db, "Large pages", 2024, "abstract");
+    let att = attachment(&db, owner, 9);
+    let big = "word ".repeat(60_000);
+    for i in 0..20 {
+        page(&db, att, i, "p", &big);
+    }
+    // Room for a step or two of the new index, not for all of it: SQLITE_FULL mid-way.
+    let pages: i64 = db
+        .connection
+        .query_row("PRAGMA page_count", [], |r| r.get(0))
+        .unwrap();
+    db.connection
+        .execute_batch(&format!("PRAGMA max_page_count = {}", pages + 400))
+        .unwrap();
+    let err = db.search_index().normalize(1, |_| true).unwrap_err();
+    assert!(matches!(err, StorageError::Migration(_)), "{err}");
+    let state = db.search_index().normalization_progress().unwrap();
+    assert_eq!((state.active, state.done), (0, 0));
+    let v1: i64 = db
+        .connection
+        .query_row(
+            "SELECT count(*) FROM search_fts_words_v1_docsize",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(v1, 0, "partial version-1 index discarded");
+    // Searches keep the #18 behaviour, and the migration completes once space is back.
+    assert_eq!(found(&db, "Li6PS5Cl"), vec![papers[1]]);
+    db.connection
+        .execute_batch("PRAGMA max_page_count = 1073741823")
+        .unwrap();
+    assert!(
+        db.search_index()
+            .normalize(1_000, |_| true)
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(found(&db, "Li6PS5Cl"), sorted(vec![papers[0], papers[1]]));
+    assert_synced(&db);
+}

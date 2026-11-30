@@ -208,9 +208,40 @@ impl SqliteSearch<'_> {
             if !progress(current) {
                 return Ok(None);
             }
-            current = self.normalize_batch(batch)?;
+            current = match self.normalize_batch(batch) {
+                Ok(next) => next,
+                // Out of disk while both index pairs exist: give the space of the partial
+                // version-1 indexes back (searches keep the #18 ones) and stop for good, so
+                // retries do not fill the disk again and normal writes keep working.
+                Err(StorageError::Sqlite(e))
+                    if matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::DiskFull)) =>
+                {
+                    self.abandon_normalization()?;
+                    return Err(StorageError::Migration(
+                        "not enough disk space to migrate the search index; the partial new \
+                         index was discarded and searches keep the previous one. Free space, \
+                         then retry the search.rebuild job"
+                            .into(),
+                    ));
+                }
+                Err(e) => return Err(e),
+            };
         }
         Ok(Some(current))
+    }
+    /// Discards the partial version-1 indexes of an unfinished migration (back to its start;
+    /// the #18 indexes stay active and complete).
+    fn abandon_normalization(&self) -> Result<(), StorageError> {
+        self.version.set(None);
+        let tx =
+            rusqlite::Transaction::new_unchecked(self.connection, TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "UPDATE search_index_state SET normalized_through=0 WHERE id=1 AND normalization=0;
+             INSERT INTO search_fts_words_v1(search_fts_words_v1) VALUES ('delete-all');
+             INSERT INTO search_fts_trigram_v1(search_fts_trigram_v1) VALUES ('delete-all');",
+        )?;
+        tx.commit()?;
+        Ok(())
     }
     /// Test support: puts a current library into the state the #91 migration leaves a
     /// library indexed before it (version 0 active, #18 indexes rebuilt from the projection,

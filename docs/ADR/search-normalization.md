@@ -119,8 +119,12 @@ write before the library opens). Instead:
   rebuild, which now always produces version 1.
 - Until the switch both index pairs hold the text (the version-1 pair grows step by step,
   the #18 pair is emptied at the switch), so the migration temporarily needs about as much
-  free space again as the #18 indexes take; a step that fails for lack of space rolls back
-  and the job is retryable after space is freed.
+  free space again as the #18 indexes take. A step that fails for lack of space
+  (SQLITE_FULL) rolls back, the partial version-1 indexes are discarded (`delete-all`,
+  cursor back to 0, searches keep the #18 indexes) so normal writes get the space back, and
+  the job ends Fatal instead of retrying into a full disk; an explicit retry after freeing
+  space starts the migration again. There is no free-space preflight: the size of the new
+  indexes is not known before they are built.
 - papersd submits one ownerless `search.rebuild` at start when the version is behind
   (idempotency key `normalize:v1`). A cancelled migration is not resubmitted automatically
   (explicit retry), like a cancelled extraction.
