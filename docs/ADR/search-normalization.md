@@ -62,6 +62,11 @@ lowercase per character) on both sides; before #91 it was ASCII case-insensitive
   `id <= normalized_through`. FTS5 `integrity-check` (rank 1), `rebuild` and `delete`
   therefore always see exactly the indexed text, at every point of the migration, and
   snippets keep reading the original projection text.
+- `cm_search_normalize_v1` bounds what one field contributes to each index at
+  `MAX_INDEXED_BYTES` (4 × `MAX_CHARS_PER_PAGE` bytes, the largest raw page the extractor
+  accepts), cut at a character boundary. NFKC can expand one scalar into many (U+FDFA into
+  18), so an accepted page could otherwise grow an order of magnitude in both indexes; text
+  past the bound is not searchable (highlights still read the original text).
 - `cm_search_normalize_v1` and `cm_search_scan_v1` are deterministic SQL functions over
   `cm_core::search::normalize` (rusqlite `functions` feature, no new crate). cm_storage
   registers them on every library connection before migrations run. A connection without
