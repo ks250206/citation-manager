@@ -1644,6 +1644,7 @@ impl Render for LibraryView {
             None
         };
         let draft_dialog = self.draft_dialog_overlay(cx);
+        self.add_sync_input(cx);
         let add_dialog = self.add_dialog_overlay(cx);
         div()
             .size_full()

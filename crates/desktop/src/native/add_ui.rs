@@ -245,9 +245,29 @@ impl LibraryView {
         }
     }
 
+    /// The field is read-only while an operation runs: what it sends was read when it
+    /// started, and a later edit would otherwise be dropped when the dialog closes.
+    pub(super) fn add_sync_input(&mut self, cx: &mut Context<Self>) {
+        let enabled = !matches!(self.add.stage, Stage::Working(_));
+        if self.add.input.read(cx).enabled != enabled {
+            self.add.input.update(cx, |input, cx| {
+                input.enabled = enabled;
+                cx.notify();
+            });
+        }
+    }
+
     /// The main button: Fetch, Add or Add PDFs.
     pub(super) fn add_primary(&mut self, cx: &mut Context<Self>) {
         if !self.add.open || matches!(self.add.stage, Stage::Working(_)) {
+            return;
+        }
+        // An unfinished IME conversion is not the text yet (as Enter, and the other forms).
+        if self.add.input.read(cx).is_composing() {
+            self.add.stage = Stage::Problem(
+                "Finish the input conversion (IME), then press the button again.".into(),
+            );
+            cx.notify();
             return;
         }
         if self.locked() || self.busy(Lane::Doi) {
