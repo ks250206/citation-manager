@@ -72,8 +72,9 @@ lowercase per character) on both sides; before #91 it was ASCII case-insensitive
   18), so an accepted page could otherwise grow an order of magnitude in both indexes; text
   past the bound is not searchable (highlights still read the original text).
   `cm_search_scan_v1` (the short-term scan, which materializes one folded copy per row of a
-  256-row chunk) has the same bound, so a scanned row never costs more than the raw text of
-  a maximal page, as the version-0 `lower()` scan already did.
+  256-row chunk) lowercases exactly the same normalized prefix, so the scan covers the same
+  text as the indexes; lowercasing grows a scalar by at most half (`İ`, 2 bytes, becomes the
+  3 bytes of `i̇`), so a scanned row costs at most 1.5 × the raw text of a maximal page.
 - `cm_search_normalize_v1` and `cm_search_scan_v1` are deterministic SQL functions over
   `cm_core::search::normalize` (rusqlite `functions` feature, no new crate). cm_storage
   registers them on every library connection before migrations run. A connection without

@@ -333,16 +333,16 @@ pub fn normalize_bounded(text: &str, max_bytes: usize) -> String {
     out
 }
 
-/// `scan_text` under the same bound as `normalize_bounded`.
+/// `scan_text` of the same prefix `normalize_bounded` keeps: the bound applies to the
+/// normalized text only, so the scan covers exactly what the indexes cover. Lowercasing then
+/// grows it by at most half (`İ` is 2 bytes and lowercases to the 3 bytes of `i̇`; no
+/// scalar's lowercase is longer relative to it), so the result stays within `max_bytes * 3 / 2`.
 pub fn scan_text_bounded(text: &str, max_bytes: usize) -> String {
     let normalized = normalize_bounded(text, max_bytes);
-    let mut out = if normalized.is_ascii() {
-        normalized.to_ascii_lowercase()
-    } else {
-        normalized.chars().flat_map(char::to_lowercase).collect()
-    };
-    truncate_at_boundary(&mut out, max_bytes);
-    out
+    if normalized.is_ascii() {
+        return normalized.to_ascii_lowercase();
+    }
+    normalized.chars().flat_map(char::to_lowercase).collect()
 }
 
 fn truncate_at_boundary(text: &mut String, max_bytes: usize) {

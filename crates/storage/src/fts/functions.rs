@@ -35,9 +35,9 @@ fn indexed_text(text: &str) -> String {
     normalize::normalize_bounded(text, MAX_INDEXED_BYTES)
 }
 
-/// `normalize::scan_text` under the same bound: the short-term scan materializes this for
-/// every row of a chunk, so a row costs no more than the raw text of a maximal page (as the
-/// version-0 `lower()` scan already did), whatever NFKC expands.
+/// `normalize::scan_text` of the same normalized prefix the indexes hold: the short-term scan
+/// materializes this for every row of a chunk, so a row costs at most 1.5 × the raw text of a
+/// maximal page (the lowercase of the bounded prefix), whatever NFKC expands.
 fn scan_text(text: &str) -> String {
     normalize::scan_text_bounded(text, MAX_INDEXED_BYTES)
 }
@@ -82,7 +82,8 @@ mod tests {
         assert!(len as usize <= MAX_INDEXED_BYTES);
         // The short-term scan folds rows under the same bound.
         let scanned = scan_text(&page);
-        assert!(scanned.len() <= MAX_INDEXED_BYTES && scanned.len() > MAX_INDEXED_BYTES - 4);
+        assert!(scanned.len() <= MAX_INDEXED_BYTES * 3 / 2);
+        assert!(scanned.len() > MAX_INDEXED_BYTES - 4);
         assert_eq!(scan_text("ＬＩ₆–ΔG"), "li6-δg");
         let len: i64 = db
             .query_row(
@@ -91,6 +92,6 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert!(len as usize <= MAX_INDEXED_BYTES);
+        assert!(len as usize <= MAX_INDEXED_BYTES * 3 / 2);
     }
 }

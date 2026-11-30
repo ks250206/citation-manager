@@ -213,3 +213,31 @@ fn bounded_normalization_stops_at_the_bound() {
     assert!(scanned.len() <= 1000 && scan_text(&text).starts_with(&scanned));
     assert_eq!(scan_text_bounded("ＬＩ₆–ΔG", 1000), "li6-δg");
 }
+
+#[test]
+fn bounded_scan_text_covers_the_whole_indexed_prefix() {
+    // Lowercasing `İ` grows it from 2 to 3 bytes: the scan keeps every character of the
+    // normalized prefix (here the trailing "xyz") rather than cutting again after lowercasing.
+    let text = "\u{337F}".repeat(320) + &"İ".repeat(70) + "xyz";
+    let indexed = normalize_bounded(&text, 4000);
+    assert!(indexed.ends_with("xyz"));
+    let scanned = scan_text_bounded(&text, 4000);
+    assert!(scanned.len() > 4000 && scanned.len() <= 4000 * 3 / 2);
+    assert!(scanned.ends_with("xyz"));
+    assert_eq!(scanned, scan_text(&indexed));
+}
+
+#[test]
+fn lowercasing_grows_a_scalar_by_at_most_half() {
+    let worst = (0..=0x10FFFFu32)
+        .filter_map(char::from_u32)
+        .map(|c| {
+            (
+                c.to_lowercase().map(char::len_utf8).sum::<usize>(),
+                c.len_utf8(),
+            )
+        })
+        .filter(|(lower, len)| lower * 2 > len * 3)
+        .count();
+    assert_eq!(worst, 0);
+}
