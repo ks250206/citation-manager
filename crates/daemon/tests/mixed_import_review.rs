@@ -221,7 +221,9 @@ fn repeated_mixed_pdf_manual_and_bibliography_reviews_release_real_slots_and_res
 fn pasted_bibliography_text_is_parsed_like_a_file_and_settles_or_reviews() {
     use cm_desktop::universal_add::{FileFacts, Settle, settle};
     let temp = tempfile::tempdir().unwrap();
-    let c = InProcessLibraryClient::start(temp.path().join("library")).unwrap();
+    // A canonical root: macOS temp dirs sit behind a symlink the library refuses.
+    let root = temp.path().canonicalize().unwrap();
+    let c = InProcessLibraryClient::start(root.join("library")).unwrap();
     let parse = |text: &str, format| {
         let ImportReply::Parsed(parsed) = imp(
             &c,
