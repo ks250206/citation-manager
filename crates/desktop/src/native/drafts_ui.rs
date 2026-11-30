@@ -276,19 +276,18 @@ impl LibraryView {
         }
         match self.keep_form_draft(cx) {
             Some(Ok(_)) => {
-                let title = match &self.editor {
-                    Some(p) => self
-                        .drafts
-                        .store
-                        .get(p.id)
-                        .map_or(p.title.clone(), |d| d.title().to_owned()),
-                    None => "the new paper".into(),
+                let message = match &self.editor {
+                    Some(p) => {
+                        let title = self
+                            .drafts
+                            .store
+                            .get(p.id)
+                            .map_or(p.title.as_str(), |d| d.title());
+                        format!("Draft of “{title}” kept — it is marked Draft in the list; return to it any time")
+                    }
+                    None => "The unsaved new paper is kept — New (or the drafts list in the status bar) brings it back".into(),
                 };
-                self.status(
-                    format!("Draft of “{title}” kept — it is marked Draft in the list; return to it any time"),
-                    false,
-                    cx,
-                );
+                self.status(message, false, cx);
                 true
             }
             Some(Err(e)) => {
