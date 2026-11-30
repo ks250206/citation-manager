@@ -1,16 +1,19 @@
-//! #21 cross search results, opening hits at the right attachment/page/characters, in-PDF
-//! find over extracted text, PDF Vim keys and `paper://` links.
+//! #21 cross search requests and replies, opening hits at the right attachment/page/
+//! characters, in-PDF find over extracted text, PDF Vim keys and `paper://` links. The #90
+//! unified search component (box, chips, grouped results) is `unified_search_ui`.
 use super::*;
 use crate::{
     deep_links::{DeepLink, Target},
     search::{
-        self as presentation, coverage_notes, find_start, focus_text, snippet_runs, source_label,
+        self as presentation, find_start, focus_text,
+        unified::{ChipKind, Grouped, Incremental, RowKey, SearchHistory, SearchSpec},
     },
 };
 use cm_protocol::search::{
     ExtractionState, FulltextReply, FulltextRequest, PageTextRequest, SearchCoverage, SearchHit,
-    SearchPage, SearchReply, SearchRequest, ShortTermScope, UnsearchedScope,
+    SearchPage, SearchReply, SearchRequest, ShortTermScope,
 };
+use std::collections::HashSet;
 
 /// Stored-text reads per find (50 pages each) before reporting a partial result.
 const MAX_FIND_CALLS: u32 = 40;
@@ -39,7 +42,22 @@ pub(super) struct OpenTarget {
 /// A query error message with its suggested corrections `(start, end, replacement)`.
 pub(super) type QueryError = (String, Vec<(usize, usize, String)>);
 
+/// #90 why the results show no hits yet (besides "no results in the searched areas").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Waiting {
+    None,
+    /// Typing: the search runs after the quiet time.
+    Typing,
+    /// 1–2 character terms: they run on ↩ only.
+    ShortTerms(Vec<String>),
+    /// The DSL does not parse yet: ↩ shows what to fix.
+    Incomplete,
+    /// No paper matches the chips the DSL cannot say (Type / Author / No PDF).
+    NoPapers,
+}
+
 pub(super) struct SearchState {
+    /// The active Search tab shows the results pane (its query has text), not the table.
     pub fulltext: bool,
     pub request: Option<SearchRequest>,
     pub hits: Vec<SearchHit>,
@@ -53,9 +71,35 @@ pub(super) struct SearchState {
     pub seq: u64,
     /// The query text exactly as sent (trimmed); correction offsets refer to it.
     pub sent_query: String,
+    /// #90 the query in the header box (text, target, chips) of the active Search tab.
+    pub spec: SearchSpec,
+    /// The query was run with ↩ (short terms included); chip / target changes keep that.
+    pub confirmed: bool,
+    /// Debounce and staleness: a reply is shown only for the current generation.
+    pub inc: Incremental,
+    pub waiting: Waiting,
+    /// A prefilter was cut to the papers the service accepts (said above the results).
+    pub narrowed: Option<String>,
+    /// The full-text request waiting for its prefilter's papers, with its generation.
+    pub prefilter: Option<(u64, SearchRequest)>,
+    pub grouped: Grouped,
+    /// The keyboard cursor in the results (an ID, never a row number).
+    pub cursor: Option<RowKey>,
+    /// Papers whose page hits are all shown.
+    pub expanded: HashSet<PaperId>,
+    pub scroll: ScrollHandle,
+    /// Scroll offset to restore once a tab's results are back.
+    pub restore_scroll: Option<f32>,
+    pub results_focus: FocusHandle,
+    /// The typed chip being edited (Year, Type, Author) and its field.
+    pub chip_edit: Option<ChipKind>,
+    pub chip_input: Entity<TextInput>,
+    pub chip_error: Option<String>,
+    /// Searches run on this computer (saved with the window session, clearable).
+    pub history: SearchHistory,
 }
 impl SearchState {
-    pub fn new() -> Self {
+    pub fn new(cx: &mut Context<LibraryView>) -> Self {
         Self {
             fulltext: false,
             request: None,
@@ -68,7 +112,38 @@ impl SearchState {
             open: None,
             seq: 0,
             sent_query: String::new(),
+            spec: SearchSpec::default(),
+            confirmed: false,
+            inc: Incremental::default(),
+            waiting: Waiting::None,
+            narrowed: None,
+            prefilter: None,
+            grouped: Grouped::default(),
+            cursor: None,
+            expanded: HashSet::new(),
+            scroll: ScrollHandle::new(),
+            restore_scroll: None,
+            results_focus: cx.focus_handle(),
+            chip_edit: None,
+            chip_input: cx.new(|cx| TextInput::new("2018..2024", cx)),
+            chip_error: None,
+            history: SearchHistory::default(),
         }
+    }
+    /// Forget the shown results (a new query, scope or tab): nothing of another query stays.
+    pub fn clear_results(&mut self) {
+        self.request = None;
+        self.next = None;
+        self.total = 0;
+        self.hits.clear();
+        self.grouped = Grouped::default();
+        self.errors.clear();
+        self.coverage = None;
+        self.loading = false;
+        self.narrowed = None;
+        self.prefilter = None;
+        self.waiting = Waiting::None;
+        self.sent_query.clear();
     }
 }
 
@@ -110,10 +185,12 @@ impl FindState {
 }
 
 impl LibraryView {
-    fn search_send(&mut self, request: SearchRequest, more: bool) {
+    /// Send a full-text request. A new search (`!more`) answers the current generation, so
+    /// any later change drops its reply; "load more" continues the shown one.
+    pub(super) fn search_send(&mut self, request: SearchRequest, more: bool) {
         let sender = self.sender.clone();
         if !more {
-            self.find_search.seq += 1;
+            self.find_search.seq = self.find_search.inc.generation();
             self.find_search.next = None;
             self.find_search.total = 0;
         }
@@ -137,65 +214,19 @@ impl LibraryView {
             self.error = true;
         }
     }
-    /// Run a full-text search for the search field within the current sidebar scope.
-    pub(super) fn run_fulltext(&mut self, cx: &mut Context<Self>) {
-        let query = self.search.read(cx).content.trim().to_owned();
-        if query.is_empty() {
-            self.status(
-                "Type something to search titles, abstracts, notes and PDF text",
-                false,
-                cx,
-            );
-            return;
-        }
-        let filter = &self.library.query.filter;
-        let request = presentation::request(
-            &query,
-            filter.collection,
-            filter.visibility == PaperVisibility::Deleted,
-            false,
-        );
-        self.find_search.hits.clear();
-        self.find_search.errors.clear();
-        self.find_search.coverage = None;
-        self.find_search.sent_query = query.clone();
-        self.search_send(request, false);
-        self.status(format!("Searching for “{query}”…"), false, cx);
-    }
-    /// #106 send a view's own full-text search again from its first page (a tab switch
-    /// found another view's results in the shared state).
-    pub(super) fn rerun_fulltext(&mut self, request: SearchRequest, cx: &mut Context<Self>) {
-        self.find_search.hits.clear();
-        self.find_search.errors.clear();
-        self.find_search.coverage = None;
-        self.find_search.sent_query = request.query.clone();
-        self.search_send(presentation::first_page(&request), false);
-        cx.notify();
-    }
-    /// #106 forget the shared full-text results (the active view has run no search), and
-    /// drop any reply still on its way.
-    pub(super) fn clear_fulltext(&mut self) {
-        self.find_search.seq += 1;
-        self.find_search.request = None;
-        self.find_search.next = None;
-        self.find_search.total = 0;
-        self.find_search.hits.clear();
-        self.find_search.errors.clear();
-        self.find_search.coverage = None;
-        self.find_search.loading = false;
-        self.find_search.sent_query.clear();
-    }
-    fn load_more(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load_more(&mut self, cx: &mut Context<Self>) {
         if let Some(next) = self.find_search.next.clone() {
             self.search_send(next, true);
             cx.notify();
         }
     }
-    fn search_all_pages(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn search_all_pages(&mut self, cx: &mut Context<Self>) {
         if let Some(mut request) = self.find_search.request.clone() {
             request.short_term_scope = ShortTermScope::AllPages;
             request.cursor = None;
+            self.find_search.inc.now();
             self.find_search.hits.clear();
+            self.find_search.grouped = Grouped::default();
             self.find_search.coverage = None;
             self.search_send(request, false);
             cx.notify();
@@ -207,8 +238,10 @@ impl LibraryView {
         result: Result<SearchReply, ServiceError>,
         cx: &mut Context<Self>,
     ) {
+        // #90 only the latest query in the latest scope: a reply for a generation that was
+        // superseded (typing, a chip, the scope, another tab) is dropped.
         if let SearchOp::Results(_, seq) = op
-            && seq != self.find_search.seq
+            && (seq != self.find_search.seq || !self.find_search.inc.is_current(seq))
         {
             return;
         }
@@ -225,6 +258,12 @@ impl LibraryView {
                     self.find_search.hits.clear();
                 }
                 self.find_search.hits.extend(hits);
+                self.find_search.grouped = Grouped::group(&self.find_search.hits);
+                if let Some(offset) = self.find_search.restore_scroll.take() {
+                    self.find_search
+                        .scroll
+                        .set_offset(point(px(0.), px(-offset)));
+                }
                 self.find_search.total = total_hits;
                 let cursor = next_page.or(coverage.continuation);
                 self.find_search.next = cursor.and_then(|c| {
@@ -242,6 +281,7 @@ impl LibraryView {
             }
             (SearchOp::Results(..), Ok(SearchReply::Invalid(errors))) => {
                 self.find_search.hits.clear();
+                self.find_search.grouped = Grouped::default();
                 self.find_search.next = None;
                 self.find_search.total = 0;
                 self.find_search.coverage = None;
@@ -273,7 +313,7 @@ impl LibraryView {
         cx.notify();
     }
     /// Apply a parser correction to the query (byte range into the original text).
-    fn apply_correction(
+    pub(super) fn apply_correction(
         &mut self,
         start: usize,
         end: usize,
@@ -289,7 +329,7 @@ impl LibraryView {
         {
             let fixed = format!("{}{}{}", &query[..start], replacement, &query[end..]);
             self.search.update(cx, |f, cx| f.set_text(fixed, cx));
-            self.run_fulltext(cx);
+            self.header_search(cx);
         }
     }
     /// Open a hit (or a deep link): load the paper, then its attachment and page.
@@ -351,7 +391,9 @@ impl LibraryView {
         }
         cx.notify();
     }
-    fn open_hit(&mut self, hit: &SearchHit, cx: &mut Context<Self>) {
+    pub(super) fn open_hit(&mut self, hit: &SearchHit, cx: &mut Context<Self>) {
+        // #90 a search that led somewhere is worth remembering (typing alone is not).
+        self.remember_search();
         self.open_target(
             OpenTarget {
                 paper: hit.paper_id,
@@ -559,11 +601,11 @@ impl LibraryView {
         self.find.attachment = None;
         self.find.loaded_only = false;
     }
-    /// Where keyboard focus goes on the Library screen: the table, or the root while the
-    /// full-text results (which have no table) are shown.
+    /// Where keyboard focus goes on the Library screen: the table, or the results list while
+    /// the full-text results are shown.
     pub(super) fn list_focus(&self) -> FocusHandle {
         if self.find_search.fulltext {
-            self.focus.clone()
+            self.find_search.results_focus.clone()
         } else {
             self.table_focus.clone()
         }
@@ -660,167 +702,6 @@ impl LibraryView {
             cx.stop_propagation();
             cx.notify();
         }
-    }
-
-    /// Full-text results replacing the paper table.
-    pub(super) fn search_results(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut list = div()
-            .id("search-results")
-            .flex_1()
-            .min_h_0()
-            .mx_3()
-            .mb_2()
-            .p_2()
-            .rounded(px(RADIUS.md))
-            .border_1()
-            .border_color(rgb(tok().border))
-            .bg(rgb(tok().surface))
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_2();
-        if self.find_search.loading && self.find_search.hits.is_empty() {
-            return list.child(hint("Searching…"));
-        }
-        for (i, (message, corrections)) in self.find_search.errors.iter().enumerate() {
-            list = list.child(
-                div()
-                    .p_2()
-                    .rounded(px(RADIUS.md))
-                    .bg(rgb(tok().error_bg))
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_color(rgb(tok().error_text))
-                            .child(message.clone()),
-                    )
-                    .children(corrections.iter().enumerate().map(|(j, (s, e, r))| {
-                        let (s, e, r) = (*s, *e, r.clone());
-                        button(("search-fix", i * 100 + j), format!("Use “{r}”"), true).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.apply_correction(s, e, r.clone(), cx)
-                            }),
-                        )
-                    })),
-            );
-        }
-        if let Some(coverage) = &self.find_search.coverage {
-            for note in coverage_notes(coverage) {
-                list = list.child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded(px(RADIUS.md))
-                        .bg(rgb(tok().warn_bg))
-                        .text_size(px(dims().font_small))
-                        .child(note),
-                );
-            }
-            if coverage
-                .unsearched
-                .contains(&UnsearchedScope::PdfPagesForShortTerms)
-            {
-                list = list.child(
-                    div().child(
-                        button("search-all-pages", "Search all PDF pages too", true)
-                            .on_click(cx.listener(|this, _, _, cx| this.search_all_pages(cx))),
-                    ),
-                );
-            }
-        }
-        if self.find_search.hits.is_empty()
-            && self.find_search.errors.is_empty()
-            && self.find_search.coverage.is_some()
-        {
-            list = list.child(hint("No results in the searched areas."));
-        }
-        for (i, hit) in self.find_search.hits.iter().enumerate() {
-            let item = hit.clone();
-            let link = DeepLink {
-                paper: hit.paper_id,
-                target: match (hit.attachment_id, hit.page_index) {
-                    (Some(a), Some(p)) => Target::Page(a, p),
-                    (Some(a), None) => Target::Attachment(a),
-                    _ => Target::Paper,
-                },
-            }
-            .to_string();
-            list = list.child(
-                div()
-                    .id(("search-hit", i))
-                    .p_2()
-                    .rounded(px(RADIUS.md))
-                    .border_1()
-                    .border_color(rgb(tok().border))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(tok().hover)))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_hit(&item, cx)))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .whitespace_nowrap()
-                                    .child(hit.paper_title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .px_2()
-                                    .rounded(px(RADIUS.md))
-                                    .bg(rgb(tok().sidebar))
-                                    .text_size(px(dims().font_caption))
-                                    .child(source_label(hit)),
-                            )
-                            .when(hit.deleted, |el| el.child(hint("in Trash")))
-                            .child(button(("search-link", i), "Copy link", true).on_click(
-                                cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
-                                    this.toast(ToastKind::Success, "Copied link", None, cx);
-                                    this.status(format!("Copied {link}"), false, cx);
-                                }),
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .text_size(px(dims().font_small))
-                            .text_color(rgb(tok().muted))
-                            .children(snippet_runs(&hit.snippet, &hit.highlights).into_iter().map(
-                                |(text, marked)| {
-                                    div()
-                                        .when(marked, |el| {
-                                            el.bg(rgb(tok().match_bg)).text_color(rgb(tok().text))
-                                        })
-                                        .child(text.replace(['\r', '\n'], " "))
-                                },
-                            )),
-                    ),
-            );
-        }
-        if self.find_search.next.is_some() {
-            list = list.child(
-                div().child(
-                    button("search-more", "Load more", !self.find_search.loading)
-                        .on_click(cx.listener(|this, _, _, cx| this.load_more(cx))),
-                ),
-            );
-        }
-        list
     }
 }
 

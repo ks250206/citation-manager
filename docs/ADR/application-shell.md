@@ -488,3 +488,53 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   その起動中の下書きはメモリだけに置く。形の合わない項目・重複は捨てて件数を通知する。
 - **範囲外:** 終了時の確認ダイアログ、複数ウィンドウ間での下書きの同期、ライブラリのバックアップへの同梱（UI 設定と
   同じく含めない）。
+
+## 18. M6-7（#90）統一検索
+
+純粋なロジックは `cm_desktop::search::unified`（テスト: `crates/desktop/tests/unified_search.rs`）、GPUI 側は
+`native/unified_search_ui.rs`（ヘッダーの検索欄・チップ・結果）と `native/search_ui.rs`（要求の送受信・ヒットを
+開く処理・PDF 内検索）。daemon / IPC / ストレージは変えていない（`cm_protocol::search` に #46 のパーサ
+`query` の再エクスポートを足しただけ）。
+
+- **一つの検索欄:** ヘッダー①の欄が唯一の入口。Search タブにあった Author / Year / Type 欄と「Full text」切替は
+  なくなり、Search タブの上部は対象の切替（All / Papers / PDF text / Notes）、フィルタチップ、「+ Filter」、
+  スコープの表示（「Searching in Reading list · Search the whole library instead」）になった。
+- **何で検索するか:** 文字があれば #18 の全文検索 1 回（対象は `SearchRequest::sources`）。文字がなければ
+  チップに合う範囲の文献一覧（従来の表、`LibraryQuery`）。チップのうち DSL で書けるもの（年・PDF あり・タグ・
+  コレクション）は DSL の句として付け足し、書けないもの（Type・Author・PDF なし）は先に一覧の問い合わせで
+  文献 ID を求め（上限 500、`SearchRequest::papers`）その中だけを検索する。0 件なら検索を送らず「該当なし」と
+  表示し、全ライブラリに広げない。500 を超えたら最初の 500 件だけを検索したことを結果の上に明示する。
+  コレクションのチップは全ライブラリでは ID、別のコレクションのスコープ内では名前（`collection:"…"`、
+  曖昧な名前はサービスの診断を表示）で指定する。
+- **DSL:** 入力はそのまま #46 の DSL として送る（上級者は `tag:` `year:` `doi:` `collection:` `has:pdf` を
+  直接書ける）。チップは入力欄の文字を書き換えない。訂正候補は入力欄の文字の範囲だけに適用する。
+- **インクリメンタル検索:** 入力のたびに世代（`Incremental`）を進め、最後の入力から 200 ms 静かになったら
+  送る。表示中の結果は入力した時点で消し、返ってきた結果は現在の世代のものだけを表示する（入力・チップ・対象・
+  スコープ・タブの切替で前の要求の返答は捨てる。daemon 側に取り消しの IPC はないので、要求自体は
+  `timeout_ms` の範囲で終わる）。IME 変換中は数えない。1〜2 文字の語（`TRIGRAM_MIN_SCALARS` 未満、サービスが
+  有界の走査をする語）を含む場合と DSL が未完成な場合は自動では送らず、↩（または「Search now」）で送る。
+  ↩ で実行した検索は、チップや対象を変えても短い語を含めて再実行する。
+- **結果:** 種類ごとの節（Papers・PDF text・Notes）に分け、PDF のページヒットは文献ごとに 1 件にまとめて
+  最初の 2 ページと「N more pages」を表示する（展開でページ番号つきの全ページ）。キーボードは結果の中で
+  ↑↓（検索欄から ↓ で入り、先頭で ↑ で欄へ戻る）、→ / ← で展開 / 折りたたみ、↩ で開く（メタデータは文献、
+  ページはその PDF のそのページ（従来の #21 の挙動）、ノートはその注釈、まとめた行は最も順位の高いページ）。
+  カーソルは行番号ではなく `RowKey`（文献・ページ・注釈の ID）で持つ。ワイヤーフレーム（search.svg）は
+  文献ごとの束で描いたが、種類ごとに分ける方を採った（対象の切替と同じ区分で、ページの束は節の中で文献ごと）。
+- **スコープ:** `ScopeChip { local, all }`。`local` はアクティブな一覧 / 検索タブのスコープ（それ以外は全
+  ライブラリ）、⇧⌘F / チップのクリックで全ライブラリと行き来する。全ライブラリへ切り替えた Search タブは
+  元のコレクションを覚えていて「Back to Reading list」で戻れる。切り替えると欄の検索をそのスコープの Search
+  タブで実行し直し、別のスコープの結果は表示しない。
+- **Search タブの表示状態（M6-11 との契約）:** `SearchViewState { spec, cursor, expanded, scroll }`
+  （serde、`deny_unknown_fields`）。シェルは Search オブジェクトごとに持ち、タブの切替と戻る / 進むで条件・
+  カーソル・展開・スクロール位置を戻す。結果そのものは保存せず、表示したときに検索し直す（同じ要求の結果が
+  まだ表示中ならそのまま使う）。M6-11 はこれを `SavedTab` の追加フィールドとして保存する。
+- **検索履歴:** ↩ で実行した検索と、ヒットを開いた検索だけを記録する（打鍵ごとには記録しない）。新しい順に
+  最大 20 件、`ui-session.json` の `search_history`（空なら書かない）。この ADR の「ID だけ」の例外で、
+  入力した文字とチップの名前を含む。ローカルだけに置き、ヘッダーの時計アイコンのメニューと
+  「Clear Search History」（`search.clear_history`）で消せる。
+- **コマンド:** `search.run`、`search.target_*`（4 つ）、`search.add_filter`、`search.history`、
+  `search.clear_history`、`search.next_hit` / `previous_hit` / `open_hit` / `expand_hit` / `collapse_hit`。
+  キーは `SearchResults` コンテキストの ↑↓←→↩ と、`SearchBox`（検索欄の外枠）の ↓ だけで、入力欄そのものの
+  キーは奪わない。`search.focus` の説明を「検索欄（文献・PDF 本文・ノート）」に改め、`search.full_text` は
+  欄にフォーカスして対象を All にする操作になった。
+- **ネットワーク:** 検索はローカルの daemon だけに問い合わせる。外部への通信は追加していない。

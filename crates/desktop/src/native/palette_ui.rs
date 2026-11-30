@@ -2,7 +2,8 @@
 use super::*;
 use crate::{
     commands::{
-        Invocation, Target, api_ids, ids, pdf_ids as pdf, shell_ids as sh, workbench_ids as wb,
+        Invocation, Target, api_ids, ids, pdf_ids as pdf, search_ids as sid, shell_ids as sh,
+        workbench_ids as wb,
     },
     keymap::{self, InputState, KeyStroke, Mode, Resolution},
     palette,
@@ -98,6 +99,20 @@ pub(super) const CONNECTED: &[&str] = &[
     wb::RENAME_COLLECTION,
     wb::NEW_SUBCOLLECTION,
     pdf::COPY_SELECTION,
+    // #90 the unified search component.
+    sid::RUN,
+    sid::TARGET_ALL,
+    sid::TARGET_PAPERS,
+    sid::TARGET_PDF_TEXT,
+    sid::TARGET_NOTES,
+    sid::ADD_FILTER,
+    sid::HISTORY,
+    sid::CLEAR_HISTORY,
+    sid::NEXT_HIT,
+    sid::PREVIOUS_HIT,
+    sid::OPEN_HIT,
+    sid::EXPAND_HIT,
+    sid::COLLAPSE_HIT,
     // #89 drafts.
     crate::commands::draft_ids::SAVE,
     crate::commands::draft_ids::DISCARD,
@@ -380,9 +395,50 @@ impl LibraryView {
                 self.open_menu(kind, at, window, cx);
             }
             sh::SEARCH_ALL => {
-                self.shell.search_all = true;
-                self.search.focus_handle(cx).focus(window, cx);
+                if !self.shell.search_scope.all {
+                    self.toggle_search_all(window, cx);
+                } else {
+                    self.search.focus_handle(cx).focus(window, cx);
+                }
             }
+            // #90 the unified search component.
+            sid::RUN => {
+                self.search.focus_handle(cx).focus(window, cx);
+                self.header_search(cx);
+            }
+            sid::TARGET_ALL | sid::TARGET_PAPERS | sid::TARGET_PDF_TEXT | sid::TARGET_NOTES => {
+                use crate::search::unified::Target as T;
+                let target = match id {
+                    sid::TARGET_ALL => T::All,
+                    sid::TARGET_PAPERS => T::Papers,
+                    sid::TARGET_PDF_TEXT => T::PdfText,
+                    _ => T::Notes,
+                };
+                if self.find_search.spec.target == target {
+                    self.search.focus_handle(cx).focus(window, cx);
+                }
+                self.find_search.spec.text = self.search.read(cx).content.to_string();
+                self.set_search_target(target, cx);
+            }
+            sid::ADD_FILTER => {
+                if !matches!(self.shell.active(), crate::shell::ObjectRef::Search(_)) {
+                    self.find_search.spec.text = self.search.read(cx).content.to_string();
+                    self.run_search(cx);
+                }
+                let at = point(px(320.), px(dims().toolbar_height * 3.));
+                self.open_menu(menu_ui::MenuKind::SearchFilter, at, window, cx);
+            }
+            sid::HISTORY => {
+                let at = point(
+                    window.viewport_size().width / 2. - px(120.),
+                    px(dims().toolbar_height + 4.),
+                );
+                self.open_menu(menu_ui::MenuKind::SearchHistory, at, window, cx);
+            }
+            sid::CLEAR_HISTORY => self.clear_search_history(cx),
+            sid::NEXT_HIT | sid::PREVIOUS_HIT => self.search_step(id == sid::NEXT_HIT, window, cx),
+            sid::OPEN_HIT => self.search_open_cursor(cx),
+            sid::EXPAND_HIT | sid::COLLAPSE_HIT => self.search_expand(id == sid::EXPAND_HIT, cx),
             sh::CLOSE_TAB => self.close_active_tab(cx),
             sh::REOPEN_TAB => self.reopen_tab(cx),
             sh::NEXT_TAB | sh::PREVIOUS_TAB => {
@@ -543,11 +599,18 @@ impl LibraryView {
                 self.persist(cx);
             }
             pdf::FULL_TEXT => {
-                self.show(Screen::Library, window, cx);
-                self.find_search.fulltext = true;
+                // #90 one search box for everything: it searches papers, PDF text and notes.
+                self.find_search.spec.text = self.search.read(cx).content.to_string();
+                if self.find_search.spec.target != crate::search::unified::Target::All {
+                    self.set_search_target(crate::search::unified::Target::All, cx);
+                }
                 self.focus_layout = (self.screen, self.settings.details_tab.clone());
                 self.search.focus_handle(cx).focus(window, cx);
-                self.status("Full-text search: type and press ↩", false, cx);
+                self.status(
+                    "Search papers, PDF text and notes: type, ↩ for short terms",
+                    false,
+                    cx,
+                );
             }
             pdf::COPY_LINK => self.copy_link(cx),
             pdf::OPEN_LINK => {

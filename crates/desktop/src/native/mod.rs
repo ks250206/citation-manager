@@ -29,12 +29,13 @@ mod search_ui;
 mod settings_ui;
 mod shell_ui;
 pub(crate) mod text_input;
+mod unified_search_ui;
 use self::text_input::TextInput;
 #[allow(unused_imports)]
 use crate::ui::components::{
     Button, Crumb, Edge, MenuEvent, MenuKey, Tip, ToastEvent, Variant, WithTip, breadcrumb, button,
-    checkbox, combobox, context_menu, dialog_panel, dialog_scrim, dims, empty_state, hint, icon,
-    icon_button, kbd, line, list_icon_item, list_item, loading_inline, loading_state,
+    checkbox, combobox, context_menu, dialog_panel, dialog_scrim, dims, empty_state, filter_chip,
+    hint, icon, icon_button, kbd, line, list_icon_item, list_item, loading_inline, loading_state,
     primary_button, section_header, segmented, shadow_of, tab, tab_list, text_field, toast_stack,
     tok, toolbar, toolbar_separator, tree, tree_item, with_key_hints,
 };
@@ -105,6 +106,11 @@ actions!(
         NextRegion,
         PreviousRegion,
         OpenPaperTab,
+        SearchNextHit,
+        SearchPreviousHit,
+        SearchOpenHit,
+        SearchExpandHit,
+        SearchCollapseHit,
     ]
 );
 enum Event {
@@ -153,6 +159,8 @@ enum Event {
     ),
     /// #106 window session, restore checks and note tabs (bypass the lanes).
     Shell(Box<shell_ui::ShellReply>),
+    /// #90 the papers a search's Type / Author / No PDF chips allow, for one generation.
+    SearchPrefilter(u64, Result<LibraryPage, ServiceError>),
     /// #89 the drafts file and the reads / saves of draft actions (bypass the lanes; the
     /// message's ticket is the draft request's serial).
     Draft(Box<drafts_ui::DraftReply>),
@@ -182,10 +190,6 @@ struct LibraryView {
     draft: PaperDraft,
     fields: Vec<Entity<TextInput>>,
     search: Entity<TextInput>,
-    author: Entity<TextInput>,
-    year_from: Entity<TextInput>,
-    year_to: Entity<TextInput>,
-    paper_type: Entity<TextInput>,
     name: Entity<TextInput>,
     doi: Entity<TextInput>,
     focus: FocusHandle,
@@ -261,9 +265,6 @@ struct LibraryView {
     membership_for: Option<PaperId>,
     /// #88 shortcut text for tooltips, menus and the palette (keymap + key mode).
     hints: std::cell::RefCell<std::rc::Rc<crate::ui::shortcuts::KeyHints>>,
-    /// #88 the year filters hold something that is not a number (a ring on both fields;
-    /// the status bar says why).
-    year_error: bool,
     /// #88 notifications for finished operations, with the undo of reversible ones.
     toasts: crate::ui::toast::Toasts<Undo>,
     /// The single-paper Trash / Restore in flight on the editor lane: (paper, moved to Trash).
@@ -319,11 +320,12 @@ impl LibraryView {
             editor: None,
             draft: PaperDraft::default(),
             fields,
-            search: cx.new(|cx| TextInput::new("Search papers: title, author, DOI…", cx)),
-            author: cx.new(|cx| TextInput::new("Author", cx)),
-            year_from: cx.new(|cx| TextInput::new("From year", cx)),
-            year_to: cx.new(|cx| TextInput::new("To year", cx)),
-            paper_type: cx.new(|cx| TextInput::new("Exact type", cx)),
+            search: cx.new(|cx| {
+                TextInput::new(
+                    "Search papers, PDF text and notes… (tag: year: has:pdf)",
+                    cx,
+                )
+            }),
             name: cx.new(|cx| TextInput::new("Collection or tag name", cx)),
             doi: cx.new(|cx| TextInput::new("DOI or doi.org URL", cx)),
             focus: cx.focus_handle(),
@@ -385,7 +387,7 @@ impl LibraryView {
             viewer: None,
             retired_images: Vec::new(),
             ann: annotations_ui::AnnotationState::new(cx),
-            find_search: search_ui::SearchState::new(),
+            find_search: search_ui::SearchState::new(cx),
             find: search_ui::FindState::new(cx),
             pdf_export: Default::default(),
             pending_jump: None,
@@ -402,7 +404,6 @@ impl LibraryView {
                 crate::ui::shortcuts::KeyHints::defaults(),
             )),
             toasts: Default::default(),
-            year_error: false,
             lifecycle_toast: None,
             bulk_undo: None,
             shell: shell_ui::ShellState::new(cx),
@@ -462,23 +463,22 @@ impl LibraryView {
             })
             .detach();
         }
-        // #106 the header search box opens (or reuses) the Search tab for its scope; the
-        // other conditions refine the search shown.
+        // #106 / #90 the header search box searches as you type (in the Search tab for its
+        // scope); ↩ runs it at once, short terms included.
         cx.subscribe(&view.search, |this, _, _: &text_input::Submitted, cx| {
             this.header_search(cx)
         })
         .detach();
-        for field in [
-            &view.author,
-            &view.year_from,
-            &view.year_to,
-            &view.paper_type,
-        ] {
-            cx.subscribe(field, |this, _, _: &text_input::Submitted, cx| {
-                this.search_or_filter(cx)
-            })
-            .detach();
-        }
+        cx.subscribe(&view.search, |this, _, _: &text_input::Edited, cx| {
+            this.search_edited(cx)
+        })
+        .detach();
+        cx.subscribe_in(
+            &view.find_search.chip_input,
+            window,
+            |this, _, _: &text_input::Submitted, window, cx| this.commit_search_chip(window, cx),
+        )
+        .detach();
         cx.subscribe(&view.doi, |this, _, _: &text_input::Submitted, cx| {
             this.lookup_doi(cx)
         })
@@ -530,6 +530,7 @@ impl LibraryView {
                             cx.notify();
                         }
                         view.save_session_if_due();
+                        view.search_tick(cx);
                         view.save_drafts_if_due();
                         view.release_page_memory(cx);
                     })
@@ -629,6 +630,10 @@ impl LibraryView {
             }
             Event::Shell(reply) => {
                 self.shell_reply(*reply, cx);
+                return;
+            }
+            Event::SearchPrefilter(generation, result) => {
+                self.prefilter_reply(generation, result, cx);
                 return;
             }
             Event::Draft(reply) => {
@@ -855,6 +860,7 @@ impl LibraryView {
             | Event::Find(..)
             | Event::PdfExport(..)
             | Event::Shell(..)
+            | Event::SearchPrefilter(..)
             | Event::Draft(..) => (),
         }
         self.lock_fields(cx);
@@ -876,9 +882,11 @@ impl LibraryView {
     }
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.reload_list(cx);
-        // Full-text results follow the sidebar scope (collection / Trash) too.
+        // Full-text results are searched again too (an edit may change them), keeping the
+        // place in the list.
         if self.find_search.fulltext && self.find_search.request.is_some() {
-            self.run_fulltext(cx);
+            self.find_search.restore_scroll = Some(-f32::from(self.find_search.scroll.offset().y));
+            self.execute_search(cx);
         }
         cx.notify();
     }
@@ -1104,7 +1112,11 @@ impl LibraryView {
     /// visible, so no screen changes.
     fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
         self.resolver.reset();
-        self.shell.search_all = false;
+        // ⌘F searches the place being browsed (a whole-library switch is undone).
+        if self.shell.search_scope.all {
+            self.shell.search_scope.reset();
+            self.rescope_search(cx);
+        }
         self.focus_layout = (self.screen, self.settings.details_tab.clone());
         self.search.focus_handle(cx).focus(window, cx);
         cx.notify();
@@ -1549,10 +1561,23 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &SearchAll, w, cx| {
                 let focused = this.search.focus_handle(cx).is_focused(w);
                 // In the box, ⇧⌘F goes back to the current collection.
-                this.shell.search_all = !(focused && this.shell.search_all);
-                this.search.focus_handle(cx).focus(w, cx);
+                if focused || !this.shell.search_scope.all {
+                    this.toggle_search_all(w, cx);
+                } else {
+                    this.search.focus_handle(cx).focus(w, cx);
+                }
                 cx.notify();
             }))
+            // #90 the search results (and ↓ from the search box).
+            .on_action(cx.listener(|this, _: &SearchNextHit, w, cx| this.search_step(true, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &SearchPreviousHit, w, cx| this.search_step(false, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &SearchOpenHit, _, cx| this.search_open_cursor(cx)))
+            .on_action(cx.listener(|this, _: &SearchExpandHit, _, cx| this.search_expand(true, cx)))
+            .on_action(
+                cx.listener(|this, _: &SearchCollapseHit, _, cx| this.search_expand(false, cx)),
+            )
             .on_action(cx.listener(|this, _: &HistoryBack, w, cx| this.history_step(false, w, cx)))
             .on_action(
                 cx.listener(|this, _: &HistoryForward, w, cx| this.history_step(true, w, cx)),
@@ -1692,6 +1717,11 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::NextRegion => KeyBinding::new(k, NextRegion, c),
                 Bound::PreviousRegion => KeyBinding::new(k, PreviousRegion, c),
                 Bound::OpenPaperTab => KeyBinding::new(k, OpenPaperTab, c),
+                Bound::SearchNextHit => KeyBinding::new(k, SearchNextHit, c),
+                Bound::SearchPreviousHit => KeyBinding::new(k, SearchPreviousHit, c),
+                Bound::SearchOpenHit => KeyBinding::new(k, SearchOpenHit, c),
+                Bound::SearchExpandHit => KeyBinding::new(k, SearchExpandHit, c),
+                Bound::SearchCollapseHit => KeyBinding::new(k, SearchCollapseHit, c),
             }
         })
         .collect()

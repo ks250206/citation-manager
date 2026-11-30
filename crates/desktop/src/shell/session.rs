@@ -2,14 +2,17 @@
 //! tabs and back/forward history ([`SessionSnapshot`]), Recents, Favorites, the collapsed
 //! collections of the tree, the selection of each open list and the pane state.
 //!
-//! Private UI state, never library data: IDs only (no titles, query text or paths), written
-//! by the worker under the settings' private-file rules, left out of library backups.
+//! Private UI state, never library data: IDs only (no titles or paths), written by the
+//! worker under the settings' private-file rules, left out of library backups. The one
+//! exception is #90's search history (queries the user ran and their chip names), which the
+//! ADR puts here as local-only and clearable; it is omitted from the file while empty.
 //! Restoring reads the file and asks the host which objects still exist; it never fetches
 //! from the network, never writes and never renders (ADR §6.5, §10). Anything it cannot
 //! use falls back to the Library and is reported once.
 use super::{
     ObjectRef, RestoreNotice, SNAPSHOT_VERSION, Scope, SessionSnapshot, Workspace, layout,
 };
+use crate::search::unified::SearchHistory;
 use cm_protocol::domain::{CollectionId, PaperId};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -189,6 +192,9 @@ pub struct UiSession {
     pub selections: Vec<SavedSelection>,
     #[serde(default)]
     pub panes: SavedPanes,
+    /// #90 searches run on this computer, newest first (cleared by "Clear Search History").
+    #[serde(default, skip_serializing_if = "SearchHistory::is_empty")]
+    pub search_history: SearchHistory,
 }
 
 impl Default for UiSession {
@@ -201,6 +207,7 @@ impl Default for UiSession {
             collapsed: vec![],
             selections: vec![],
             panes: SavedPanes::default(),
+            search_history: SearchHistory::default(),
         }
     }
 }
@@ -254,6 +261,7 @@ impl UiSession {
         for s in &mut session.selections {
             s.papers.truncate(MAX_SAVED_SELECTION);
         }
+        session.search_history = std::mem::take(&mut session.search_history).sanitized();
         Ok(session)
     }
     /// The text the worker stores.
@@ -344,6 +352,8 @@ pub struct RestoredSession {
     pub collapsed: HashSet<CollectionId>,
     pub selections: Vec<SavedSelection>,
     pub panes: SavedPanes,
+    /// #90 kept as saved (it refers to no object that could have gone).
+    pub search_history: SearchHistory,
     pub notices: Vec<SessionNotice>,
 }
 
@@ -357,6 +367,7 @@ impl RestoredSession {
             collapsed: HashSet::new(),
             selections: vec![],
             panes: SavedPanes::default(),
+            search_history: SearchHistory::default(),
             notices: error.map(SessionNotice::Unreadable).into_iter().collect(),
         }
     }
@@ -426,6 +437,7 @@ pub fn restore(
         collapsed,
         selections,
         panes: session.panes,
+        search_history: session.search_history.clone(),
         notices,
     }
 }

@@ -12,6 +12,7 @@ mod drafts;
 mod library;
 mod pdf;
 mod pdf_export;
+mod search;
 mod shell;
 mod workbench;
 
@@ -27,6 +28,7 @@ pub use drafts::{draft_commands, ids as draft_ids};
 pub use library::{ids, library_commands};
 pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
+pub use search::{ids as search_ids, search_commands};
 pub use shell::{ids as shell_ids, shell_commands};
 pub use workbench::{ids as workbench_ids, workbench_commands};
 
@@ -306,6 +308,7 @@ impl CommandRegistry {
             .into_iter()
             .chain(workbench_commands())
             .chain(shell_commands())
+            .chain(search_commands())
             .chain(pdf_commands())
             .chain(pdf_export_commands())
             .chain(api_commands())

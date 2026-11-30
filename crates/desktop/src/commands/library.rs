@@ -72,7 +72,7 @@ pub fn library_commands() -> Vec<Command> {
         (
             ids::SEARCH,
             "Focus search",
-            "Focus the library search field (not full-text search)",
+            "Focus the search box (papers, PDF text and notes in the current scope)",
             Ui,
         ),
         (

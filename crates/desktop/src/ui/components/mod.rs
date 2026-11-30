@@ -19,6 +19,7 @@
 pub mod badge;
 pub mod breadcrumb;
 pub mod button;
+pub mod chip;
 pub mod combobox;
 pub mod context_menu;
 pub mod dialog;
@@ -39,6 +40,7 @@ pub mod tree_item;
 pub use badge::{Tone, badge};
 pub use breadcrumb::{Crumb, breadcrumb};
 pub use button::{Button, Variant, button, checkbox, icon_button, primary_button};
+pub use chip::filter_chip;
 pub use combobox::combobox;
 pub use context_menu::{MenuKey, context_menu};
 pub use dialog::{Dialog, dialog_panel, dialog_scrim};
