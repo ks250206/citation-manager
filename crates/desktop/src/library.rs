@@ -24,6 +24,9 @@ pub struct Library {
     shown: Option<(LibraryFilter, LibrarySort)>,
     /// Fixed end of a Shift range: the last plain or Cmd/Ctrl-clicked row.
     anchor: Option<PaperId>,
+    /// The last "more" request failed: continuous scrolling waits for the user (a scroll, a
+    /// Reload) instead of resending it on every frame.
+    more_failed: bool,
 }
 /// How a row click combines with the current selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -89,6 +92,7 @@ impl Library {
     /// is requested.
     pub fn reload(&mut self) -> LibraryQuery {
         self.generation += 1;
+        self.more_failed = false;
         self.pending = Some(Pending::First);
         self.query.after = None;
         self.query.limit = PAGE_SIZE;
@@ -111,6 +115,7 @@ impl Library {
             return self.reload();
         }
         self.generation += 1;
+        self.more_failed = false;
         self.pending = Some(Pending::Refill {
             rows: vec![],
             with_pdf: vec![],
@@ -133,6 +138,14 @@ impl Library {
         self.generation += 1;
         self.pending = Some(Pending::More);
         Some(query)
+    }
+    /// The last next-page request failed and no user action asked for it again.
+    pub fn more_failed(&self) -> bool {
+        self.more_failed
+    }
+    /// A user action (a scroll) may ask for the failed next page once more.
+    pub fn retry_more(&mut self) {
+        self.more_failed = false;
     }
     /// A request is in flight (first page, more, or a refresh).
     pub fn loading(&self) -> bool {
@@ -158,6 +171,9 @@ impl Library {
         }
         // The rows shown stay (a failed refresh keeps the old ones, a failed "more" keeps
         // its cursor so the next scroll retries).
+        if matches!(self.pending, Some(Pending::More)) {
+            self.more_failed = true;
+        }
         self.pending = None;
         true
     }
@@ -175,6 +191,7 @@ impl Library {
                 self.shown = Some(identity);
             }
             Some(Pending::More) => {
+                self.more_failed = false;
                 append(&mut self.papers, page.papers);
                 self.with_pdf.extend(page.with_pdf);
                 self.next = page.next;

@@ -41,6 +41,9 @@ pub(super) struct ListUi {
     pane_start: Option<(Pane, u16)>,
     /// First visible paper last reported to the saved session.
     reported_top: usize,
+    /// First visible paper when a next-page request failed: only a scroll away from it
+    /// asks again (no resend on every frame while the service keeps failing).
+    failed_top: Option<usize>,
 }
 
 impl Default for ListUi {
@@ -54,6 +57,7 @@ impl Default for ListUi {
             save_due: None,
             pane_start: None,
             reported_top: 0,
+            failed_top: None,
         }
     }
 }
@@ -835,7 +839,21 @@ impl LibraryView {
             return;
         }
         let in_flight = self.busy(Lane::Query) || self.library.loading();
+        if self.library.more_failed() {
+            let top = self.lists.visible.start;
+            match self.lists.failed_top {
+                None => self.lists.failed_top = Some(top),
+                Some(at) if at != top => {
+                    self.lists.failed_top = None;
+                    self.library.retry_more();
+                }
+                Some(_) => {}
+            }
+        } else {
+            self.lists.failed_top = None;
+        }
         if self.lists.restore.is_none()
+            && !self.library.more_failed()
             && lv::should_prefetch(
                 self.library.papers.len(),
                 self.lists.visible.clone(),

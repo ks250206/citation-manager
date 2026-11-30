@@ -69,8 +69,20 @@ fn a_failed_next_page_keeps_rows_and_cursor_and_can_be_retried() {
     assert_eq!(library.papers, first_page);
     assert!(library.fail(library.generation));
     assert_eq!(library.next, Some(cursor.clone()));
+    // Continuous scrolling does not resend a failed page by itself: it waits for the
+    // user (a scroll) to ask once more.
+    assert!(library.more_failed());
+    library.retry_more();
+    assert!(!library.more_failed());
+    assert_eq!(library.load_more().unwrap(), more);
+    assert!(library.fail(library.generation));
+    assert!(library.more_failed());
     assert_eq!(library.load_more().unwrap(), more);
     library.complete(library.generation, page(second_id, None));
+    assert!(
+        !library.more_failed(),
+        "a delivered page clears the failure"
+    );
     assert_eq!(library.papers.len(), 2, "the next page is appended");
     assert_eq!(library.papers[0], first_page[0]);
     assert!(library.next.is_none());
