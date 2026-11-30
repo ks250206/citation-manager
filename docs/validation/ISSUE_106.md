@@ -27,7 +27,7 @@ decided while implementing it). Screenshots: [ISSUE_106/](ISSUE_106/).
   until M6-11 / M6-12 / M7 add their content.
 - **List state per object:** each List / Search object keeps its filter, search text and
   selection, so tab switches and Back / Forward bring them back.
-- **Recents / Favorites:** Recents are the papers, notes and collections actually opened;
+- **Recents / Favorites:** Recents are the papers (a Paper tab or their PDF read), notes and collections actually opened;
   Favorites are explicitly starred papers and collections (toolbar ★, row menu, tree menu).
   Both are private, can be cleared, and are never library data.
 - **Restore:** `ui-session.json` beside `ui-settings.json` (worker-written, 0700 / 0600, no
@@ -117,6 +117,8 @@ cropped or masked.
 | Favorites (⌘4): the starred collection and paper; star shown in the tree and toolbar; Remove submenu, Clear | pass | [11](ISSUE_106/11-favorites-list.png) |
 | Recents (⌘3): the opened collection; Clear Recents | pass | [12](ISSUE_106/12-recents-list.png) |
 | ⌘↩ on a row: Paper tab with the details at full width; breadcrumb Library › paper | pass | [13](ISSUE_106/13-paper-tab.png) |
+| Reading a paper's PDF puts the paper in Recents (with the opened collection and note) | pass | [16](ISSUE_106/16-recents-after-reading-pdf.png) |
+| ⌘2 from a list tab shows the open search ("neural" in Reading list), with its text | pass | [17](ISSUE_106/17-ctrl-2-shows-open-search.png) |
 | Tab menu (Pin, Duplicate disabled for a list, Close ⌘W, Reopen ⇧⌘T). The tab's own tooltip overlaps the first entry in this capture | pass (cosmetic overlap noted) | [14](ISSUE_106/14-tab-menu.png) |
 | Pinned tab moves to the left as an icon; ⌘-click on a collection opened it in a new tab | pass | [15](ISSUE_106/15-pinned-tab.png) |
 | Import review (⇧⌘I) is a route over the active tab: breadcrumb … › Import review, Close | pass | [28](ISSUE_106/28-import-review-route.png) |

@@ -549,15 +549,30 @@ impl LibraryView {
     /// ⌘2 / Search in the navigation: show the open search for the current scope, or focus
     /// the search box.
     pub(super) fn go_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The search of the current scope if one is open, else the most recent open search
+        // (ADR §3.1); with none, only the box takes focus.
         let scope = self.header_scope();
-        let open = self
+        let open: Vec<ObjectRef> = self
             .shell
             .workspace
             .tabs()
             .iter()
-            .any(|t| t.object == ObjectRef::Search(scope));
-        if open {
-            self.shell_open(ObjectRef::Search(scope), OpenMode::Reuse, cx);
+            .map(|t| t.object.clone())
+            .collect();
+        let target = Some(ObjectRef::Search(scope))
+            .filter(|o| open.contains(o))
+            .or_else(|| {
+                self.shell
+                    .workspace
+                    .history()
+                    .entries()
+                    .iter()
+                    .rev()
+                    .find(|o| matches!(o, ObjectRef::Search(_)) && open.contains(o))
+                    .cloned()
+            });
+        if let Some(target) = target {
+            self.shell_open(target, OpenMode::Reuse, cx);
         }
         self.resolver.reset();
         self.focus_layout = (self.screen, self.settings.details_tab.clone());
