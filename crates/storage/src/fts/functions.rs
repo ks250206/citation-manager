@@ -31,7 +31,17 @@ pub const MAX_INDEXED_BYTES: usize = 4 * MAX_CHARS_PER_PAGE as usize;
 
 /// `normalize`, cut at the last character boundary within `MAX_INDEXED_BYTES`.
 fn indexed_text(text: &str) -> String {
-    let mut out = normalize::normalize(text).into_owned();
+    bounded(normalize::normalize(text).into_owned())
+}
+
+/// `normalize::scan_text` under the same bound: the short-term scan materializes this for
+/// every row of a chunk, so a row costs no more than the raw text of a maximal page (as the
+/// version-0 `lower()` scan already did), whatever NFKC expands.
+fn scan_text(text: &str) -> String {
+    bounded(normalize::scan_text(text))
+}
+
+fn bounded(mut out: String) -> String {
     if out.len() > MAX_INDEXED_BYTES {
         let mut end = MAX_INDEXED_BYTES;
         while !out.is_char_boundary(end) {
@@ -52,7 +62,7 @@ pub fn register_search_functions(db: &Connection) -> rusqlite::Result<()> {
         text_function(ctx, indexed_text)
     })?;
     db.create_scalar_function("cm_search_scan_v1", 1, flags, |ctx| {
-        text_function(ctx, normalize::scan_text)
+        text_function(ctx, scan_text)
     })
 }
 
@@ -75,6 +85,18 @@ mod tests {
         let len: i64 = db
             .query_row(
                 "SELECT length(CAST(cm_search_normalize_v1(?1) AS BLOB))",
+                [&page],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(len as usize <= MAX_INDEXED_BYTES);
+        // The short-term scan folds rows under the same bound.
+        let scanned = scan_text(&page);
+        assert!(scanned.len() <= MAX_INDEXED_BYTES && scanned.len() > MAX_INDEXED_BYTES - 4);
+        assert_eq!(scan_text("ＬＩ₆–ΔG"), "li6-δg");
+        let len: i64 = db
+            .query_row(
+                "SELECT length(CAST(cm_search_scan_v1(?1) AS BLOB))",
                 [&page],
                 |r| r.get(0),
             )
