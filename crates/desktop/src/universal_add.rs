@@ -196,36 +196,26 @@ fn title(lines: &[&str]) -> Input {
     Input::Title(joined)
 }
 
-/// `@type{` / `@type(` entries, not counting `@comment`, `@string` and `@preamble`.
+/// `@type{` / `@type(` entries, not counting `@comment`, `@string` and `@preamble`. An entry
+/// starts a line (after indentation), as BibTeX files are written; one pass over the lines.
 fn bibtex_entries(text: &str) -> usize {
-    let mut entries = 0;
-    for (i, _) in text.match_indices('@') {
-        // An entry starts a line (after indentation), as BibTeX files are written.
-        let line_start = text[..i].rfind('\n').map_or(0, |n| n + 1);
-        if !text[line_start..i].trim().is_empty() {
-            continue;
-        }
-        let rest = &text[i + 1..];
-        let kind: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
-            .collect();
-        if kind.is_empty() || kind.len() > 32 {
-            continue;
-        }
-        let after = rest[kind.len()..].trim_start();
-        if !(after.starts_with('{') || after.starts_with('(')) {
-            continue;
-        }
-        if matches!(
-            kind.to_ascii_lowercase().as_str(),
-            "comment" | "string" | "preamble"
-        ) {
-            continue;
-        }
-        entries += 1;
-    }
-    entries
+    text.lines()
+        .filter_map(|line| line.trim_start().strip_prefix('@'))
+        .filter(|rest| {
+            let kind_len = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                .unwrap_or(rest.len());
+            if kind_len == 0 || kind_len > 32 {
+                return false;
+            }
+            let after = rest[kind_len..].trim_start();
+            (after.starts_with('{') || after.starts_with('('))
+                && !matches!(
+                    rest[..kind_len].to_ascii_lowercase().as_str(),
+                    "comment" | "string" | "preamble"
+                )
+        })
+        .count()
 }
 
 /// RIS records: lines `TY  - …` (tag, two spaces, hyphen).
@@ -238,13 +228,40 @@ fn ris_records(text: &str) -> usize {
         .count()
 }
 
+/// A pasted token without what wraps or ends it in prose: trailing `.`, `,`, `;`, a pair of
+/// brackets around the whole token, and an unmatched closing bracket. Brackets that belong
+/// to the identifier (`10.12.34/A(B)`) stay.
+fn unwrap_token(token: &str) -> &str {
+    const PAIRS: [(char, char); 3] = [('(', ')'), ('[', ']'), ('<', '>')];
+    let balanced =
+        |t: &str, open: char, close: char| t.matches(open).count() == t.matches(close).count();
+    let mut t = token.trim();
+    loop {
+        let before = t;
+        t = t.trim_end_matches(['.', ',', ';']);
+        for (open, close) in PAIRS {
+            if t.len() >= 2
+                && t.starts_with(open)
+                && t.ends_with(close)
+                && balanced(&t[1..t.len() - 1], open, close)
+            {
+                t = &t[1..t.len() - 1];
+            } else if t.ends_with(close) && t.matches(close).count() > t.matches(open).count() {
+                t = &t[..t.len() - 1];
+            } else if t.starts_with(open) && t.matches(open).count() > t.matches(close).count() {
+                t = &t[1..];
+            }
+        }
+        if t == before {
+            return t;
+        }
+    }
+}
+
 /// One token as a DOI to look up: a DOI in any accepted spelling, an arXiv identifier or
 /// link, or a web link whose path holds a DOI.
 pub fn doi_item(token: &str) -> Option<DoiItem> {
-    let token = token
-        .trim()
-        .trim_end_matches(['.', ',', ';', ')', ']', '>']);
-    let token = token.trim_start_matches(['<', '(', '[']);
+    let token = unwrap_token(token);
     if token.is_empty() || token.len() > 4096 {
         return None;
     }

@@ -986,6 +986,9 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         let new_form = paper.is_none() && draft.is_none();
+        if paper.is_some() {
+            self.add.manual_destination = None;
+        }
         self.invalidate_doi();
         self.pending.remove(&Lane::Membership);
         self.pending.remove(&Lane::Attachments);
@@ -1063,6 +1066,8 @@ impl LibraryView {
         if self.locked() || !self.park_draft(cx) {
             return;
         }
+        // #92 a plain New paper files into the list being viewed again.
+        self.add.manual_destination = None;
         if !self.cancel_preview() {
             cx.notify();
             return;

@@ -83,7 +83,11 @@ impl LibraryView {
             return;
         }
         self.add.review_note = None;
-        let destination = self.bind_destination();
+        // #92 a form opened from Add Papers files the paper where the dialog said.
+        let destination = match self.add.manual_destination.clone() {
+            Some(destination) => self.bind(destination),
+            None => self.bind_destination(),
+        };
         self.call(Lane::Import, Event::Import, |c, done| {
             c.import(
                 ImportRequestUi::Preview(ImportRequest {

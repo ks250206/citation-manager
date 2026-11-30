@@ -140,6 +140,13 @@ fn several_dois_are_one_fetch_deduplicated_and_bounded() {
         dois("10.1002/(SICI)1097-4636(199706)35:4<1::AID-JBM1>3.0.CO;2-X"),
         vec!["10.1002/(sici)1097-4636(199706)35:4<1::aid-jbm1>3.0.co;2-x"]
     );
+    // Brackets that belong to a DOI stay; wrapping ones and prose punctuation go.
+    assert_eq!(dois("10.12.34/A(B)"), vec!["10.12.34/a(b)"]);
+    assert_eq!(dois("https://doi.org/10.12.34/A(B)"), vec!["10.12.34/a(b)"]);
+    assert_eq!(dois("(10.12.34/A(B))."), vec!["10.12.34/a(b)"]);
+    assert_eq!(dois("<10.1/x>"), vec!["10.1/x"]);
+    assert_eq!(dois("10.1/x),"), vec!["10.1/x"]);
+    assert_eq!(dois("[10.1/x]"), vec!["10.1/x"]);
     let (kind, label) = primary(&classify("10.1/a 10.2/b")).unwrap();
     assert_eq!((kind, label.as_str()), (Primary::Fetch, "Fetch 2 DOIs"));
     let (kind, label) = primary(&classify("10.1/a")).unwrap();
@@ -687,4 +694,21 @@ fn the_collection_list_puts_parents_before_children_with_their_paths() {
             (id(2), "Thesis".into(), 0),
         ]
     );
+}
+
+#[test]
+fn bibtex_detection_is_linear_in_the_paste() {
+    // A 1 MiB line of `@` (and many lines of them) classifies at once, not after minutes.
+    let started = std::time::Instant::now();
+    let line = "@".repeat(1 << 20);
+    assert!(!matches!(classify(&line), Input::Bibliography { .. }));
+    let lines = "@\n".repeat(1 << 19);
+    assert!(!matches!(classify(&lines), Input::Bibliography { .. }));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // Entries still count only at line starts, without @comment / @string / @preamble.
+    let bib = "@article{a, title={x}}\n  @book(b, title={y})\n@comment{z}\nsee @misc{c}\n";
+    assert!(matches!(
+        classify(bib),
+        Input::Bibliography { entries: 2, .. }
+    ));
 }

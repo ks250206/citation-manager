@@ -53,6 +53,10 @@ pub(super) struct AddState {
     pub partial: Option<(String, Vec<String>)>,
     /// Why the last preview went to the Import review (its banner).
     pub review_note: Option<String>,
+    /// The dialog's destination, kept for the New paper form "Enter details manually…" /
+    /// "Create with this link…" opened (its save files the paper there, not in the list
+    /// being viewed). Cleared by another New paper or when an existing paper is edited.
+    pub manual_destination: Option<ImportDestination>,
     pub focus: FocusHandle,
     restore: Option<FocusHandle>,
     picker_generation: u64,
@@ -75,6 +79,7 @@ impl AddState {
             flow: None,
             partial: None,
             review_note: None,
+            manual_destination: None,
             focus: cx.focus_handle(),
             restore: None,
             picker_generation: 0,
@@ -587,7 +592,11 @@ impl LibraryView {
         if !self.add_close(cx) {
             return;
         }
+        let destination = self.add.destination.clone();
         self.new_paper(&New, window, cx);
+        if self.editor.is_none() {
+            self.add.manual_destination = Some(destination);
+        }
         // Fill only an empty form (New may bring back an earlier unsaved new paper).
         if let Some((index, value)) = prefill
             && self.editor.is_none()
