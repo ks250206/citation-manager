@@ -358,3 +358,40 @@ fn new_library_starts_normalized_and_raw_writers_need_the_function() {
         .unwrap();
     assert_eq!(title, "Li₆");
 }
+
+#[test]
+fn normalization_steps_are_bounded_by_normalized_bytes() {
+    use super::rebuild::NORMALIZE_BATCH_BYTES;
+    let (_temp, directory, _papers) = legacy_library();
+    // 30 pages of 300 KB: more than a step's byte budget although far fewer rows than its
+    // row limit.
+    let mut db = LibraryDb::open_with_backup(&directory, &mut NoBackup).unwrap();
+    let owner = paper(&mut db, "Large pages", 2024, "abstract");
+    let att = attachment(&db, owner, 9);
+    let size = 300_000;
+    let big = "x".repeat(size);
+    for i in 0..30 {
+        page(&db, att, i, "p", &big);
+    }
+    let per_step = (NORMALIZE_BATCH_BYTES as usize).div_ceil(size) as u64 + 1;
+    let total = db.search_index().normalization_progress().unwrap().total;
+    let (mut copies, mut done) = (0, 0);
+    loop {
+        let step = db.search_index().normalize_batch(1_000).unwrap();
+        if step.complete() {
+            break;
+        }
+        copies += 1;
+        assert!(step.done > done, "a step always advances");
+        // Small rows aside, no step takes more big pages than the budget allows.
+        assert!(
+            step.done - done <= per_step + 13,
+            "{} rows",
+            step.done - done
+        );
+        done = step.done;
+    }
+    assert_eq!(done, total);
+    assert!(copies >= 2, "{copies} copy steps");
+    assert_synced(&db);
+}

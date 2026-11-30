@@ -18,6 +18,11 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
 /// `normalized_through` of a complete version-1 index.
 const COMPLETE: i64 = i64::MAX;
+/// Normalized text (bytes, all fields) one normalization step copies into each version-1
+/// index, beyond its first row. A row is at most a few maximal pages of text, so a step's
+/// write lock stays well under the 5 s busy timeout even when every page is near the
+/// extractor's limit (a 1,000-row step of such pages would hold it for tens of seconds).
+pub const NORMALIZE_BATCH_BYTES: i64 = 8 << 20;
 const WORDS_V1: &str = "search_fts_words_v1";
 const TRIGRAM_V1: &str = "search_fts_trigram_v1";
 const WORDS_V0: &str = "search_fts_words";
@@ -202,7 +207,8 @@ impl SqliteSearch<'_> {
         Ok(())
     }
     /// One resumable step of the normalization migration (one IMMEDIATE transaction):
-    /// copies up to `max_documents` projection rows after `normalized_through` into the
+    /// copies up to `max_documents` projection rows after `normalized_through` (and, after
+    /// the first, no more than `NORMALIZE_BATCH_BYTES` of normalized text) into the
     /// version-1 indexes and advances `normalized_through` to the last of them. When no row
     /// is left, switches searches to version 1 (bumping `generation`) and empties the #18
     /// indexes. Rows written meanwhile are kept in sync by the triggers (those up to
@@ -221,11 +227,29 @@ impl SqliteSearch<'_> {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         if active != normalize::VERSION {
+            // At most `max_documents` rows and `NORMALIZE_BATCH_BYTES` of normalized text
+            // (always at least one row), so one step's write lock stays short whatever the
+            // pages hold.
+            let sizes = "title, authors, abstract, journal, tags, identifiers, notes, body"
+                .split(", ")
+                .map(|c| format!("coalesce(length(CAST(cm_search_normalize_v1({c}) AS BLOB)),0)"))
+                .collect::<Vec<_>>()
+                .join(" + ");
             let upto: Option<i64> = tx
                 .query_row(
-                    "SELECT max(id) FROM (SELECT id FROM search_documents WHERE id > ?1
-                     ORDER BY id LIMIT ?2)",
-                    params![through, i64::from(max_documents.max(1))],
+                    &format!(
+                        "SELECT max(id) FROM (
+                           SELECT id, sum(size) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) - size
+                             AS before
+                           FROM (SELECT id, {sizes} AS size FROM search_documents
+                                 WHERE id > ?1 ORDER BY id LIMIT ?2))
+                         WHERE before < ?3"
+                    ),
+                    params![
+                        through,
+                        i64::from(max_documents.max(1)),
+                        NORMALIZE_BATCH_BYTES
+                    ],
                     |r| r.get(0),
                 )
                 .optional()?
