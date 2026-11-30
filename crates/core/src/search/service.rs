@@ -27,7 +27,7 @@
 //!   database (`SearchIndex::set_deadline`). An interrupted index lookup yields an explicit
 //!   timed-out page; the short-term scan stops at its window with a continuation.
 use super::{
-    fold::{Folded, fold, fold_needle},
+    fold::{Folded, MAX_FOLDED_BYTES, fold, fold_needle},
     normalize::{self, Variant},
     query::{self, ClauseKind, Span},
     types::*,
@@ -827,13 +827,18 @@ fn hit(
             !needles.is_empty()
                 && doc.fields[f.index()].as_deref().is_some_and(|text| {
                     // Fast literal check first; then the unicode61-like folded comparison
-                    // (phrases across line breaks, case and Latin diacritics).
-                    let ascii = text.to_ascii_lowercase();
-                    lowered.iter().any(|n| ascii.contains(n.as_str()))
-                        || folds
-                            .entry(f.index())
-                            .or_insert_with(|| fold(text, normalized))
-                            .contains(&folded)
+                    // (phrases across line breaks, case and Latin diacritics). The fast path
+                    // only for fields short enough that their whole normalization fits the
+                    // indexed prefix (NFKC grows text at most 11x): a literal past that
+                    // prefix is neither indexed nor folded, so it must not count either.
+                    let whole = text.len().saturating_mul(11) <= MAX_FOLDED_BYTES;
+                    (whole && {
+                        let ascii = text.to_ascii_lowercase();
+                        lowered.iter().any(|n| ascii.contains(n.as_str()))
+                    }) || folds
+                        .entry(f.index())
+                        .or_insert_with(|| fold(text, normalized))
+                        .contains(&folded)
                 })
         })
         .collect();

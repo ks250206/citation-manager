@@ -473,3 +473,17 @@ fn damage_in_a_partial_migration_fails_the_step_and_a_rebuild_recovers() {
     assert!(db.search_index().verify().unwrap().ok());
     assert_eq!(found(&db, "Li6PS5Cl"), sorted(vec![papers[0], papers[1]]));
 }
+
+#[test]
+fn a_literal_past_the_indexed_prefix_does_not_count_as_a_matched_field() {
+    let mut db = LibraryDb::in_memory().unwrap();
+    // The title's "needle" lies past the indexed prefix (㍿ is 3 bytes, 12 normalized); the
+    // abstract's is what the index found, so it is the matched field and the excerpt.
+    let title = format!("{}needle", "㍿".repeat(34_000));
+    let p = paper(&mut db, &title, 2024, "the needle in the abstract");
+    let page = query(&db, "needle");
+    let hit = page.hits.iter().find(|h| h.paper_id == p).expect("found");
+    assert_eq!(hit.matched_fields, vec![SearchField::Abstract]);
+    assert_eq!(hit.snippet_field, Some(SearchField::Abstract));
+    assert!(!hit.highlights.is_empty());
+}
