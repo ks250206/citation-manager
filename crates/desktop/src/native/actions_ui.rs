@@ -40,8 +40,11 @@ impl LibraryView {
                 attachment: viewer.attachment_id(),
                 text: viewer.text_span(),
             });
+        let (drafts, conflicts) = self.draft_facts(&papers);
         ActionContext {
             focus: self.action_focus,
+            drafts,
+            conflicts,
             papers,
             open_paper,
             collection,
@@ -271,6 +274,8 @@ mod tests {
             Group::Collection,
             Group::Pdf,
             Group::PdfText,
+            Group::Draft,
+            Group::DraftConflict,
         ] {
             for action in contextual_actions(group) {
                 let command = registry.get(action.command).expect(action.command);

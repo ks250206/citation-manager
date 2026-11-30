@@ -441,7 +441,55 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   ネットワークを使う操作は追加していない。Undo はゴミ箱移動と注釈（#88 の規則）だけで、タグ付けなどには
   出さない。
 
-## 17. M6-7（#90）統一検索
+## 17. M6-6（#89）文献ごとの下書き
+
+§4 の「未保存の下書き」の正本を実装した。純粋なロジックは `cm_desktop::drafts`
+（テスト: `crates/desktop/tests/drafts.rs`）、GPUI 側は `native/drafts_ui.rs`、操作は
+`commands::draft_ids`（テスト: `contextual_actions::draft_actions_follow_the_papers_draft_and_conflict`）。
+
+- **保持:** 詳細フォームの編集は、そのたびに表示中の文献の下書きとしてストアに入る。選択の変更・タブの切替・
+  戻る / 進む・検索ヒット・New で別の文献へ移っても下書きは残り、その文献を表示すると（Inspector でも Paper タブでも）
+  フォームに戻る。移動で確定も破棄もしない（§10）。フォームを stored と同じ値に戻すと下書きは消える。
+  下書きにできない編集（下書きが 100 件ある、1 件 64 KiB / 合計 1 MiB を超える、IME の変換中、DOI 取得で埋めた
+  新規フォーム）だけは従来どおり移動を止める（`PaperLoads::block` はこのときだけ使う）。新規（未保存）の文献の
+  フォームも 1 件だけ下書きにでき、New で戻る。
+- **基準と競合:** 下書きは編集を始めたときの stored の値と `updated_at` を持つ。stored の `updated_at` がそれより
+  新しければ（#84 と同じ固定幅 UTC 文字列の比較、`library::is_newer`）競合として扱う。一覧の行は「Conflict」
+  バッジ、開いているフォームは赤い帯で示し、⌘S も Save (preview) も書き込まずに差分ダイアログを開く。
+  差分はフィールドごとに stored / 下書きの値と「Changed here / Changed elsewhere / Changed in both / Same change」
+  を示す。選択肢は次の 4 つで、どれも保存はしない（保存は改めて Save）。
+  - Keep my draft: 新しい版を基準に付け替える（三者マージ）。片側だけが変えたフィールドはその値、両側が変えた
+    フィールドは下書きの値。
+  - Take stored: 同じく付け替えるが、両側が変えたフィールドは stored の値。下書きだけが変えたフィールドは残る。
+  - Discard draft: 下書きを捨て、stored を表示する（トーストの Undo で戻せる）。
+  - Later: 何もしない。
+  フォームに出ない項目だけが変わった場合（ゴミ箱への移動など）も競合として示し、その旨を表示する。
+- **保存:** 一覧のバッジ（クリックでメニュー）、行の右クリックメニュー、ツールバー（Draft / DraftConflict グループ）、
+  Palette、ステータスバーの「N drafts」一覧から Save draft (preview)… / Discard draft / Resolve conflict… を実行できる。
+  Save (preview) は stored を読み直し、変わるフィールドを表で示し、Save を押したときだけ既存の
+  `LibraryRequest::Update` を送る（未編集の項目は stored のまま）。フォームの ⌘S は preview を出さずに同じ確認を
+  してから保存する。送信後に編集された値はストアから消さない。
+- **保存するのはフォームの値（PR #115 のレビュー）:** 開いている文献の Save / ⌘S は、ストアの下書きではなく
+  フォームに表示中の値を送る。上限を超えて下書きに入らなかった編集でも同じで、古い下書きが代わりに保存される
+  ことはない（判定は `drafts::save_step`、対象は `DraftStore::form_draft`）。ただしその文献が別の場所で
+  変わっていた場合、差分ダイアログはストアの下書きを扱いフォームを置き換えるため、保存も差分表示もせずに
+  理由を示す（フォームの値はそのまま）。Save (preview) の Save を押したときは stored を読み直し、プレビュー
+  を開いた時点より新しい版なら書き込まずに差分ダイアログを開く。読み直しと Update は別のリクエストなので、
+  その間（往復 1 回分）に他のクライアントが書いた変更はなお上書きされうる。`LibraryRequest::Update` は
+  `Paper` をそのまま運ぶ newtype で任意項目を足す場所がなく、専用のエラーには `ServiceError` の新しい
+  バリアント（REST / MCP / CLI / native-host が網羅的に扱う）が要るため、ストレージでの compare-and-set は
+  追加だけの変更では入れられず、見送った。
+- **保存先:** `ui-settings.json` と同じディレクトリの `ui-drafts.json`（worker が書く、0700 / 0600、リンク拒否、
+  一時ファイル→ rename、上限 1 MiB）。IPC は `LoadDrafts` / `SaveDrafts` を追加（追加のみ、認可は
+  `SettingsRead` / `SettingsWrite`）。`ui-session.json` は ID だけを持つ規則（§6.5）なので、本文を含む下書きは
+  別ファイルにした。編集から 400 ms 後と終了時（GPUI の終了待ち 200 ms 以内）に書く。
+- **復元:** 起動時に読むだけで、ライブラリにもファイルにも書かない。壊れたファイル・古い版は通知して空から始め、
+  次の変更で置き換える。新しい版・上限超過・worker が拒否したファイル（private でない、リンク）は上書きせず、
+  その起動中の下書きはメモリだけに置く。形の合わない項目・重複は捨てて件数を通知する。
+- **範囲外:** 終了時の確認ダイアログ、複数ウィンドウ間での下書きの同期、ライブラリのバックアップへの同梱（UI 設定と
+  同じく含めない）。
+
+## 18. M6-7（#90）統一検索
 
 純粋なロジックは `cm_desktop::search::unified`（テスト: `crates/desktop/tests/unified_search.rs`）、GPUI 側は
 `native/unified_search_ui.rs`（ヘッダーの検索欄・チップ・結果）と `native/search_ui.rs`（要求の送受信・ヒットを

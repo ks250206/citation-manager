@@ -1,6 +1,6 @@
 # #90 M6-7: unified search box, filter chips, incremental results and grouped hits — validation
 
-Design: [application-shell ADR §17](../ADR/application-shell.md#17-m6-790統一検索) (and §5 / §7 for
+Design: [application-shell ADR §18](../ADR/application-shell.md#18-m6-790統一検索) (and §5 / §7 for
 the search box, the scope chip and the keys). Screenshots: [ISSUE_90/](ISSUE_90/).
 
 ## What changed

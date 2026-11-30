@@ -113,6 +113,11 @@ pub(super) const CONNECTED: &[&str] = &[
     sid::OPEN_HIT,
     sid::EXPAND_HIT,
     sid::COLLAPSE_HIT,
+    // #89 drafts.
+    crate::commands::draft_ids::SAVE,
+    crate::commands::draft_ids::DISCARD,
+    crate::commands::draft_ids::RESOLVE,
+    crate::commands::draft_ids::LIST,
 ];
 
 impl LibraryView {
@@ -462,6 +467,26 @@ impl LibraryView {
             sh::CLEAR_FAVORITES => self.clear_favorites(cx),
             wb::TRASH => self.trash_papers(target.papers(), cx),
             wb::DISCARD => self.discard_edits(cx),
+            // #89 the draft actions act on the one paper they captured (open or not).
+            crate::commands::draft_ids::SAVE
+            | crate::commands::draft_ids::DISCARD
+            | crate::commands::draft_ids::RESOLVE => {
+                use crate::commands::draft_ids as draft;
+                if let [paper] = target.papers().as_slice() {
+                    match id {
+                        draft::SAVE => self.draft_check(*paper, drafts_ui::Intent::Preview, cx),
+                        draft::RESOLVE => self.draft_check(*paper, drafts_ui::Intent::Resolve, cx),
+                        _ => self.draft_discard(*paper, cx),
+                    }
+                }
+            }
+            crate::commands::draft_ids::LIST => {
+                let position = self
+                    .action_anchor
+                    .take()
+                    .unwrap_or_else(|| self.keyboard_menu_position());
+                self.open_menu(menu_ui::MenuKind::Drafts, position, window, cx);
+            }
             wb::READING => {
                 self.settings.reading = !self.settings.reading;
                 self.persist(cx);

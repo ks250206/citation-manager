@@ -126,6 +126,9 @@ pub enum Command {
     /// #106 the private window session (`ui-session.json`), same capability as the settings.
     LoadSession,
     SaveSession(String),
+    /// #89 the private editing drafts (`ui-drafts.json`), same capability as the settings.
+    LoadDrafts,
+    SaveDrafts(String),
     Import(ImportRequestUi),
     Resolve {
         doi: String,
@@ -177,6 +180,8 @@ impl Command {
             Self::SaveSettings(_) => O::SettingsWrite,
             Self::LoadSession => O::SettingsRead,
             Self::SaveSession(_) => O::SettingsWrite,
+            Self::LoadDrafts => O::SettingsRead,
+            Self::SaveDrafts(_) => O::SettingsWrite,
             Self::Import(r) => match r {
                 ImportRequestUi::Parse { .. } => O::ImportParseFile,
                 // Previews of an already-parsed local file need the file read capability too;
@@ -235,6 +240,8 @@ pub enum Reply {
     Settings(SettingsLoaded),
     /// #106 `LoadSession`: the stored session text, if any.
     Session(Option<String>),
+    /// #89 `LoadDrafts`: the stored drafts text, if any.
+    Drafts(Option<String>),
     Unit,
     Import(ImportReply),
     Resolution(Box<MetadataResolution>),

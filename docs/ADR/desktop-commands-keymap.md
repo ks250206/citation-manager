@@ -58,7 +58,7 @@ Split before Split View exists:
 keys `search.next_hit` / `previous_hit` / `open_hit` / `expand_hit` / `collapse_hit` (fixed keys
 in the `SearchResults` and `SearchBox` GPUI contexts only, never in a text input's own context).
 `search.focus` now focuses that box (papers, PDF text and notes), and `search.full_text` focuses
-it with the target All ([application-shell §17](application-shell.md)).
+it with the target All ([application-shell §18](application-shell.md)).
 
 The connecting feature removes/replaces its placeholder through the normal module integration;
 registration cannot overwrite another descriptor. PDF navigation/search/annotations are #21,

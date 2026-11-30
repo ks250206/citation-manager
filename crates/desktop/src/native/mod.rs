@@ -16,6 +16,7 @@ mod actions_ui;
 mod annotations_ui;
 mod api_ui;
 mod details_ui;
+mod drafts_ui;
 mod frame_probe;
 mod import_ui;
 mod library_ui;
@@ -160,6 +161,9 @@ enum Event {
     Shell(Box<shell_ui::ShellReply>),
     /// #90 the papers a search's Type / Author / No PDF chips allow, for one generation.
     SearchPrefilter(u64, Result<LibraryPage, ServiceError>),
+    /// #89 the drafts file and the reads / saves of draft actions (bypass the lanes; the
+    /// message's ticket is the draft request's serial).
+    Draft(Box<drafts_ui::DraftReply>),
 }
 struct Message {
     lane: Lane,
@@ -279,6 +283,8 @@ struct LibraryView {
     action_anchor: Option<Point<Pixels>>,
     /// #107 the papers the open Tag / Export menu acts on, captured with the action.
     menu_papers: Vec<PaperId>,
+    /// #89 the per-paper drafts, their private file and the draft dialogs.
+    drafts: drafts_ui::DraftState,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -287,6 +293,10 @@ enum Undo {
     Lifecycle { papers: Vec<PaperId>, restore: bool },
     /// The annotation undo stack of the open PDF (`Cmd+Z` in the viewer).
     Annotation,
+    /// #89 keep a discarded draft again.
+    Draft(Box<crate::drafts::Draft>),
+    /// #89 keep the discarded new-paper form's values again.
+    NewDraft(Vec<String>),
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -402,6 +412,7 @@ impl LibraryView {
             palette_restore: None,
             action_anchor: None,
             menu_papers: Vec::new(),
+            drafts: drafts_ui::DraftState::new(cx),
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -446,11 +457,9 @@ impl LibraryView {
         )
         .detach();
         for field in &view.fields {
+            // #89 every edit is kept as the open paper's draft.
             cx.subscribe(field, |this, _, _: &text_input::Edited, cx| {
-                this.dirty = true;
-                this.message = "Unsaved metadata changes".into();
-                this.invalidate_doi();
-                cx.notify();
+                this.form_edited(cx)
             })
             .detach();
         }
@@ -490,6 +499,8 @@ impl LibraryView {
         });
         // #106 restore the window from the private ui-session.json (reads only).
         view.shell_call(shell_ui::ShellOp::LoadSession);
+        // #89 the unsaved drafts from the private ui-drafts.json (reads only).
+        view.start_drafts(cx);
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()
@@ -520,6 +531,7 @@ impl LibraryView {
                         }
                         view.save_session_if_due();
                         view.search_tick(cx);
+                        view.save_drafts_if_due();
                         view.release_page_memory(cx);
                     })
                     .is_err()
@@ -580,7 +592,10 @@ impl LibraryView {
         self.pending.contains_key(&lane)
     }
     fn locked(&self) -> bool {
-        self.busy(Lane::Editor) || self.busy(Lane::Import) || self.busy(Lane::Pdf)
+        self.busy(Lane::Editor)
+            || self.busy(Lane::Import)
+            || self.busy(Lane::Pdf)
+            || self.drafts.busy()
     }
     fn status(&mut self, text: impl Into<String>, error: bool, cx: &mut Context<Self>) {
         self.message = text.into();
@@ -619,6 +634,10 @@ impl LibraryView {
             }
             Event::SearchPrefilter(generation, result) => {
                 self.prefilter_reply(generation, result, cx);
+                return;
+            }
+            Event::Draft(reply) => {
+                self.draft_reply(message.ticket, *reply, cx);
                 return;
             }
             event => Message { event, ..message },
@@ -692,6 +711,10 @@ impl LibraryView {
                         ),
                         _ => self.toast(ToastKind::Success, "Saved locally", None, cx),
                     }
+                    // #89 what the form held is stored now: it is no longer a draft.
+                    if self.drafts.store.remove(p.id).is_some() {
+                        self.drafts_changed();
+                    }
                     self.set_editor(Some(*p), None, cx);
                     self.status("Saved locally", false, cx);
                     self.reload(cx);
@@ -715,7 +738,9 @@ impl LibraryView {
                 }) => {}
             Event::Loaded(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
-                    if self.dirty {
+                    // #89 the form's edits stay as their paper's draft; only edits that
+                    // cannot be kept still hold the form.
+                    if !self.park_draft(cx) {
                         // A Paper tab waiting for this paper shows it once the edits are
                         // saved or discarded.
                         if *self.shell.active() == crate::shell::ObjectRef::Paper(p.id) {
@@ -835,7 +860,8 @@ impl LibraryView {
             | Event::Find(..)
             | Event::PdfExport(..)
             | Event::Shell(..)
-            | Event::SearchPrefilter(..) => (),
+            | Event::SearchPrefilter(..)
+            | Event::Draft(..) => (),
         }
         self.lock_fields(cx);
         cx.notify();
@@ -930,12 +956,16 @@ impl LibraryView {
             );
             return;
         }
+        let undo = self.forget_open_draft();
         self.set_editor(self.editor.clone(), Some(self.draft.clone()), cx);
         self.status(
             "Metadata edits discarded; original form restored",
             false,
             cx,
         );
+        if let Some(undo) = undo {
+            self.toast(ToastKind::Info, "Draft discarded", Some(undo), cx);
+        }
         self.resume_blocked_paper(cx);
     }
     fn set_editor(
@@ -944,6 +974,7 @@ impl LibraryView {
         draft: Option<PaperDraft>,
         cx: &mut Context<Self>,
     ) {
+        let new_form = paper.is_none() && draft.is_none();
         self.invalidate_doi();
         self.pending.remove(&Lane::Membership);
         self.pending.remove(&Lane::Attachments);
@@ -951,12 +982,7 @@ impl LibraryView {
         self.draft = draft.unwrap_or_else(|| {
             paper
                 .as_ref()
-                .map(|p| PaperDraft {
-                    title: p.title.clone(),
-                    external_ids: p.external_ids.clone(),
-                    bibliography: p.bibliography.clone(),
-                    ..Default::default()
-                })
+                .map(crate::details::paper_draft)
                 .unwrap_or_default()
         });
         let values = crate::details::values(&self.draft);
@@ -970,6 +996,8 @@ impl LibraryView {
         self.host = AttachmentHost::default();
         self.load_membership();
         self.reset_annotations();
+        // #89 the shown paper's kept draft (or the new-paper form's) goes back in the form.
+        self.apply_kept_draft(new_form, cx);
         if let Some(p) = &self.editor {
             let id = p.id;
             self.call(Lane::Attachments, Event::Attachments, |c, done| {
@@ -1018,7 +1046,7 @@ impl LibraryView {
         }
     }
     fn new_paper(&mut self, _: &New, window: &mut Window, cx: &mut Context<Self>) {
-        if self.locked() || !self.can_replace_editor(cx) {
+        if self.locked() || !self.park_draft(cx) {
             return;
         }
         if !self.cancel_preview() {
@@ -1055,6 +1083,16 @@ impl LibraryView {
                 return;
             }
         };
+        // #89 an existing paper is saved after checking that it did not change elsewhere
+        // (a conflict opens the field diff instead); its draft is what is saved.
+        if let Some(id) = self.editor.as_ref().map(|p| p.id) {
+            if self.open_draft_conflict() {
+                return self.draft_check(id, drafts_ui::Intent::Resolve, cx);
+            }
+            if self.save_open_paper(id, cx) {
+                return;
+            }
+        }
         if let Some(mut p) = self.editor.clone() {
             p.title = draft.title;
             p.external_ids = draft.external_ids;
@@ -1133,7 +1171,7 @@ impl LibraryView {
         // Any selection change (mouse, palette, keymap) ends a pending key sequence, so the
         // first `g` of `gg` cannot complete against a paper chosen afterwards.
         self.resolver.reset();
-        if self.locked() || !self.can_replace_editor(cx) {
+        if self.locked() || !self.park_draft(cx) {
             return;
         }
         if !self.cancel_preview() {
@@ -1169,12 +1207,7 @@ impl LibraryView {
         if self.dirty || self.editor.as_ref().map(|p| p.id) != Some(paper.id) {
             return;
         }
-        self.draft = PaperDraft {
-            title: paper.title.clone(),
-            external_ids: paper.external_ids.clone(),
-            bibliography: paper.bibliography.clone(),
-            ..Default::default()
-        };
+        self.draft = crate::details::paper_draft(&paper);
         let values = crate::details::values(&self.draft);
         for (field, value) in self.fields.iter().zip(values) {
             field.update(cx, |f, cx| f.set_text(value, cx));
@@ -1229,6 +1262,7 @@ impl LibraryView {
                 }
             }
             Undo::Annotation => self.ann_undo(cx),
+            undo @ (Undo::Draft(_) | Undo::NewDraft(_)) => self.undo_discard(undo, cx),
         }
     }
     /// Move `papers` to Trash (`to_trash`) or restore them, one request each; the toast
@@ -1440,6 +1474,8 @@ impl LibraryView {
                         }),
                 )
             })
+            // #89 the papers with unsaved drafts (opens their list).
+            .children(self.drafts_indicator(cx))
             // ADR §10: the app talks to nothing outside unless asked.
             .child(
                 div()
@@ -1463,6 +1499,7 @@ impl Render for LibraryView {
         activate_theme(&self.settings, window);
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
+        self.focus_draft_dialog(window, cx);
         let timing = crate::frame_timing::enabled();
         if timing {
             crate::frame_timing::frame_start();
@@ -1570,6 +1607,7 @@ impl Render for LibraryView {
         } else {
             None
         };
+        let draft_dialog = self.draft_dialog_overlay(cx);
         div()
             .size_full()
             .relative()
@@ -1587,6 +1625,7 @@ impl Render for LibraryView {
                 ))
             })
             .when(self.palette_open, |el| el.child(self.palette_overlay(cx)))
+            .children(draft_dialog)
             .children(menu)
             .when(timing, |el| el.child(frame_probe::end_marker()))
     }

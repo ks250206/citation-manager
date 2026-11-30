@@ -416,7 +416,8 @@ impl LibraryView {
         if let Some(index) = self.library.index_of(id) {
             self.rows.scroll_to_item(index, ScrollStrategy::Center);
         }
-        if self.dirty || self.editor.as_ref().map(|p| p.id) == Some(id) {
+        // #89 unsaved edits of the paper shown before stay as its draft.
+        if self.editor.as_ref().map(|p| p.id) == Some(id) || !self.park_draft(cx) {
             return;
         }
         if let Some(row) = self.library.papers.iter().find(|p| p.id == id).cloned() {
@@ -428,8 +429,9 @@ impl LibraryView {
         if self.editor.as_ref().map(|p| p.id) == Some(id) {
             return;
         }
-        if self.dirty {
-            // Never replace unsaved edits; show this paper once they are saved or discarded.
+        if !self.park_draft(cx) {
+            // #89 edits that cannot be kept as a draft are never replaced; show this paper
+            // once they are saved or discarded.
             self.shell.loads.block(id);
             return;
         }
@@ -2225,7 +2227,7 @@ impl LibraryView {
                             empty_state(
                                 "paper-blocked",
                                 Icon::Pencil,
-                                "Another paper has unsaved edits.",
+                                "Another paper's edits could not be kept as a draft.",
                             )
                             .hint("Save or discard them (status bar) to show this paper here.")
                             .build(),

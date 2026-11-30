@@ -71,6 +71,9 @@ pub(super) enum MenuKind {
     /// #90 the search's "+ Filter" list and the search history.
     SearchFilter,
     SearchHistory,
+    /// #89 one paper's draft actions (its list badge) and the list of every draft.
+    Draft(PaperId),
+    Drafts,
 }
 
 pub(super) struct OpenMenu {
@@ -159,6 +162,8 @@ impl LibraryView {
             MenuKind::SearchFilter => self.search_filter_entries(),
             MenuKind::SearchHistory => self.search_history_entries(),
             MenuKind::Row => self.row_entries(),
+            MenuKind::Draft(paper) => self.draft_entries_for(paper),
+            MenuKind::Drafts => self.drafts_menu_entries(),
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
@@ -282,6 +287,14 @@ impl LibraryView {
             self.command_entry(many("Export…", format!("Export {n} papers…")), wb::EXPORT),
             Entry::Separator,
         ];
+        // #89 a paper with unsaved edits: Save (preview) / Resolve and Discard in place.
+        if n == 1
+            && let Some(&paper) = selected.first()
+            && self.drafts.store.contains(paper)
+        {
+            entries.extend(self.draft_entries_for(paper));
+            entries.push(Entry::Separator);
+        }
         if trash {
             entries.push(Entry::Note("Restore papers to file them".into()));
         } else {

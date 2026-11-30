@@ -38,6 +38,8 @@ pub mod annotations;
 pub mod api_settings;
 pub mod attachments;
 pub mod details;
+/// #89 per-paper editing drafts, conflicts with newer stored versions, and their file.
+pub mod drafts;
 pub mod import_dialogs;
 pub mod library;
 /// #20 Save Current PDF: request/status logic shared by the native host and tests.

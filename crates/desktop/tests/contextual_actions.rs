@@ -729,3 +729,125 @@ fn shortcuts_never_fire_inside_text_inputs_or_ime() {
             .any(|f| f.keys == "Esc" && f.context == Some(contexts::PALETTE))
     );
 }
+
+/// #89 (M6-6) a paper with an unsaved draft offers Save (preview) / Discard in place, and
+/// Resolve instead of Save when its draft conflicts with a newer stored version. The draft
+/// actions act on the one paper they captured, open or not, and say why they are disabled.
+#[test]
+fn draft_actions_follow_the_papers_draft_and_conflict() {
+    use cm_desktop::commands::draft_ids as draft;
+    let registry = CommandRegistry::m1();
+    let with_draft = ActionContext {
+        drafts: vec![paper(A)],
+        ..one(A)
+    };
+    assert_eq!(with_draft.group(), Group::Draft);
+    assert_eq!(
+        shown(&items(&registry, &with_draft, false)),
+        [
+            (shell::OPEN_PAPER_TAB, "Open", true),
+            (ids::COPY, "Cite", true),
+            (ids::OPEN, "Edit", true),
+            (draft::SAVE, "Save draft…", true),
+            (draft::DISCARD, "Discard draft", true),
+        ]
+    );
+    let conflict = ActionContext {
+        conflicts: vec![paper(A)],
+        ..with_draft.clone()
+    };
+    assert_eq!(conflict.group(), Group::DraftConflict);
+    assert_eq!(
+        shown(&items(&registry, &conflict, false)),
+        [
+            (shell::OPEN_PAPER_TAB, "Open", true),
+            (ids::COPY, "Cite", true),
+            (ids::OPEN, "Edit", true),
+            (draft::RESOLVE, "Resolve conflict…", true),
+            (draft::DISCARD, "Discard draft", true),
+        ]
+    );
+    for group in [Group::Draft, Group::DraftConflict] {
+        for action in contextual_actions(group) {
+            assert!(registry.get(action.command).unwrap().icon.is_some());
+        }
+    }
+
+    let handlers = handlers(&registry);
+    let reason = |action: &ActionContext, id: &str| {
+        registry
+            .availability(id, &context(&handlers, action, false))
+            .reason()
+    };
+    // Why each is disabled: no draft, no conflict, several papers, nothing selected, busy.
+    assert_eq!(
+        reason(&one(A), draft::SAVE).as_deref(),
+        Some("This paper has no unsaved edits")
+    );
+    assert_eq!(
+        reason(&with_draft, draft::RESOLVE).as_deref(),
+        Some("The paper did not change elsewhere; nothing to resolve")
+    );
+    let two = ActionContext {
+        drafts: vec![paper(A), paper(B)],
+        ..many(&[A, B])
+    };
+    assert_eq!(two.group(), Group::Papers);
+    assert_eq!(
+        reason(&two, draft::DISCARD).as_deref(),
+        Some("Select only one paper")
+    );
+    assert_eq!(
+        reason(&nothing(), draft::SAVE).as_deref(),
+        Some("Select a paper first")
+    );
+    assert_eq!(
+        registry.availability(draft::SAVE, &context(&handlers, &with_draft, true)),
+        Availability::Disabled(DisabledReason::Busy)
+    );
+    // The list of drafts is always available (it says when there are none).
+    assert!(reason(&nothing(), draft::LIST).is_none());
+
+    // A paper in the list that is not open (the badge's own context): still its draft.
+    let badge = ActionContext {
+        papers: vec![paper(B)],
+        drafts: vec![paper(B)],
+        open_paper: Some(paper(A)),
+        ..Default::default()
+    };
+    let save = invoke(&registry, draft::SAVE, &context(&handlers, &badge, false)).unwrap();
+    assert_eq!(save.target, Target::Papers(vec![paper(B)]));
+    // Captured: a later selection change does not redirect it to the selected paper.
+    let now = ActionContext {
+        drafts: vec![paper(C)],
+        ..one(C)
+    };
+    assert_eq!(
+        verify(&registry, &save, &context(&handlers, &now, false)),
+        Ok(())
+    );
+    assert_eq!(save.target.papers(), vec![paper(B)]);
+    assert_eq!(
+        verify(
+            &registry,
+            &Invocation::plain(draft::DISCARD),
+            &context(&handlers, &now, false)
+        ),
+        Err(DisabledReason::SelectionRequired)
+    );
+    // The palette reaches every draft action, with the same availability.
+    let ranked = palette::rank(
+        &registry,
+        &context(&handlers, &with_draft, false),
+        "draft",
+        &[],
+    );
+    for id in [draft::SAVE, draft::DISCARD, draft::RESOLVE, draft::LIST] {
+        assert!(ranked.iter().any(|e| e.id == id), "{id}");
+    }
+    let resolve = ranked.iter().find(|e| e.id == draft::RESOLVE).unwrap();
+    assert_eq!(
+        resolve.availability,
+        Availability::Disabled(DisabledReason::NoConflict)
+    );
+}

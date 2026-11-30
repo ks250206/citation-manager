@@ -71,7 +71,7 @@ impl Group {
             Group::Navigation => "tabs · tree_item · breadcrumb · section_header · toolbar",
             Group::Menus => "menu · context_menu · combobox · popover · tooltip",
             Group::Inputs => "text_input · combobox · filter_chip",
-            Group::Feedback => "toast · dialog · empty_state · loading_state",
+            Group::Feedback => "toast · badge · dialog · empty_state · loading_state",
             Group::Layout => "splitter · toolbar",
         }
     }
@@ -725,6 +725,19 @@ impl Gallery {
                                 .iter()
                                 .map(|t| c::toast::toast_card(t, Some(on_toast.clone()))),
                         ),
+                    )
+                    .child(label(
+                        "badge: neutral, accent, warn (a draft), danger (a conflict)",
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(c::badge("3 papers", c::Tone::Neutral))
+                            .child(c::badge("New", c::Tone::Accent))
+                            .child(c::badge("Draft", c::Tone::Warn))
+                            .child(c::badge("Conflict", c::Tone::Danger)),
                     )
                     .child(label(
                         "dialog (live: open it; Esc or a click outside closes it)",

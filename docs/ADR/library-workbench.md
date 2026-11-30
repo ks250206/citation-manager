@@ -51,13 +51,16 @@ under a different cursor identity. The separate metadata form is retained.
 CRUD, multiple memberships and trash/restore delegate to existing services. Unedited
 bibliography/roles/ORCID/external IDs/extra data survive form edits; editing Authors uses
 explicit semicolon-delimited literal names, without guessing a person's name structure.
-Unsaved library metadata remains in its form when changing screens. New, paper selection,
-DOI replacement and trash/restore are blocked until Save or the explicit Discard metadata
-edits control. Background Get also retains a dirty form, including after a separate
+Unsaved library metadata remains in its form when changing screens. #89 (M6-6): moving to
+another paper (New, selection, tab switch, Back / Forward, a search hit) keeps the edits as
+that paper's draft instead of blocking (`cm_desktop::drafts`, [application-shell §17](application-shell.md));
+only edits that cannot be kept as a draft still block. DOI replacement and trash/restore of
+the edited paper stay blocked until Save or the explicit Discard metadata edits control. Background Get also retains a dirty form, including after a separate
 import/PDF commit: the confirmed record is saved, but the form is not silently replaced.
 Discard restores the form's original values and does not delete any committed record.
-The persistent unsaved banner is independent of operation status messages. Quit still
-has the documented unknown-write/unsaved-draft limitation; no quit confirmation is claimed.
+The persistent unsaved banner is independent of operation status messages. #89: drafts are
+written to the private `ui-drafts.json` shortly after each edit and once more on quit, so
+they survive a restart; still no quit confirmation is claimed.
 
 New manual/DOI and bibliography records pass through #33 preview/decisions. #13 adapters
 parse bounded UTF-8 on the worker, retain both file and row diagnostics, source lines,
