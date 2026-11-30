@@ -8,7 +8,7 @@
 //! GPUI-free so the default lane tests it.
 use crate::commands::{
     CommandRegistry, ids, pdf_ids as pdf, search_ids as search, shell_ids as shell,
-    workbench_ids as wb,
+    view_ids as view, workbench_ids as wb,
 };
 use crate::keymap::{Context, Keymap, Mode};
 
@@ -76,6 +76,10 @@ pub enum Bound {
     SearchOpenHit,
     SearchExpandHit,
     SearchCollapseHit,
+    // #93 the list forms.
+    ShowTable,
+    ShowCompact,
+    ShowCards,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -360,6 +364,25 @@ pub const FIXED: &[Fixed] = &[
         cx::SEARCH_BOX,
         Bound::SearchNextHit,
         Some(search::NEXT_HIT),
+    ),
+    // #93 (M6-10) the list forms: ⌥⌘1–3 (⌘1–⌘4 are the global navigation, ADR §14.2).
+    bind(
+        "Cmd+Alt+1",
+        cx::LIBRARY,
+        Bound::ShowTable,
+        Some(view::TABLE),
+    ),
+    bind(
+        "Cmd+Alt+2",
+        cx::LIBRARY,
+        Bound::ShowCompact,
+        Some(view::COMPACT),
+    ),
+    bind(
+        "Cmd+Alt+3",
+        cx::LIBRARY,
+        Bound::ShowCards,
+        Some(view::CARDS),
     ),
 ];
 

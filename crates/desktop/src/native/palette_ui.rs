@@ -118,6 +118,16 @@ pub(super) const CONNECTED: &[&str] = &[
     crate::commands::draft_ids::DISCARD,
     crate::commands::draft_ids::RESOLVE,
     crate::commands::draft_ids::LIST,
+    // #93 list forms, columns and panes (`list_view_ui`).
+    crate::commands::view_ids::TABLE,
+    crate::commands::view_ids::COMPACT,
+    crate::commands::view_ids::CARDS,
+    crate::commands::view_ids::RESET_COLUMNS,
+    crate::commands::view_ids::WIDEN_NAVIGATION,
+    crate::commands::view_ids::NARROW_NAVIGATION,
+    crate::commands::view_ids::WIDEN_INSPECTOR,
+    crate::commands::view_ids::NARROW_INSPECTOR,
+    crate::commands::view_ids::RESET_PANES,
 ];
 
 impl LibraryView {
@@ -624,6 +634,7 @@ impl LibraryView {
             api_ids::NEW_TOKEN => self.open_api(api_ui::ApiFocus::NewToken, window, cx),
             api_ids::NEW_MCP_PROFILE => self.open_api(api_ui::ApiFocus::NewMcpProfile, window, cx),
             pdf_export_ui::SAVE_PDF => self.save_current_pdf(cx),
+            id if list_view_ui::handles(id) => self.list_command(id, window, cx),
             _ => self.status(format!("{id} is not connected"), true, cx),
         }
         cx.notify();

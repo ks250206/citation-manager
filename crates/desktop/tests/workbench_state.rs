@@ -32,16 +32,19 @@ fn page_summary_counts_papers_in_the_singular_and_plural() {
         library.generation,
         page("00000000-0000-0000-0000-000000000001", None),
     );
-    assert_eq!(library.page_summary(false), "Page 1 · 1 paper");
+    assert_eq!(library.page_summary(false), "1 paper");
     library.select_only(library.papers[0].id);
     assert_eq!(
         library.page_summary(true),
-        "Page 1 · 1 paper · 1 selected · loading…"
+        "1 paper · 1 selected · loading…"
     );
 }
 
+// #93 (M6-10) replaced the explicit Previous / Next pages with one continuous list: the
+// two tests below took the place of the #98 paging tests and keep their guarantees (a
+// failed page keeps the rows and can be retried; a stale reply never lands in a new list).
 #[test]
-fn failed_page_moves_keep_rows_cursor_and_history_and_allow_retry() {
+fn a_failed_next_page_keeps_rows_and_cursor_and_can_be_retried() {
     let mut library = Library::default();
     let first_id = "00000000-0000-0000-0000-000000000001";
     let second_id = "00000000-0000-0000-0000-000000000002";
@@ -53,32 +56,26 @@ fn failed_page_moves_keep_rows_cursor_and_history_and_allow_retry() {
     .unwrap();
     library.reload();
     library.complete(library.generation, page(first_id, Some(cursor.clone())));
+    assert_eq!(library.page_summary(false), "1+ papers");
     let first_page = library.papers.clone();
-    let next_request = library.next_page().unwrap();
-    assert_eq!(next_request.after, Some(cursor.clone()));
-    assert!(library.query.after.is_none());
-    assert!(library.previous.is_empty());
+    let more = library.load_more().unwrap();
+    assert_eq!(more.after, Some(cursor.clone()));
+    assert!(
+        library.query.after.is_none(),
+        "the list's own query is unchanged"
+    );
+    assert!(library.loading_more());
+    assert!(library.load_more().is_none(), "one page at a time");
     assert_eq!(library.papers, first_page);
-    assert!(library.next_page().is_none());
     assert!(library.fail(library.generation));
     assert_eq!(library.next, Some(cursor.clone()));
-    assert_eq!(library.next_page().unwrap(), next_request);
+    assert_eq!(library.load_more().unwrap(), more);
     library.complete(library.generation, page(second_id, None));
-    assert_eq!(library.query.after, Some(cursor.clone()));
-    assert_eq!(library.previous, vec![None]);
-
-    let second_page = library.papers.clone();
-    let back_request = library.previous_page().unwrap();
-    assert!(back_request.after.is_none());
-    assert_eq!(library.query.after, Some(cursor.clone()));
-    assert_eq!(library.previous, vec![None]);
-    assert_eq!(library.papers, second_page);
-    assert!(library.fail(library.generation));
-    assert_eq!(library.previous_page().unwrap(), back_request);
-    library.complete(library.generation, page(first_id, Some(cursor)));
-    assert!(library.query.after.is_none());
-    assert!(library.previous.is_empty());
-    assert_eq!(library.papers, first_page);
+    assert_eq!(library.papers.len(), 2, "the next page is appended");
+    assert_eq!(library.papers[0], first_page[0]);
+    assert!(library.next.is_none());
+    assert!(library.load_more().is_none(), "everything is loaded");
+    assert_eq!(library.page_summary(false), "2 papers");
 }
 
 #[test]
@@ -93,23 +90,26 @@ fn stale_page_errors_cannot_cancel_a_new_navigation_after_reload() {
     .unwrap();
     library.reload();
     library.complete(library.generation, page(first_id, Some(cursor.clone())));
-    library.next_page().unwrap();
+    library.load_more().unwrap();
     let stale = library.generation;
     library.query.filter.keyword = Some("new query".into());
+    assert!(!library.same_list());
     let query = library.reload();
     assert!(library.papers.is_empty());
-    assert!(library.query.after.is_none());
-    assert!(library.previous.is_empty());
+    assert!(query.after.is_none());
     let new_cursor =
         LibraryCursor::from_position(&query, PaperId(first_id.parse().unwrap()), SortValue::Id)
             .unwrap();
     library.complete(library.generation, page(first_id, Some(new_cursor.clone())));
-    library.next_page().unwrap();
+    let more = library.load_more().unwrap();
+    assert_eq!(more.after, Some(new_cursor));
     assert!(!library.fail(stale));
     assert!(!library.complete(stale, page(first_id, Some(cursor))));
-    library.complete(library.generation, page(first_id, None));
-    assert_eq!(library.query.after, Some(new_cursor));
-    assert_eq!(library.previous, vec![None]);
+    library.complete(
+        library.generation,
+        page("00000000-0000-0000-0000-000000000002", None),
+    );
+    assert_eq!(library.papers.len(), 2);
 }
 #[test]
 fn stale_query_pages_cannot_replace_current_filters_and_sort() {

@@ -2,6 +2,8 @@
 //! tabs and back/forward history ([`SessionSnapshot`]), Recents, Favorites, the collapsed
 //! collections of the tree, the selection of each open list and the pane state.
 //!
+//! #93 adds each open list's scroll position (an index).
+//!
 //! Private UI state, never library data: IDs only (no titles or paths), written by the
 //! worker under the settings' private-file rules, left out of library backups. The one
 //! exception is #90's search history (queries the user ran and their chip names), which the
@@ -144,6 +146,16 @@ pub struct SavedSelection {
     pub papers: Vec<PaperId>,
 }
 
+/// #93 how far one open list or search tab was scrolled: the index of its first visible
+/// paper (an index, not an ID, so nothing about the paper is stored). Lists at the top are
+/// not written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedScroll {
+    pub object: ObjectRef,
+    pub row: usize,
+}
+
 /// Whether the user opened or closed the panes (their widths stay in `ui-settings.json`).
 /// Automatic collapse in a narrow window never changes these (ADR §9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +207,9 @@ pub struct UiSession {
     /// #90 searches run on this computer, newest first (cleared by "Clear Search History").
     #[serde(default, skip_serializing_if = "SearchHistory::is_empty")]
     pub search_history: SearchHistory,
+    /// #93 the scroll position of open lists that are not at the top (omitted while none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scroll: Vec<SavedScroll>,
 }
 
 impl Default for UiSession {
@@ -208,6 +223,7 @@ impl Default for UiSession {
             selections: vec![],
             panes: SavedPanes::default(),
             search_history: SearchHistory::default(),
+            scroll: vec![],
         }
     }
 }
@@ -262,6 +278,10 @@ impl UiSession {
             s.papers.truncate(MAX_SAVED_SELECTION);
         }
         session.search_history = std::mem::take(&mut session.search_history).sanitized();
+        session.scroll.truncate(super::MAX_TABS);
+        for s in &mut session.scroll {
+            s.row = s.row.min(crate::list_layout::MAX_RESTORE_ROWS);
+        }
         Ok(session)
     }
     /// The text the worker stores.
@@ -354,6 +374,8 @@ pub struct RestoredSession {
     pub panes: SavedPanes,
     /// #90 kept as saved (it refers to no object that could have gone).
     pub search_history: SearchHistory,
+    /// #93 scroll positions of the lists that are open again.
+    pub scroll: Vec<SavedScroll>,
     pub notices: Vec<SessionNotice>,
 }
 
@@ -368,6 +390,7 @@ impl RestoredSession {
             selections: vec![],
             panes: SavedPanes::default(),
             search_history: SearchHistory::default(),
+            scroll: vec![],
             notices: error.map(SessionNotice::Unreadable).into_iter().collect(),
         }
     }
@@ -430,6 +453,15 @@ pub fn restore(
             selections.push(s.clone());
         }
     }
+    let mut scroll: Vec<SavedScroll> = vec![];
+    for s in &session.scroll {
+        if s.object.navigable()
+            && open.contains(&&s.object)
+            && !scroll.iter().any(|k| k.object == s.object)
+        {
+            scroll.push(s.clone());
+        }
+    }
     RestoredSession {
         workspace: restored.workspace,
         recents,
@@ -438,6 +470,7 @@ pub fn restore(
         selections,
         panes: session.panes,
         search_history: session.search_history.clone(),
+        scroll,
         notices,
     }
 }

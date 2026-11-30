@@ -30,6 +30,9 @@ pub(super) enum MenuAction {
     /// #107 write these papers to a new file in this format (after the file picker).
     Export(Format, Vec<PaperId>),
     Column(ColumnKind),
+    /// #93 move a visible column one place left (-1) or right (1): the keyboard way to
+    /// reorder what a header drag does.
+    ShiftColumn(ColumnKind, isize),
     /// #88 the PDF filter combobox: any / attached / none.
     HasPdf(Option<bool>),
     /// #106 shell: show an object (Recents, Favorites, tree menu) …
@@ -115,7 +118,8 @@ impl LibraryView {
         item.menu_entry(label, MenuAction::Command(invocation))
     }
     fn column_entries(&self) -> Vec<Entry<MenuAction>> {
-        self.settings
+        let mut entries: Vec<Entry<MenuAction>> = self
+            .settings
             .columns
             .iter()
             .filter_map(|c| ColumnKind::from_name(&c.name).map(|k| (k, c.visible)))
@@ -124,7 +128,48 @@ impl LibraryView {
                     .checked(visible)
                     .enabled(kind.can_hide())
             })
-            .collect()
+            .collect();
+        // #93 the columns are in their current order; drag headers to move them, or use
+        // these lists from the keyboard.
+        let visible: Vec<ColumnKind> = columns::visible(&self.settings.columns)
+            .into_iter()
+            .map(|(k, _)| k)
+            .collect();
+        let moves = |delta: isize| -> Vec<Entry<MenuAction>> {
+            visible
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    i.checked_add_signed(delta)
+                        .is_some_and(|j| j < visible.len())
+                })
+                .map(|(_, &k)| Entry::item(k.name(), MenuAction::ShiftColumn(k, delta)))
+                .collect()
+        };
+        entries.push(Entry::Separator);
+        entries.push(Entry::submenu("Move left", moves(-1)));
+        entries.push(Entry::submenu("Move right", moves(1)));
+        entries.push(self.command_entry(
+            "Reset order and widths",
+            crate::commands::view_ids::RESET_COLUMNS,
+        ));
+        entries
+    }
+    /// #93 Table / Compact / Cards, the current one checked.
+    fn list_form_entries(&self) -> Vec<Entry<MenuAction>> {
+        use crate::commands::view_ids as view;
+        use cm_protocol::settings::ListLayout;
+        [
+            (ListLayout::Table, view::TABLE),
+            (ListLayout::Compact, view::COMPACT),
+            (ListLayout::Cards, view::CARDS),
+        ]
+        .into_iter()
+        .map(|(form, id)| {
+            self.command_entry(form.label(), id)
+                .checked(self.settings.list_layout == form)
+        })
+        .collect()
     }
     fn menu_entries(&self, kind: MenuKind) -> Vec<Entry<MenuAction>> {
         match kind {
@@ -140,7 +185,45 @@ impl LibraryView {
                 self.command_entry("Organize & export", wb::VIEW_ORGANIZE),
                 self.command_entry("API & integrations", api_ids::OPEN_SETTINGS),
                 Entry::Separator,
+                // #93 the list form, columns and panes.
+                Entry::submenu("List view", self.list_form_entries()),
                 Entry::submenu("Table columns", self.column_entries()),
+                Entry::submenu(
+                    "Panes",
+                    vec![
+                        self.command_entry(
+                            "Navigation",
+                            crate::commands::shell_ids::TOGGLE_NAVIGATION,
+                        )
+                        .checked(self.shell.panes.navigation_open),
+                        self.command_entry(
+                            "Inspector",
+                            crate::commands::shell_ids::TOGGLE_INSPECTOR,
+                        )
+                        .checked(self.shell.panes.inspector_open),
+                        Entry::Separator,
+                        self.command_entry(
+                            "Widen navigation",
+                            crate::commands::view_ids::WIDEN_NAVIGATION,
+                        ),
+                        self.command_entry(
+                            "Narrow navigation",
+                            crate::commands::view_ids::NARROW_NAVIGATION,
+                        ),
+                        self.command_entry(
+                            "Widen Inspector",
+                            crate::commands::view_ids::WIDEN_INSPECTOR,
+                        ),
+                        self.command_entry(
+                            "Narrow Inspector",
+                            crate::commands::view_ids::NARROW_INSPECTOR,
+                        ),
+                        self.command_entry(
+                            "Reset pane widths",
+                            crate::commands::view_ids::RESET_PANES,
+                        ),
+                    ],
+                ),
                 self.command_entry("Vim keys in the table", wb::TOGGLE_VIM)
                     .checked(self.settings.vim),
                 self.command_entry("Reading layout", wb::READING)
@@ -465,6 +548,11 @@ impl LibraryView {
             }
             MenuAction::Column(kind) => {
                 if columns::toggle(&mut self.settings.columns, kind) {
+                    self.persist(cx);
+                }
+            }
+            MenuAction::ShiftColumn(kind, delta) => {
+                if crate::list_layout::shift_column(&mut self.settings.columns, kind, delta) {
                     self.persist(cx);
                 }
             }

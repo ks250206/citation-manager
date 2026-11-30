@@ -115,7 +115,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         ]
     );
     // #90 (M6-7) adds the search results keys and ↓ from the search box, after the shell's.
-    let search_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 21..]
+    let search_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 21..before.len() + 27]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context))
         .collect();
@@ -128,6 +128,26 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
             ("right".into(), Some("SearchResults")),
             ("left".into(), Some("SearchResults")),
             ("down".into(), Some("SearchBox")),
+        ]
+    );
+    // #93 (M6-10) adds the list forms, after the search keys.
+    let list_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 27..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context))
+        .collect();
+    let alt = |n: &str| {
+        if cfg!(target_os = "macos") {
+            format!("cmd-alt-{n}")
+        } else {
+            format!("ctrl-alt-{n}")
+        }
+    };
+    assert_eq!(
+        list_keys,
+        vec![
+            (alt("1"), Some("Library")),
+            (alt("2"), Some("Library")),
+            (alt("3"), Some("Library")),
         ]
     );
     // No two bindings share keys and context (a later one would silently win).

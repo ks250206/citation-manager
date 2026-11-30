@@ -14,6 +14,7 @@ mod pdf;
 mod pdf_export;
 mod search;
 mod shell;
+mod views;
 mod workbench;
 
 use std::collections::BTreeMap;
@@ -30,6 +31,7 @@ pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
 pub use search::{ids as search_ids, search_commands};
 pub use shell::{ids as shell_ids, shell_commands};
+pub use views::{ids as view_ids, view_commands};
 pub use workbench::{ids as workbench_ids, workbench_commands};
 
 use crate::ui::icons::Icon;
@@ -313,6 +315,7 @@ impl CommandRegistry {
             .chain(pdf_export_commands())
             .chain(api_commands())
             .chain(draft_commands())
+            .chain(view_commands())
             .chain(deferred_commands())
         {
             registry

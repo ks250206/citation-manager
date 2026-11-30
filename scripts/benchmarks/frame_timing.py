@@ -17,6 +17,13 @@ counted as measured). Results go to target/frame-timing-benchmark/<NAME>.
     python3 scripts/benchmarks/frame_timing.py --xvfb --out linux            # 10k/1k/20k
     python3 scripts/benchmarks/frame_timing.py --xvfb --small --out smoke    # tiny smoke
     python3 scripts/benchmarks/frame_timing.py --xvfb --reuse linux --out again  # same library
+    python3 scripts/benchmarks/frame_timing.py --xvfb --list-only --pdfs 20 --out list  # #93 lists
+
+#93 (M6-10) replaced the explicit list pages with continuous keyset scrolling: `list_pages`
+(clicks on "Next ›") became `list_far_wheel` (long wheel scrolls across page boundaries, each
+next page prefetched) and `list_to_end` (vim `G` repeatedly until all papers are loaded), plus
+`list_compact` / `list_cards` (the same wheel scrolling in the other two list forms).
+`--list-only` stops after the list phases (no PDF needed beyond the seeded corpus).
 """
 import argparse
 import ctypes
@@ -48,7 +55,11 @@ PARENT = ROOT / 'target/frame-timing-benchmark'
 # A negative coordinate counts from the right/bottom edge: the window is 1320x860 on the
 # 1400x900 Xvfb screen but clamped to its 1000x680 minimum-ish on the 1024x768 macOS runner.
 LIST_CENTER = (430, 400)
-LIST_NEXT_PAGE = (-436, -63)
+# #93: the list forms by their shortcuts (⌥⌘1–3 / Ctrl+Alt+1–3), not by screen position.
+LIST_FORMS = {'table': '1', 'compact': '2', 'cards': '3'}
+# #93 continuous scrolling: wheel ticks per burst and `G` presses to reach the end of 10k rows.
+FAR_WHEEL_TICKS = 300
+END_PRESSES = 120
 EXPAND = (-51, 73)
 PDF_PAGE = (500, 520)  # page column after Expand
 PAGE_FIELD = (73, 297)  # the viewer toolbar's page number field after Expand
@@ -173,6 +184,9 @@ class X11:
     def primary(self, key):
         self.key(f'ctrl+{key}')
 
+    def primary_alt(self, key):
+        self.key(f'ctrl+alt+{key}')
+
     def type(self, text):
         subprocess.run(['xdotool', 'type', '--delay', '30', text], check=True)
 
@@ -195,7 +209,7 @@ class Quartz:
                  **{'9': 25, '7': 26, '8': 28, '0': 29, 'o': 31, 'u': 32, 'i': 34, 'p': 35, 'l': 37,
                     'j': 38, 'k': 40, ';': 41, '/': 44, 'n': 45, 'm': 46, '.': 47, ' ': 49})
     SHIFTED = {':': ';'}
-    SHIFT, COMMAND = 0x20000, 0x100000
+    SHIFT, COMMAND, ALT = 0x20000, 0x100000, 0x80000
 
     class Point(ctypes.Structure):
         _fields_ = [('x', ctypes.c_double), ('y', ctypes.c_double)]
@@ -328,6 +342,9 @@ class Quartz:
     def primary(self, key):
         self._stroke(key, self.COMMAND)
 
+    def primary_alt(self, key):
+        self._stroke(key, self.COMMAND | self.ALT)
+
     def type(self, text):
         for char in text:
             self._stroke(char)
@@ -432,7 +449,11 @@ def wait_span(path, kind, after_unix, timeout):
     return False
 
 
-def drive(bin_dir, library, out, link, settle_s):
+class ListOnlyDone(Exception):
+    """`--list-only`: the list phases are done; the GUI was asked to quit."""
+
+
+def drive(bin_dir, library, out, link, settle_s, list_only=False):
     frames_path = out / 'frames.json'
     runtime = Path(tempfile.mkdtemp(prefix='cmf-', dir='/tmp'))
     env = dict(os.environ, CM_FRAME_TIMING=str(frames_path), ZED_MEASUREMENTS='1', XDG_RUNTIME_DIR=str(runtime))
@@ -489,11 +510,38 @@ def drive(bin_dir, library, out, link, settle_s):
             time.sleep(1)
             driver.key('j', 80, 60)   # vim Normal mode (default on): next row, details follow
             driver.key('k', 80, 60)
-        with phase('list_pages', expect=None, tail_s=2):
-            for _ in range(5):
-                driver.click(LIST_NEXT_PAGE)
-                time.sleep(1.5)
+        with phase('list_far_wheel', expect='list_scroll', tail_s=2):
+            # Far past the first 100-paper page: each next page is prefetched while scrolling.
+            driver.wheel(LIST_CENTER, True, FAR_WHEEL_TICKS, 20)
+        driver.screenshot(out / 'shot-list-far.png')
+        with phase('list_to_end', expect='list_scroll', tail_s=3):
+            driver.click(LIST_CENTER)
+            time.sleep(0.5)
+            # vim `G`: the last loaded row; the next page arrives and `G` goes further.
+            driver.key('G', END_PRESSES, 150)
+        driver.screenshot(out / 'shot-list-end.png')
+        driver.key('g', 2, 100)  # `gg`: back to the top
+        time.sleep(1)
+        for form in ('compact', 'cards'):
+            driver.primary_alt(LIST_FORMS[form])
+            time.sleep(1.5)
+            with phase(f'list_{form}', expect='list_scroll'):
+                for _ in range(2):
+                    driver.wheel(LIST_CENTER, True, 60, 30)
+                    driver.wheel(LIST_CENTER, False, 60, 30)
+            driver.screenshot(out / f'shot-list-{form}.png')
+        driver.primary_alt(LIST_FORMS['table'])
+        time.sleep(1)
         driver.screenshot(out / 'shot-list.png')
+        if list_only:
+            with phase('idle', tail_s=0):
+                time.sleep(3)
+            driver.primary('q')
+            try:
+                gui.wait(15)
+            except subprocess.TimeoutExpired:
+                notes.append('quit shortcut did not end the GUI; terminated')
+            raise ListOnlyDone
         with phase('pdf_open', expect='pdf_first_page', tail_s=1) as entry:
             driver.clipboard(link)
             driver.click(LIST_CENTER)  # focus the table so the palette shortcut is in scope
@@ -551,6 +599,8 @@ def drive(bin_dir, library, out, link, settle_s):
             gui.wait(15)
         except subprocess.TimeoutExpired:
             notes.append('quit shortcut did not end the GUI; terminated (last <1 s of frames may be missing)')
+    except ListOnlyDone:
+        notes.append('--list-only: PDF phases skipped')
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         notes.append(f'driver error: {error!r}')
     finally:
@@ -579,6 +629,7 @@ def main():
     parser.add_argument('--reuse', help='earlier --out of this script: same library, rebuilt GUI')
     parser.add_argument('--xvfb', action='store_true', help='Linux: run on a private Xvfb 1400x900x24')
     parser.add_argument('--settle', type=float, default=15.0, help='seconds after launch before input')
+    parser.add_argument('--list-only', action='store_true', help='#93: stop after the list phases')
     args = parser.parse_args()
     if args.small:
         args.papers, args.pdfs, args.pages = 200, 20, 4
@@ -590,7 +641,8 @@ def main():
     out.mkdir()  # refuse to overwrite earlier evidence
     env = rep.environment()
     env['parameters'] = dict(papers=args.papers, pdfs=args.pdfs, pages_per_pdf=args.pages, seed=30,
-                             reuse=args.reuse, xvfb=args.xvfb, settle_s=args.settle)
+                             reuse=args.reuse, xvfb=args.xvfb, settle_s=args.settle,
+                             list_only=args.list_only)
     if args.reuse:
         source = PARENT / args.reuse
         bin_dir = next(p for p in (source / 'prefix/bin', source / 'Bench.app/Contents/MacOS') if p.exists())
@@ -614,7 +666,7 @@ def main():
     print('driving the GUI', flush=True)
     with xvfb(args.xvfb):
         env['display'] = os.environ.get('DISPLAY')
-        run, gpui = drive(bin_dir, library, out, link, args.settle)
+        run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only)
     (out / 'environment.json').write_text(json.dumps(env, indent=2) + '\n')
     (out / 'phases.json').write_text(json.dumps(run, indent=2) + '\n')
     (out / 'gpui-frames.json').write_text(json.dumps(dict(

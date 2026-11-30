@@ -61,7 +61,9 @@ class Points(unittest.TestCase):
         self.assertEqual(ft.resolve((0.5, 147), (0, 53), (1024, 680)), (512.0, 200))
 
     def test_macos_key_table_covers_every_typed_character(self):
-        typed = 'Open paper:// Link' + ''.join(str(p) for p in ft.JUMPS) + 'jkJKq'
+        # #93 adds `G` / `gg` and the list form shortcuts (⌥⌘1–3).
+        typed = ('Open paper:// Link' + ''.join(str(p) for p in ft.JUMPS) + 'jkJKqGg'
+                 + ''.join(ft.LIST_FORMS.values()))
         for char in typed:
             self.assertIn(ft.Quartz.SHIFTED.get(char, char.lower()), ft.Quartz.CODES, char)
         self.assertEqual((ft.Quartz.CODES['j'], ft.Quartz.CODES['5'], ft.Quartz.CODES[' ']), (38, 23, 49))

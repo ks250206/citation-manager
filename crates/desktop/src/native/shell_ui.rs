@@ -12,7 +12,8 @@ use crate::shell::{
     layout::{self, Inspector, Navigation, Region},
     loads::PaperLoads,
     session::{
-        Favorites, Recents, RestoredSession, SavedPanes, SavedSelection, SessionNotice, UiSession,
+        Favorites, Recents, RestoredSession, SavedPanes, SavedScroll, SavedSelection,
+        SessionNotice, UiSession,
     },
 };
 use cm_protocol::annotations::{Annotation, AnnotationId, AnnotationReply, AnnotationRequest};
@@ -40,6 +41,8 @@ pub(super) struct ListView {
     /// rerun on activation when they belong to another view.
     request: Option<cm_protocol::search::SearchRequest>,
     selected: Vec<PaperId>,
+    /// #93 the first visible paper of the list (restored after a reload of the list).
+    scroll_row: usize,
 }
 
 impl ListView {
@@ -346,6 +349,7 @@ impl LibraryView {
                 .filter(|_| search && self.find_search.fulltext)
                 .map(crate::search::first_page),
             selected: self.library.selected.clone(),
+            scroll_row: self.list_top(),
         }
     }
     fn apply_view(&mut self, object: &ObjectRef, cx: &mut Context<Self>) {
@@ -364,6 +368,12 @@ impl LibraryView {
         self.library.query.filter = view.filter;
         if changed || self.library.papers.is_empty() {
             self.reload_list(cx);
+            // #93 back to where this list was scrolled (its pages load first).
+            self.restore_list_scroll(view.scroll_row);
+        } else if view.scroll_row != self.list_top() {
+            // The rows are already loaded (e.g. the session restored after the first page).
+            self.restore_list_scroll(view.scroll_row);
+            self.list_page_done();
         }
         if search {
             // #90 the tab's own query, cursor, open groups and scroll offset.
@@ -413,8 +423,11 @@ impl LibraryView {
             return;
         };
         self.shell.sync_editor = false;
-        if let Some(index) = self.library.index_of(id) {
-            self.rows.scroll_to_item(index, ScrollStrategy::Center);
+        // #93 a saved scroll position being restored wins over centring the selection.
+        if let Some(index) = self.library.index_of(id)
+            && self.lists.restore.is_none()
+        {
+            self.scroll_to_paper(index, ScrollStrategy::Center);
         }
         // #89 unsaved edits of the paper shown before stay as its draft.
         if self.editor.as_ref().map(|p| p.id) == Some(id) || !self.park_draft(cx) {
@@ -1183,6 +1196,13 @@ impl LibraryView {
                 view.selected = papers;
                 self.shell.views.insert(object, view);
             }
+            for SavedScroll { object, row } in restored.scroll {
+                self.shell
+                    .views
+                    .entry(object.clone())
+                    .or_insert_with(|| ListView::for_object(&object))
+                    .scroll_row = row;
+            }
             self.shell.workspace = restored.workspace;
             self.enter_active(cx);
             self.sync_screen();
@@ -1260,6 +1280,27 @@ impl LibraryView {
                 });
             }
         }
+        // #93 where each open list is scrolled (lists at the top are left out).
+        let mut scroll: Vec<SavedScroll> = vec![];
+        for tab in self.shell.workspace.tabs() {
+            if !tab.object.navigable() || scroll.iter().any(|s| s.object == tab.object) {
+                continue;
+            }
+            let row = if tab.object == *self.shell.active() && self.shell.browsing() {
+                self.list_top()
+            } else {
+                self.shell
+                    .views
+                    .get(&tab.object)
+                    .map_or(0, |v| v.scroll_row)
+            };
+            if row > 0 {
+                scroll.push(SavedScroll {
+                    object: tab.object.clone(),
+                    row,
+                });
+            }
+        }
         let mut collapsed: Vec<CollectionId> = self.shell.collapsed.iter().copied().collect();
         collapsed.sort_by_key(|c| c.0);
         UiSession {
@@ -1271,6 +1312,7 @@ impl LibraryView {
             selections,
             panes: self.shell.panes,
             search_history: self.find_search.history.clone(),
+            scroll,
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).
@@ -1638,8 +1680,7 @@ impl LibraryView {
             .flex()
             .flex_col()
             .bg(rgb(tok().sidebar))
-            .border_r_1()
-            .border_color(rgb(tok().border))
+            // #93 its right edge is the splitter's line.
             .child(div().p_2().child(self.global_nav_items(cx)))
             .child(div().mx_2().h(px(1.)).bg(rgb(tok().divider)))
             .child(
@@ -2064,7 +2105,10 @@ impl LibraryView {
         let starred = target
             .as_ref()
             .is_some_and(|t| self.shell.favorites.contains(t));
-        let narrow = matches!(self.current_layout(window).inspector, Inspector::Overlay(_));
+        // #93 icon-only actions whenever the main pane is narrow (a drawer Inspector, or
+        // panes dragged wide), so the toolbar never clips.
+        let narrow = matches!(self.current_layout(window).inspector, Inspector::Overlay(_))
+            || crate::list_layout::compact_toolbar(self.current_layout(window).main);
         let inspector_on = match self.current_layout(window).inspector {
             Inspector::Docked(_) => true,
             Inspector::Overlay(_) => self.shell.inspector_drawer,
@@ -2173,7 +2217,7 @@ impl LibraryView {
                                 .is_some_and(|m| m.kind == menu_ui::MenuKind::Settings),
                         )
                         .tip(Tip::text("View options").describe(
-                            "Table columns, Vim keys, reading layout and the Command Palette",
+                            "List view, table columns, panes, Vim keys, reading layout and the Command Palette",
                         ))
                         .build()
                         .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
@@ -2477,34 +2521,47 @@ impl LibraryView {
             None
         } else {
             Some(match layout.navigation {
-                Navigation::Docked(w) => self.navigation_pane(w, cx).into_any_element(),
+                // #93 a docked navigation is resized (and collapsed) at its splitter.
+                Navigation::Docked(w) => div()
+                    .h_full()
+                    .flex()
+                    .child(self.navigation_pane(w, cx))
+                    .child(self.pane_splitter(crate::list_layout::Pane::Navigation, cx))
+                    .into_any_element(),
                 Navigation::Rail => self.navigation_rail(cx).into_any_element(),
             })
         };
         let inspector = if self.shell.browsing() && !reading {
             match layout.inspector {
+                // #93 the splitter on its inner edge resizes (and hides) it.
                 Inspector::Docked(_) => Some(
                     div()
-                        .id("inspector")
-                        .track_focus(&self.shell.inspector_focus)
-                        .role(Role::Complementary)
-                        .aria_label("Inspector")
                         .h_full()
                         .flex()
-                        .relative()
-                        .child(self.details_screen(false, window, cx))
-                        // F6 focus: a 2 px accent frame over the pane (no layout shift).
-                        .when(self.shell.inspector_focus.is_focused(window), |el| {
-                            el.child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .left_0()
-                                    .size_full()
-                                    .border_2()
-                                    .border_color(rgb(tok().accent)),
-                            )
-                        })
+                        .child(self.pane_splitter(crate::list_layout::Pane::Inspector, cx))
+                        .child(
+                            div()
+                                .id("inspector")
+                                .track_focus(&self.shell.inspector_focus)
+                                .role(Role::Complementary)
+                                .aria_label("Inspector")
+                                .h_full()
+                                .flex()
+                                .relative()
+                                .child(self.details_screen(false, window, cx))
+                                // F6 focus: a 2 px accent frame over the pane (no layout shift).
+                                .when(self.shell.inspector_focus.is_focused(window), |el| {
+                                    el.child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left_0()
+                                            .size_full()
+                                            .border_2()
+                                            .border_color(rgb(tok().accent)),
+                                    )
+                                }),
+                        )
                         .into_any_element(),
                 ),
                 _ => None,
@@ -2528,43 +2585,50 @@ impl LibraryView {
         let tree_drawer = (self.shell.tree_drawer && matches!(layout.navigation, Navigation::Rail))
             .then(|| self.tree_drawer(cx));
         let content = self.tab_content(window, cx);
-        div().flex_1().min_h_0().flex().children(navigation).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .child(self.tab_strip(cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .relative()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .min_h_0()
-                                .flex()
-                                .flex_col()
-                                .child(self.context_toolbar(window, cx))
-                                .child(
-                                    div()
-                                        .id("main-pane")
-                                        .role(Role::Main)
-                                        .flex_1()
-                                        .min_h_0()
-                                        .flex()
-                                        .flex_col()
-                                        .child(content),
-                                ),
-                        )
-                        .children(inspector)
-                        .children(drawer)
-                        .children(tree_drawer),
-                ),
-        )
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            // #93 splitter drags (navigation / Inspector width, collapse).
+            .on_drag_move(cx.listener(Self::pane_dragged))
+            .children(navigation)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(self.tab_strip(cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .relative()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(self.context_toolbar(window, cx))
+                                    .child(
+                                        div()
+                                            .id("main-pane")
+                                            .role(Role::Main)
+                                            .flex_1()
+                                            .min_h_0()
+                                            .flex()
+                                            .flex_col()
+                                            .child(content),
+                                    ),
+                            )
+                            .children(inspector)
+                            .children(drawer)
+                            .children(tree_drawer),
+                    ),
+            )
     }
 }

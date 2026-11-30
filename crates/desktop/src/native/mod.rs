@@ -20,6 +20,7 @@ mod drafts_ui;
 mod frame_probe;
 mod import_ui;
 mod library_ui;
+mod list_view_ui;
 mod menu_ui;
 mod palette_ui;
 mod pdf_export_ui;
@@ -111,6 +112,9 @@ actions!(
         SearchOpenHit,
         SearchExpandHit,
         SearchCollapseHit,
+        ShowTable,
+        ShowCompact,
+        ShowCards,
     ]
 );
 enum Event {
@@ -285,6 +289,8 @@ struct LibraryView {
     menu_papers: Vec<PaperId>,
     /// #89 the per-paper drafts, their private file and the draft dialogs.
     drafts: drafts_ui::DraftState,
+    /// #93 what the paper list shows and loads (visible papers, restore, drags).
+    lists: list_view_ui::ListUi,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -413,6 +419,7 @@ impl LibraryView {
             action_anchor: None,
             menu_papers: Vec::new(),
             drafts: drafts_ui::DraftState::new(cx),
+            lists: Default::default(),
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -532,6 +539,7 @@ impl LibraryView {
                         view.save_session_if_due();
                         view.search_tick(cx);
                         view.save_drafts_if_due();
+                        view.list_tick(cx);
                         view.release_page_memory(cx);
                     })
                     .is_err()
@@ -670,6 +678,8 @@ impl LibraryView {
                     self.library.complete(self.library.generation, page);
                     self.remember_names();
                     self.sync_list_editor(cx);
+                    // #93 a refresh's next page, or the pages a saved position needs.
+                    self.list_page_done();
                     // Another client may have changed the open paper: show the stored
                     // version unless the form holds unsaved edits (never clobber those).
                     if !self.dirty
@@ -685,6 +695,7 @@ impl LibraryView {
                 }
                 Err(e) => {
                     self.library.fail(self.library.generation);
+                    self.lists.restore = None;
                     self.status(
                         format!("Library query failed: {e}. Retry the page or Reload"),
                         true,
@@ -874,9 +885,25 @@ impl LibraryView {
             c.submit(LibraryRequest::Get(paper), done)
         });
     }
-    /// Query the list again (not the full-text results).
+    /// Query the list again (not the full-text results). #93: the same list is refreshed
+    /// in place (its rows and place stay until the new ones are in); a new one starts at
+    /// the top.
     fn reload_list(&mut self, cx: &mut Context<Self>) {
-        let query = self.library.reload();
+        let query = if self.library.same_list() {
+            let keep = crate::list_layout::refill_target(
+                self.library.papers.len(),
+                self.lists.visible.end,
+            );
+            self.library.refresh(keep)
+        } else {
+            // A new list starts at the top, unless a saved position is being restored; what
+            // was on screen belonged to the old list (it must not trigger prefetching).
+            self.lists.visible = 0..0;
+            if self.lists.restore.is_none() {
+                self.scroll_to_top_row(0);
+            }
+            self.library.reload()
+        };
         self.call(Lane::Query, Event::Query, |c, done| c.query(query, done));
         cx.notify();
     }
@@ -1196,7 +1223,7 @@ impl LibraryView {
             }
         }
         if let Some(index) = shown.and_then(|id| self.library.index_of(id)) {
-            self.rows.scroll_to_item(index, ScrollStrategy::Nearest);
+            self.scroll_to_paper(index, ScrollStrategy::Nearest);
         }
         self.selection_changed();
         cx.notify();
@@ -1308,10 +1335,10 @@ fn keys_of(action: Bound) -> String {
 }
 impl LibraryView {
     fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_selection(1, cx);
+        self.move_selection(self.vertical_step(), cx);
     }
     fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_selection(-1, cx);
+        self.move_selection(-self.vertical_step(), cx);
     }
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.screen != Screen::Library {
@@ -1599,6 +1626,16 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &OpenPaperTab, w, cx| {
                 this.run_command(crate::commands::shell_ids::OPEN_PAPER_TAB, w, cx)
             }))
+            // #93 the list forms.
+            .on_action(cx.listener(|this, _: &ShowTable, w, cx| {
+                this.run_command(crate::commands::view_ids::TABLE, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowCompact, w, cx| {
+                this.run_command(crate::commands::view_ids::COMPACT, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowCards, w, cx| {
+                this.run_command(crate::commands::view_ids::CARDS, w, cx)
+            }))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));
@@ -1722,6 +1759,9 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::SearchOpenHit => KeyBinding::new(k, SearchOpenHit, c),
                 Bound::SearchExpandHit => KeyBinding::new(k, SearchExpandHit, c),
                 Bound::SearchCollapseHit => KeyBinding::new(k, SearchCollapseHit, c),
+                Bound::ShowTable => KeyBinding::new(k, ShowTable, c),
+                Bound::ShowCompact => KeyBinding::new(k, ShowCompact, c),
+                Bound::ShowCards => KeyBinding::new(k, ShowCards, c),
             }
         })
         .collect()
