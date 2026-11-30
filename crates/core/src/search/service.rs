@@ -739,8 +739,9 @@ fn execute(
     // Snippets and highlights look for every variant (Greek names included).
     let mut needles: Vec<String> = Vec::new();
     for variant in variants.iter().flatten() {
-        if !needles.contains(&variant.text) {
-            needles.push(variant.text.clone());
+        let text = variant.locate_text();
+        if !text.is_empty() && !needles.iter().any(|n| *n == text) {
+            needles.push(text.into_owned());
         }
     }
     let mut hits = Vec::with_capacity(page.len());

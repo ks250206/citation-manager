@@ -91,6 +91,9 @@ fn notation_variants_find_each_other_and_highlight_the_original_text() {
     assert_eq!(marked("Li6", sub), vec!["Li₆"]);
     assert_eq!(marked("Li-Mg", en), vec!["Li–Mg"]);
     assert_eq!(marked("alpha-Fe2O3", greek), vec!["α-Fe₂O₃"]);
+    // The letter's spelled-out name still locates text that touches punctuation.
+    assert_eq!(marked("α-Fe₂O₃", name), vec!["Alpha-Fe2O3"]);
+    assert_eq!(marked("α", name), vec!["Alpha"]);
     assert_eq!(marked("LLZO", wide), vec!["ＬＬＺＯ"]);
     let page_hit = query(&db, "Li6PS5Cl");
     let body = page_hit

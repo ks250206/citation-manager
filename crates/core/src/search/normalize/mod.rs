@@ -340,6 +340,41 @@ pub struct Variant {
     pub words_only: bool,
 }
 
+impl Variant {
+    /// The text the literal excerpt/highlight matcher looks for. A `words_only` variant
+    /// pads each spelled-out Greek name with spaces so FTS sees separate tokens; in the
+    /// document the name may touch punctuation ("Alpha-Fe2O3" for `α-Fe₂O₃`), so a space is
+    /// kept only between two letters or digits and dropped elsewhere.
+    pub fn locate_text(&self) -> Cow<'_, str> {
+        if !self.words_only {
+            return Cow::Borrowed(&self.text);
+        }
+        let chars: Vec<char> = self.text.chars().collect();
+        let mut out = String::with_capacity(self.text.len());
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i].is_whitespace() {
+                let end = chars[i..]
+                    .iter()
+                    .position(|c| !c.is_whitespace())
+                    .map_or(chars.len(), |n| i + n);
+                let before = out.chars().next_back();
+                let after = chars.get(end).copied();
+                if before.is_some_and(char::is_alphanumeric)
+                    && after.is_some_and(char::is_alphanumeric)
+                {
+                    out.push(' ');
+                }
+                i = end;
+            } else {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+        Cow::Owned(out)
+    }
+}
+
 /// How a (normalized) query term or phrase is searched: the text itself; with Greek names
 /// typed as whole ASCII words replaced by their letters; and, when it contains Greek
 /// letters, with each letter spelled as a separate name token (`words_only`).

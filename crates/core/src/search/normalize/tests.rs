@@ -124,6 +124,17 @@ fn greek_letters_and_names_expand_into_variants() {
         vec![("beta2".into(), false), ("β2".into(), false)]
     );
     assert_eq!(texts(variants("Li-Mg")), vec![("Li-Mg".into(), false)]);
+    // The excerpt matcher drops the token padding next to punctuation and the ends.
+    let located = |q: &str| -> Vec<String> {
+        variants(q)
+            .iter()
+            .map(|v| v.locate_text().into_owned())
+            .collect()
+    };
+    assert_eq!(located("α-Fe₂O₃"), vec!["α-Fe2O3", "alpha-Fe2O3"]);
+    assert_eq!(located("ΔG"), vec!["ΔG", "delta G"]);
+    assert_eq!(located("(β)"), vec!["(β)", "(beta)"]);
+    assert_eq!(located("α phase"), vec!["α phase", "alpha phase"]);
     assert_eq!(greek_letter('ς'), Some(('σ', "sigma")));
     assert_eq!(greek_letter('Ω'), Some(('ω', "omega")));
     assert_eq!(greek_letter('o'), None);
