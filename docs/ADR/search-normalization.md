@@ -110,7 +110,11 @@ write before the library opens). Instead:
   one at a time until the budget is spent. The job reports `JobProgress` (documents
   done/total) before every step and checks cancel/lease there. A cancelled job keeps its
   committed steps; `Retry` (or lease recovery after a crash) resumes after the last one.
-  It ends with `verify()`; an unhealthy result falls back to the full rebuild. The result
+  It ends with `verify_projection()` (the projection against the source tables, a read):
+  not the whole-index FTS `integrity-check`, which re-reads and renormalizes every indexed
+  row while holding the writer lock; the steps already copied each row transactionally.
+  An unhealthy result falls back to the full rebuild. Damage found later by a search still
+  goes through the full `verify()` (#18). The result
   is `{documents, generation, normalization}`. On a current library it is the #18 full
   rebuild, which now always produces version 1.
 - Until the switch both index pairs hold the text (the version-1 pair grows step by step,

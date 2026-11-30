@@ -117,6 +117,23 @@ impl SqliteSearch<'_> {
                 detail = Some(format!("{table} integrity-check failed: {}", code(&e)));
             }
         }
+        let projection = self.verify_projection()?;
+        if detail.is_none() {
+            detail = projection.detail;
+        }
+        Ok(IndexHealth {
+            fts_ok,
+            projection_ok: projection.projection_ok,
+            detail,
+        })
+    }
+    /// Only the projection half of `verify`: a read (no write lock, no FTS integrity-check,
+    /// no renormalization of indexed text). The end of the #91 migration uses it: each step
+    /// copied rows through the same normalization in one transaction, so a whole-index rank-1
+    /// check there would only hold the writer lock for as long as the library is large.
+    /// `fts_ok` is reported true (not checked).
+    pub fn verify_projection(&self) -> Result<IndexHealth, ServiceError> {
+        let mut detail = None;
         // One statement = one read snapshot: both EXCEPT directions and the row counts see
         // the same committed state, so a write committed between them cannot look like drift.
         let projection_ok = match self.connection.query_row(
@@ -139,7 +156,7 @@ impl SqliteSearch<'_> {
             detail = Some("search projection differs from source tables".into());
         }
         Ok(IndexHealth {
-            fts_ok,
+            fts_ok: true,
             projection_ok,
             detail,
         })

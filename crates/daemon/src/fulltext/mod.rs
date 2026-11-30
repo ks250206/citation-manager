@@ -152,7 +152,9 @@ impl JobHandler for SearchRebuildHandler {
                 })
             });
             match normalized {
-                Ok(Some(progress)) => match index.verify() {
+                // The steps were transactional: check only the projection (a read), not
+                // a whole-index integrity-check holding the writer lock (#91).
+                Ok(Some(progress)) => match index.verify_projection() {
                     Ok(health) if health.ok() => {
                         return Outcome::Succeeded(json!({
                             "documents": progress.total,
