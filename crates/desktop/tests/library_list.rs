@@ -624,3 +624,18 @@ fn tag_entries_wait_for_the_selected_papers_memberships() {
     // Several papers: "Add #tag" to all, whatever is loaded.
     assert_eq!(tag_choice(a, &ids(&[1, 2]), None), TagChoice::AddToAll);
 }
+
+/// #106 a list's selection comes back after a tab switch, Back or a restart: the most
+/// recently selected paper is the focused one and the anchor of the next Shift range.
+#[test]
+fn restored_selection_keeps_focus_and_range_anchor() {
+    let mut l = library(6);
+    l.restore_selection(ids(&[5, 2]));
+    assert_eq!(l.focused(), Some(id(2)));
+    assert_eq!(l.selected_in_order(), ids(&[2, 5]));
+    l.click(id(4), RANGE);
+    assert_eq!(l.selected_in_order(), ids(&[2, 3, 4]));
+    // Papers that are gone are simply not on the page: nothing is focused.
+    l.restore_selection(ids(&[99]));
+    assert_eq!(l.focused(), None);
+}

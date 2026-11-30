@@ -217,3 +217,60 @@ fn find_from_a_hit_keeps_its_page_and_starts_at_the_next_match() {
     assert_eq!(find_start(&[], Some(3)), None);
     assert_eq!(find_start(&[], None), None);
 }
+
+// #106 review follow-up: the full-text results are shared by every Search view.
+
+fn page_two(mut r: cm_protocol::search::SearchRequest) -> cm_protocol::search::SearchRequest {
+    r.cursor = Some(cm_protocol::search::SearchCursor {
+        scan_after: 7,
+        offset: 50,
+        pages_after: 0,
+    });
+    r
+}
+
+#[test]
+fn activating_a_search_view_reruns_its_own_fulltext_query() {
+    let collection = Some(CollectionId(id(9)));
+    // The library's Search tab ran "foo"; a collection's Search tab then ran "bar" and
+    // loaded a second page. Full-text searches do not change the list filter, so returning
+    // to "foo"'s view may reload nothing else.
+    let foo = first_page(&request("foo", None, false, false));
+    let shown = page_two(request("bar", collection, false, false));
+    let Activation::Rerun(rerun) = on_activate(true, Some(&foo), Some(&shown)) else {
+        panic!("another query's results must not stay on this view");
+    };
+    // The rerun is this view's query from page one: "load more" never continues another.
+    assert_eq!(rerun, foo);
+    assert_eq!(rerun.cursor, None);
+    // The same text in another scope, or its all-pages variant, is another search too.
+    let foo_in_collection = request("foo", collection, false, false);
+    assert!(matches!(
+        on_activate(true, Some(&foo), Some(&foo_in_collection)),
+        Activation::Rerun(_)
+    ));
+    let foo_all_pages = request("foo", None, false, true);
+    assert!(matches!(
+        on_activate(true, Some(&foo), Some(&foo_all_pages)),
+        Activation::Rerun(_)
+    ));
+}
+
+#[test]
+fn activating_keeps_results_that_are_the_views_own() {
+    let foo = first_page(&request("foo", None, false, false));
+    // Its own results, even after "load more": kept with their pagination.
+    let shown = page_two(request("foo", None, false, false));
+    assert_eq!(first_page(&shown), foo);
+    assert_eq!(
+        on_activate(true, Some(&foo), Some(&shown)),
+        Activation::Keep
+    );
+    // A list view (or a search in metadata mode) does not show full-text results.
+    let bar = request("bar", None, false, false);
+    assert_eq!(on_activate(false, Some(&foo), Some(&bar)), Activation::Keep);
+    assert_eq!(on_activate(false, None, Some(&bar)), Activation::Keep);
+    // A full-text view that has run nothing shows nothing, not another view's hits.
+    assert_eq!(on_activate(true, None, Some(&bar)), Activation::Clear);
+    assert_eq!(on_activate(true, None, None), Activation::Keep);
+}

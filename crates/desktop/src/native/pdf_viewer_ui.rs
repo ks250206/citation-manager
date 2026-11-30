@@ -292,6 +292,16 @@ impl LibraryView {
                 *viewer = wanted.map(Viewer::new);
                 if viewer.is_some() {
                     crate::frame_timing::begin(crate::frame_timing::Span::PdfFirstPage, None);
+                    // #106 reading a paper's PDF is opening it: it goes to Recents.
+                    if let Some(paper) = self.editor.as_ref().map(|p| p.id)
+                        && self
+                            .shell
+                            .recents
+                            .record(&crate::shell::ObjectRef::Paper(paper))
+                    {
+                        self.remember_names();
+                        self.session_changed();
+                    }
                 }
             }
         }

@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     commands::{
         Availability, CommandContext, DisabledReason, api_ids, ids, pdf_ids as pdf,
-        workbench_ids as wb,
+        shell_ids as sh, workbench_ids as wb,
     },
     keymap::{self, InputState, KeyStroke, Mode, Resolution},
     palette,
@@ -73,6 +73,26 @@ pub(super) const CONNECTED: &[&str] = &[
     api_ids::NEW_TOKEN,
     api_ids::NEW_MCP_PROFILE,
     pdf_export_ui::SAVE_PDF,
+    sh::BACK,
+    sh::FORWARD,
+    sh::VIEW_SEARCH,
+    sh::VIEW_RECENTS,
+    sh::VIEW_FAVORITES,
+    sh::SEARCH_ALL,
+    sh::CLOSE_TAB,
+    sh::REOPEN_TAB,
+    sh::NEXT_TAB,
+    sh::PREVIOUS_TAB,
+    sh::PIN_TAB,
+    sh::DUPLICATE_TAB,
+    sh::TOGGLE_NAVIGATION,
+    sh::TOGGLE_INSPECTOR,
+    sh::NEXT_REGION,
+    sh::PREVIOUS_REGION,
+    sh::OPEN_PAPER_TAB,
+    sh::TOGGLE_FAVORITE,
+    sh::CLEAR_RECENTS,
+    sh::CLEAR_FAVORITES,
 ];
 
 fn reason_text(availability: Availability) -> Option<String> {
@@ -162,11 +182,7 @@ impl LibraryView {
             return;
         }
         self.palette_open = false;
-        if self.screen == Screen::Library {
-            self.list_focus().focus(window, cx);
-        } else {
-            self.focus.focus(window, cx);
-        }
+        self.main_focus().focus(window, cx);
         cx.notify();
     }
     fn palette_entries(&self, cx: &App) -> Vec<palette::Entry> {
@@ -301,22 +317,52 @@ impl LibraryView {
                     cx,
                 );
             }
-            wb::VIEW_LIBRARY => self.show(Screen::Library, window, cx),
+            wb::VIEW_LIBRARY => self.navigate(crate::shell::Scope::Library, cx),
             wb::VIEW_IMPORT_REVIEW => self.show(Screen::Import, window, cx),
             wb::VIEW_PDFS => self.open_pdfs(cx),
             wb::VIEW_ORGANIZE => self.show(Screen::Settings, window, cx),
             wb::RELOAD => self.reload(cx),
             wb::CLEAR_FILTERS => self.clear_filters(cx),
-            wb::SHOW_TRASH | wb::SHOW_ALL => {
-                self.library.query.filter.collection = None;
-                self.library.query.filter.visibility = if id == wb::SHOW_TRASH {
-                    PaperVisibility::Deleted
+            wb::SHOW_TRASH => self.navigate(crate::shell::Scope::Trash, cx),
+            wb::SHOW_ALL => self.navigate(crate::shell::Scope::Library, cx),
+            sh::BACK => self.history_step(false, window, cx),
+            sh::FORWARD => self.history_step(true, window, cx),
+            sh::VIEW_SEARCH => self.go_search(window, cx),
+            sh::VIEW_RECENTS | sh::VIEW_FAVORITES => {
+                let (row, kind) = if id == sh::VIEW_RECENTS {
+                    (2, menu_ui::MenuKind::Recents)
                 } else {
-                    PaperVisibility::Active
+                    (3, menu_ui::MenuKind::Favorites)
                 };
-                self.show(Screen::Library, window, cx);
-                self.reload(cx);
+                let at = self.nav_menu_position(row, window);
+                self.open_menu(kind, at, window, cx);
             }
+            sh::SEARCH_ALL => {
+                self.shell.search_all = true;
+                self.search.focus_handle(cx).focus(window, cx);
+            }
+            sh::CLOSE_TAB => self.close_active_tab(cx),
+            sh::REOPEN_TAB => self.reopen_tab(cx),
+            sh::NEXT_TAB | sh::PREVIOUS_TAB => {
+                self.shell_go(cx, |w| w.cycle(id == sh::PREVIOUS_TAB));
+            }
+            sh::PIN_TAB => {
+                let tab = self.shell.workspace.active().clone();
+                self.run_shell_menu_action(menu_ui::MenuAction::Pin(tab.id, !tab.pinned), cx);
+            }
+            sh::DUPLICATE_TAB => {
+                let tab = self.shell.workspace.active().id;
+                self.run_shell_menu_action(menu_ui::MenuAction::Duplicate(tab), cx);
+            }
+            sh::TOGGLE_NAVIGATION => self.toggle_navigation(cx),
+            sh::TOGGLE_INSPECTOR => self.toggle_inspector(window, cx),
+            sh::NEXT_REGION | sh::PREVIOUS_REGION => {
+                self.cycle_region(id == sh::PREVIOUS_REGION, window, cx)
+            }
+            sh::OPEN_PAPER_TAB => self.open_paper_tab(cx),
+            sh::TOGGLE_FAVORITE => self.toggle_favorite(None, cx),
+            sh::CLEAR_RECENTS => self.clear_recents(cx),
+            sh::CLEAR_FAVORITES => self.clear_favorites(cx),
             wb::TRASH => self.trash_selected(cx),
             wb::DISCARD => self.discard_edits(cx),
             wb::READING => {

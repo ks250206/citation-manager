@@ -25,6 +25,7 @@ mod pdf_ui;
 mod pdf_viewer_ui;
 mod search_ui;
 mod settings_ui;
+mod shell_ui;
 pub(crate) mod text_input;
 use self::text_input::TextInput;
 #[allow(unused_imports)]
@@ -87,6 +88,21 @@ actions!(
         ShowActions,
         TrashSelected,
         CopyCitation,
+        ShowSearch,
+        ShowRecents,
+        ShowFavorites,
+        SearchAll,
+        HistoryBack,
+        HistoryForward,
+        CloseTab,
+        ReopenTab,
+        NextTab,
+        PreviousTab,
+        ToggleNavigation,
+        ToggleInspector,
+        NextRegion,
+        PreviousRegion,
+        OpenPaperTab,
     ]
 );
 enum Event {
@@ -133,6 +149,8 @@ enum Event {
         crate::pdf_export::ExportTarget,
         Result<PdfReply, ServiceError>,
     ),
+    /// #106 window session, restore checks and note tabs (bypass the lanes).
+    Shell(Box<shell_ui::ShellReply>),
 }
 struct Message {
     lane: Lane,
@@ -247,6 +265,8 @@ struct LibraryView {
     lifecycle_toast: Option<(PaperId, bool)>,
     /// The Trash / Restore bulk run in flight: its lane, ticket, papers and direction.
     bulk_undo: Option<(Lane, u64, Vec<PaperId>, bool)>,
+    /// #106 tabs, history, Recents, Favorites, panes and the saved window session.
+    shell: shell_ui::ShellState,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -278,7 +298,7 @@ impl LibraryView {
             editor: None,
             draft: PaperDraft::default(),
             fields,
-            search: cx.new(|cx| TextInput::new("Metadata keywords", cx)),
+            search: cx.new(|cx| TextInput::new("Search papers: title, author, DOI…", cx)),
             author: cx.new(|cx| TextInput::new("Author", cx)),
             year_from: cx.new(|cx| TextInput::new("From year", cx)),
             year_to: cx.new(|cx| TextInput::new("To year", cx)),
@@ -363,6 +383,7 @@ impl LibraryView {
             year_error: false,
             lifecycle_toast: None,
             bulk_undo: None,
+            shell: shell_ui::ShellState::new(cx),
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -383,13 +404,9 @@ impl LibraryView {
         // focus then moves to the nearest focusable ancestor, else the list or the
         // workbench, so the app's shortcuts keep working.
         cx.on_focus_lost(window, |this, window, cx| {
-            let target = window.focus_lost_restore_target(cx).unwrap_or_else(|| {
-                if this.screen == Screen::Library {
-                    this.list_focus()
-                } else {
-                    this.focus.clone()
-                }
-            });
+            let target = window
+                .focus_lost_restore_target(cx)
+                .unwrap_or_else(|| this.main_focus());
             target.focus(window, cx);
         })
         .detach();
@@ -419,8 +436,13 @@ impl LibraryView {
             })
             .detach();
         }
+        // #106 the header search box opens (or reuses) the Search tab for its scope; the
+        // other conditions refine the search shown.
+        cx.subscribe(&view.search, |this, _, _: &text_input::Submitted, cx| {
+            this.header_search(cx)
+        })
+        .detach();
         for field in [
-            &view.search,
             &view.author,
             &view.year_from,
             &view.year_to,
@@ -445,6 +467,8 @@ impl LibraryView {
         view.call(Lane::LoadSettings, Event::LoadSettings, |c, done| {
             c.load_settings(done)
         });
+        // #106 restore the window from the private ui-session.json (reads only).
+        view.shell_call(shell_ui::ShellOp::LoadSession);
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()
@@ -473,6 +497,7 @@ impl LibraryView {
                         if view.toasts.expire(view.now_ms()) {
                             cx.notify();
                         }
+                        view.save_session_if_due();
                         view.release_page_memory(cx);
                     })
                     .is_err()
@@ -566,6 +591,10 @@ impl LibraryView {
                 self.pdf_export_reply(target, result, cx);
                 return;
             }
+            Event::Shell(reply) => {
+                self.shell_reply(*reply, cx);
+                return;
+            }
             event => Message { event, ..message },
         };
         if let Event::Progress(report) = message.event {
@@ -594,6 +623,8 @@ impl LibraryView {
             Event::Query(result) => match result {
                 Ok(page) => {
                     self.library.complete(self.library.generation, page);
+                    self.remember_names();
+                    self.sync_list_editor(cx);
                     // Another client may have changed the open paper: show the stored
                     // version unless the form holds unsaved edits (never clobber those).
                     if !self.dirty
@@ -638,6 +669,7 @@ impl LibraryView {
                     self.set_editor(Some(*p), None, cx);
                     self.status("Saved locally", false, cx);
                     self.reload(cx);
+                    self.resume_blocked_paper(cx);
                 }
                 Ok(_) => {
                     self.lifecycle_toast = None;
@@ -648,9 +680,21 @@ impl LibraryView {
                     self.status(format!("Save/load failed: {e}. Draft retained"), true, cx)
                 }
             },
+            // A load the user navigated away from (another tab, Back / Forward) must not
+            // replace the paper or selection the active tab shows.
+            Event::Loaded(result)
+                if !self.shell.loads.accept(match &result {
+                    Ok(LibraryReply::Paper(p)) => Some(p.id),
+                    _ => None,
+                }) => {}
             Event::Loaded(result) => match result {
                 Ok(LibraryReply::Paper(p)) => {
                     if self.dirty {
+                        // A Paper tab waiting for this paper shows it once the edits are
+                        // saved or discarded.
+                        if *self.shell.active() == crate::shell::ObjectRef::Paper(p.id) {
+                            self.shell.loads.block(p.id);
+                        }
                         self.status(
                             format!("{}; unsaved metadata edits retained. Select the saved paper after saving or discarding these edits", self.message),
                             self.error,
@@ -681,6 +725,7 @@ impl LibraryView {
             Event::Organization(result) => match result {
                 Ok(org) => {
                     self.organization = org;
+                    self.shell_organization(cx);
                     self.reload(cx);
                     self.load_membership();
                 }
@@ -750,7 +795,7 @@ impl LibraryView {
                         report.migration_notice,
                     ];
                     self.diagnostics.extend(report.diagnostics);
-                    self.screen = Screen::Report;
+                    self.go_screen(Screen::Report, cx);
                     self.status("Export completed", false, cx);
                     self.toast(ToastKind::Success, "Export completed", None, cx);
                 }
@@ -762,14 +807,28 @@ impl LibraryView {
             | Event::Api(..)
             | Event::Search(..)
             | Event::Find(..)
-            | Event::PdfExport(..) => (),
+            | Event::PdfExport(..)
+            | Event::Shell(..) => (),
         }
         self.lock_fields(cx);
         cx.notify();
     }
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    /// Load `paper` into the details form (`Event::Loaded`). Only the latest load is
+    /// accepted, and none after the active tab changes.
+    fn load_paper(&mut self, paper: PaperId) {
+        self.shell.loads.request(paper);
+        self.call(Lane::Editor, Event::Loaded, |c, done| {
+            c.submit(LibraryRequest::Get(paper), done)
+        });
+    }
+    /// Query the list again (not the full-text results).
+    fn reload_list(&mut self, cx: &mut Context<Self>) {
         let query = self.library.reload();
         self.call(Lane::Query, Event::Query, |c, done| c.query(query, done));
+        cx.notify();
+    }
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.reload_list(cx);
         // Full-text results follow the sidebar scope (collection / Trash) too.
         if self.find_search.fulltext && self.find_search.request.is_some() {
             self.run_fulltext(cx);
@@ -843,12 +902,12 @@ impl LibraryView {
             return;
         }
         self.set_editor(self.editor.clone(), Some(self.draft.clone()), cx);
-        self.screen = Screen::Library;
         self.status(
             "Metadata edits discarded; original form restored",
             false,
             cx,
         );
+        self.resume_blocked_paper(cx);
     }
     fn set_editor(
         &mut self,
@@ -937,8 +996,13 @@ impl LibraryView {
             cx.notify();
             return;
         }
+        // Navigate first: returning to a list restores its view and asks the Inspector to
+        // show that list's focused paper (`sync_list_editor`). Turn that request off before
+        // clearing the editor, or the existing paper would be loaded into the "New paper"
+        // form (now or when the page arrives) and Save would overwrite it (#113 review).
+        self.go_screen(Screen::Library, cx);
+        self.shell.sync_editor = false;
         self.set_editor(None, None, cx);
-        self.screen = Screen::Library;
         self.settings.details_tab = "Info".into();
         self.status("New paper — preview before saving", false, cx);
     }
@@ -976,14 +1040,14 @@ impl LibraryView {
     fn refresh(&mut self, _: &Refresh, _: &mut Window, cx: &mut Context<Self>) {
         self.reload(cx);
     }
+    /// ⌘F: the header search box, scoped to the active list (ADR §5). It is always
+    /// visible, so no screen changes.
     fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
         self.resolver.reset();
-        if self.screen != Screen::Library {
-            self.screen = Screen::Library;
-            cx.notify();
-        }
+        self.shell.search_all = false;
         self.focus_layout = (self.screen, self.settings.details_tab.clone());
         self.search.focus_handle(cx).focus(window, cx);
+        cx.notify();
     }
     fn next_field(&mut self, _: &NextField, window: &mut Window, cx: &mut Context<Self>) {
         self.move_field(false, window, cx);
@@ -1050,7 +1114,7 @@ impl LibraryView {
         if let Some(index) = shown.and_then(|id| self.library.index_of(id)) {
             self.rows.scroll_to_item(index, ScrollStrategy::Nearest);
         }
-        self.screen = Screen::Library;
+        self.selection_changed();
         cx.notify();
     }
     /// Replace a clean editor's paper and form with a newer stored version of the same
@@ -1193,36 +1257,43 @@ impl LibraryView {
             field.focus_handle(cx).focus(window, cx);
         }
     }
-    /// Escape leaves a secondary screen, or returns focus from a field to the table.
+    /// Esc (`focus.restore`, ADR §7): close a drawer and return focus to the main pane.
+    /// It never switches tabs or screens any more; ⌘[ goes back.
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         self.resolver.reset();
-        if self.screen != Screen::Library && self.screen != Screen::Import {
-            self.screen = Screen::Library;
-            cx.notify();
+        self.shell.inspector_drawer = false;
+        self.shell.tree_drawer = false;
+        self.main_focus().focus(window, cx);
+        cx.notify();
+    }
+    /// Show a screen of the old single-window layout in the shell: Settings and API are
+    /// sections of the Settings tab, Import review / Add PDFs / reports are routes over the
+    /// active tab, and Library returns to the active (or last) list tab.
+    fn go_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        match screen {
+            Screen::Library => self.show_library(cx),
+            Screen::Settings | Screen::Api => self.show_settings(screen, cx),
+            Screen::Import | Screen::Pdf | Screen::Report => self.set_route(Some(screen)),
         }
-        if self.screen == Screen::Library {
-            self.list_focus().focus(window, cx);
-        }
+        cx.notify();
     }
     fn show(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
-        match screen {
-            Screen::Import => {
-                if self.locked() {
-                    return;
-                }
-                if self.invalidate_doi() {
-                    self.status(
-                        "DOI lookup cancelled; retained import review is unchanged",
-                        false,
-                        cx,
-                    );
-                }
+        if screen == Screen::Import {
+            if self.locked() {
+                return;
             }
-            Screen::Library => self.list_focus().focus(window, cx),
-            _ => (),
+            if self.invalidate_doi() {
+                self.status(
+                    "DOI lookup cancelled; retained import review is unchanged",
+                    false,
+                    cx,
+                );
+            }
         }
-        self.screen = screen;
-        cx.notify();
+        self.go_screen(screen, cx);
+        if screen == Screen::Library {
+            self.main_focus().focus(window, cx);
+        }
     }
     // Fixed-height bar: dirty/error notices never shift the panes under the pointer.
     fn status_bar(&self, cx: &mut Context<Self>) -> Div {
@@ -1270,7 +1341,7 @@ impl LibraryView {
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(120.))
                     .overflow_hidden()
                     .text_ellipsis()
                     .whitespace_nowrap()
@@ -1291,27 +1362,48 @@ impl LibraryView {
                 )
             })
             .when(!self.dirty, |el| {
+                // Hints give way first in a narrow window (message and "Local only" stay).
                 el.child(
                     div()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
                         .text_color(rgb(tok().muted))
                         .whitespace_nowrap()
                         .child({
                             use crate::commands::ids;
                             format!(
-                                "{} commands · {} new · {} search · {}{} select ({} extends) · {} actions · {} edit · {} save",
+                                "{} commands · {} search · {} back · {} next region · {}{} select ({} extends) · {} actions · {} save",
                                 keys_for(ids::PALETTE),
-                                keys_for(ids::NEW),
                                 keys_for(ids::SEARCH),
+                                keys_for(crate::commands::shell_ids::BACK),
+                                keys_for(crate::commands::shell_ids::NEXT_REGION),
                                 keys_for(ids::PREVIOUS),
                                 keys_for(ids::NEXT),
                                 keys_of(Bound::ExtendNext),
                                 keys_for(ids::ACTIONS),
-                                keys_for(ids::OPEN),
                                 keys_for(ids::SAVE)
                             )
                         }),
                 )
             })
+            // ADR §10: the app talks to nothing outside unless asked.
+            .child(
+                div()
+                    .flex_none()
+                    .px_2()
+                    .rounded(px(RADIUS.sm))
+                    .border_1()
+                    .border_color(rgb(tok().border))
+                    .text_color(rgb(tok().muted))
+                    .whitespace_nowrap()
+                    .child(if self.busy(Lane::Doi) {
+                        "Network: DOI lookup"
+                    } else {
+                        "Local only"
+                    }),
+            )
     }
 }
 impl Render for LibraryView {
@@ -1335,15 +1427,12 @@ impl Render for LibraryView {
         let layout = (self.screen, self.settings.details_tab.clone());
         if layout != self.focus_layout {
             self.focus_layout = layout;
-            let target = if self.screen == Screen::Library {
-                self.list_focus()
-            } else {
-                self.focus.clone()
-            };
+            let target = self.main_focus();
             window.defer(cx, move |window, cx| target.focus(window, cx));
         }
         // The palette is a sibling of the "Library" key context, so while it has focus no
-        // workbench shortcut (⌘N/⌘S/⌘1, Tab, Esc→Back…) fires behind it.
+        // workbench shortcut (⌘N/⌘S/⌘1, Tab, Esc…) fires behind it.
+        let body = self.shell_body(window, cx);
         let workbench = div()
             .size_full()
             .flex()
@@ -1360,38 +1449,53 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &OpenPalette, window, cx| {
                 this.run_command(crate::commands::ids::PALETTE, window, cx)
             }))
-            .on_action(
-                cx.listener(|this, _: &ShowLibrary, w, cx| this.show(Screen::Library, w, cx)),
-            )
+            .on_action(cx.listener(|this, _: &ShowLibrary, _, cx| {
+                this.navigate(crate::shell::Scope::Library, cx)
+            }))
             .on_action(
                 cx.listener(|this, _: &ShowImportReview, w, cx| this.show(Screen::Import, w, cx)),
             )
             .on_action(
                 cx.listener(|this, _: &ShowOrganize, w, cx| this.show(Screen::Settings, w, cx)),
             )
-            .child(self.toolbar(cx))
-            .child(match self.screen {
-                Screen::Library => self.library_screen(window, cx).into_any_element(),
-                Screen::Import => self.import_screen(cx).into_any_element(),
-                Screen::Pdf => self.pdf_screen(cx).into_any_element(),
-                Screen::Settings => self.settings_screen(cx).into_any_element(),
-                Screen::Api => self.api_screen(cx).into_any_element(),
-                Screen::Report => div()
-                    .id("operation-report")
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .p_4()
-                    .child(
-                        div().mb_3().child(
-                            icon_button("report-back", Icon::ArrowLeft, "Back to library", true)
-                                .on_click(
-                                    cx.listener(|this, _, w, cx| this.show(Screen::Library, w, cx)),
-                                ),
-                        ),
-                    )
-                    .children(self.diagnostics.iter().cloned().map(line))
-                    .into_any_element(),
-            })
+            // #106 Application Shell keys (ADR §7).
+            .on_action(cx.listener(|this, _: &ShowSearch, w, cx| this.go_search(w, cx)))
+            .on_action(cx.listener(|this, _: &ShowRecents, w, cx| {
+                let at = this.nav_menu_position(2, w);
+                this.open_menu(menu_ui::MenuKind::Recents, at, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &ShowFavorites, w, cx| {
+                let at = this.nav_menu_position(3, w);
+                this.open_menu(menu_ui::MenuKind::Favorites, at, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SearchAll, w, cx| {
+                let focused = this.search.focus_handle(cx).is_focused(w);
+                // In the box, ⇧⌘F goes back to the current collection.
+                this.shell.search_all = !(focused && this.shell.search_all);
+                this.search.focus_handle(cx).focus(w, cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &HistoryBack, w, cx| this.history_step(false, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &HistoryForward, w, cx| this.history_step(true, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &CloseTab, _, cx| this.close_active_tab(cx)))
+            .on_action(cx.listener(|this, _: &ReopenTab, _, cx| this.reopen_tab(cx)))
+            .on_action(cx.listener(|this, _: &NextTab, _, cx| {
+                this.shell_go(cx, |w| w.cycle(false));
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTab, _, cx| {
+                this.shell_go(cx, |w| w.cycle(true));
+            }))
+            .on_action(cx.listener(|this, _: &ToggleNavigation, _, cx| this.toggle_navigation(cx)))
+            .on_action(cx.listener(|this, _: &ToggleInspector, w, cx| this.toggle_inspector(w, cx)))
+            .on_action(cx.listener(|this, _: &NextRegion, w, cx| this.cycle_region(false, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &PreviousRegion, w, cx| this.cycle_region(true, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &OpenPaperTab, _, cx| this.open_paper_tab(cx)))
+            .child(self.header(window, cx))
+            .child(body)
             .child(self.status_bar(cx));
         let menu = if self.menu.is_some() {
             Some(self.menu_overlay(cx))
@@ -1491,6 +1595,21 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::FocusNext => KeyBinding::new(k, FocusNext, c),
                 Bound::FocusPrevious => KeyBinding::new(k, FocusPrevious, c),
                 Bound::Dismiss => KeyBinding::new(k, Dismiss, c),
+                Bound::ShowSearch => KeyBinding::new(k, ShowSearch, c),
+                Bound::ShowRecents => KeyBinding::new(k, ShowRecents, c),
+                Bound::ShowFavorites => KeyBinding::new(k, ShowFavorites, c),
+                Bound::SearchAll => KeyBinding::new(k, SearchAll, c),
+                Bound::HistoryBack => KeyBinding::new(k, HistoryBack, c),
+                Bound::HistoryForward => KeyBinding::new(k, HistoryForward, c),
+                Bound::CloseTab => KeyBinding::new(k, CloseTab, c),
+                Bound::ReopenTab => KeyBinding::new(k, ReopenTab, c),
+                Bound::NextTab => KeyBinding::new(k, NextTab, c),
+                Bound::PreviousTab => KeyBinding::new(k, PreviousTab, c),
+                Bound::ToggleNavigation => KeyBinding::new(k, ToggleNavigation, c),
+                Bound::ToggleInspector => KeyBinding::new(k, ToggleInspector, c),
+                Bound::NextRegion => KeyBinding::new(k, NextRegion, c),
+                Bound::PreviousRegion => KeyBinding::new(k, PreviousRegion, c),
+                Bound::OpenPaperTab => KeyBinding::new(k, OpenPaperTab, c),
             }
         })
         .collect()
@@ -1500,7 +1619,11 @@ fn open_main_window(client: Arc<dyn LibraryClient>, bounds: Bounds<Pixels>, cx: 
         .open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(1000.), px(680.))),
+                // #106 ADR §9: narrower windows collapse the panes instead.
+                window_min_size: Some(size(
+                    px(crate::shell::layout::WINDOW_MIN_WIDTH),
+                    px(crate::shell::layout::WINDOW_MIN_HEIGHT),
+                )),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Citation Manager — private local library".into()),
                     ..Default::default()

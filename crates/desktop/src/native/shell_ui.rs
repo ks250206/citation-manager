@@ -1,0 +1,2510 @@
+//! #106 (M6-16) the Application Shell around every screen (ADR `application-shell.md`):
+//! ① global header (back / forward, the search slot, Commands, ＋ Add), ② global navigation
+//! and ③ the collection tree (or the icon rail), ④ object tabs, ⑤ breadcrumb and ⑥ context
+//! toolbar, ⑦ the tab content host, ⑧ the Inspector (docked or a drawer) and ⑨ the status
+//! bar. The tab, history and restore rules are `crate::shell`; this file draws them and
+//! keeps the shared list state (filter, selection) per object, so switching tabs and going
+//! back / forward never loses a list's selection.
+use super::*;
+use crate::commands::{ids, shell_ids as sh, workbench_ids as wb};
+use crate::shell::{
+    Kind, MAX_TABS, ObjectRef, OpenMode, RestoreNotice, Scope, TabError, TabId, Workspace,
+    layout::{self, Inspector, Navigation, Region},
+    loads::PaperLoads,
+    session::{
+        Favorites, Recents, RestoredSession, SavedPanes, SavedSelection, SessionNotice, UiSession,
+    },
+};
+use cm_protocol::annotations::{Annotation, AnnotationId, AnnotationReply, AnnotationRequest};
+
+use std::collections::HashSet;
+
+/// How long the session waits after the last change before it is saved.
+const SAVE_DELAY_MS: u64 = 600;
+/// Extension kinds this build registers (none before M7).
+const EXTENSIONS: &[&str] = &[];
+
+/// The list state of one List or Search object (a tab's view state until M6-11 stores it in
+/// the tab). Kept per object, so Back to a list shows it as it was.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct ListView {
+    filter: LibraryFilter,
+    /// Search tabs only: keyword, author, year from / to, type.
+    texts: [String; 5],
+    fulltext: bool,
+    /// The full-text search these texts last ran (first page); the shared results are
+    /// rerun on activation when they belong to another view.
+    request: Option<cm_protocol::search::SearchRequest>,
+    selected: Vec<PaperId>,
+}
+
+impl ListView {
+    fn for_object(object: &ObjectRef) -> Self {
+        let mut filter = LibraryFilter::default();
+        object.search_scope().apply(&mut filter);
+        Self {
+            filter,
+            ..Default::default()
+        }
+    }
+}
+
+/// Requests of the shell that bypass the single-ticket lanes (session file, restore checks,
+/// note tabs).
+pub(super) enum ShellOp {
+    LoadSession,
+    SaveSession,
+    Paper(PaperId),
+    Attachments(PaperId),
+    Annotations(PaperId),
+}
+
+pub(super) enum ShellReply {
+    Session(Result<Option<String>, ServiceError>),
+    Saved(Result<(), ServiceError>),
+    Paper(PaperId, Result<LibraryReply, ServiceError>),
+    Pdf(PaperId, Result<PdfReply, ServiceError>),
+    Annotations(PaperId, Result<AnnotationReply, ServiceError>),
+}
+
+/// Restore in progress: the session text, the organization and the existence checks it
+/// waits for. Nothing is saved until it is done, so a session that could not be checked
+/// yet is never overwritten by the default window.
+#[derive(Default)]
+pub(super) struct Restoring {
+    text: Option<Result<Option<String>, ServiceError>>,
+    organization: bool,
+    outstanding: usize,
+    papers: HashSet<PaperId>,
+    attachments: HashMap<PaperId, Vec<AttachmentId>>,
+    annotations: HashMap<PaperId, Vec<AnnotationId>>,
+    /// The user opened something before restore finished: their tabs win.
+    touched: bool,
+}
+
+pub(super) struct ShellState {
+    pub(super) workspace: Workspace,
+    views: HashMap<ObjectRef, ListView>,
+    /// Import review, PDF registration or an operation report shown over the active tab's
+    /// content (not tabs: they are steps of an explicit operation, not objects).
+    pub(super) route: Option<Screen>,
+    /// Which section the Settings tab shows (`Screen::Settings` or `Screen::Api`).
+    pub(super) settings_section: Screen,
+    pub(super) recents: Recents,
+    pub(super) favorites: Favorites,
+    collapsed: HashSet<CollectionId>,
+    pub(super) panes: SavedPanes,
+    /// The drawers of a narrow window (ADR §9).
+    pub(super) inspector_drawer: bool,
+    pub(super) tree_drawer: bool,
+    /// The header search covers the whole library instead of the active scope (⇧⌘F).
+    pub(super) search_all: bool,
+    /// Paper titles seen in this session, for tabs, breadcrumbs, Recents and Favorites.
+    names: HashMap<PaperId, String>,
+    /// Annotations of papers that have Note tabs.
+    notes: HashMap<PaperId, Vec<Annotation>>,
+    pub(super) restoring: Option<Restoring>,
+    save_due: Option<u64>,
+    /// After a tab switch: show the list's focused paper in the Inspector once it loads.
+    pub(super) sync_editor: bool,
+    /// Which paper load may still replace the details form, and the Paper tab waiting for
+    /// unsaved edits to be resolved.
+    pub(super) loads: PaperLoads,
+    pub(super) nav_focus: FocusHandle,
+    pub(super) tabs_focus: FocusHandle,
+    pub(super) toolbar_focus: FocusHandle,
+    pub(super) inspector_focus: FocusHandle,
+}
+
+impl ShellState {
+    pub(super) fn new(cx: &mut Context<LibraryView>) -> Self {
+        Self {
+            workspace: Workspace::default(),
+            views: HashMap::new(),
+            route: None,
+            settings_section: Screen::Settings,
+            recents: Recents::default(),
+            favorites: Favorites::default(),
+            collapsed: HashSet::new(),
+            panes: SavedPanes::default(),
+            inspector_drawer: false,
+            tree_drawer: false,
+            search_all: false,
+            names: HashMap::new(),
+            notes: HashMap::new(),
+            restoring: Some(Restoring::default()),
+            save_due: None,
+            sync_editor: false,
+            loads: PaperLoads::default(),
+            nav_focus: cx.focus_handle(),
+            tabs_focus: cx.focus_handle(),
+            toolbar_focus: cx.focus_handle(),
+            inspector_focus: cx.focus_handle(),
+        }
+    }
+    pub(super) fn active(&self) -> &ObjectRef {
+        &self.workspace.active().object
+    }
+    /// The active tab shows a paper list (Library, Trash, a collection or search results).
+    pub(super) fn browsing(&self) -> bool {
+        self.route.is_none() && self.active().navigable()
+    }
+}
+
+fn kind_icon(object: &ObjectRef) -> Icon {
+    match object {
+        ObjectRef::List(Scope::Library) => Icon::Library,
+        ObjectRef::List(Scope::Trash) => Icon::Trash,
+        ObjectRef::List(Scope::Collection(_)) => Icon::Folder,
+        ObjectRef::Search(_) => Icon::Search,
+        ObjectRef::Paper(_) | ObjectRef::Pdf(_) => Icon::FileText,
+        ObjectRef::Note { .. } => Icon::StickyNote,
+        ObjectRef::Split { .. } => Icon::Maximize,
+        ObjectRef::Settings => Icon::Settings,
+        ObjectRef::Extension(_) => Icon::Square,
+    }
+}
+
+impl LibraryView {
+    // ---- names -------------------------------------------------------------------------
+
+    pub(super) fn paper_name(&self, id: PaperId) -> String {
+        let title = self
+            .editor
+            .as_ref()
+            .filter(|p| p.id == id)
+            .map(|p| p.title.clone())
+            .or_else(|| {
+                self.library
+                    .papers
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map(|p| p.title.clone())
+            })
+            .or_else(|| self.shell.names.get(&id).cloned())
+            .unwrap_or_default();
+        if title.trim().is_empty() {
+            "Untitled paper".into()
+        } else {
+            title
+        }
+    }
+    fn collection_name(&self, id: CollectionId) -> String {
+        self.organization
+            .collections
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| "Collection".into(), |c| c.name.clone())
+    }
+    fn scope_name(&self, scope: Scope) -> String {
+        match scope {
+            Scope::Library => "All papers".into(),
+            Scope::Trash => "Trash".into(),
+            Scope::Collection(c) => self.collection_name(c),
+        }
+    }
+    pub(super) fn object_title(&self, object: &ObjectRef) -> String {
+        match object {
+            ObjectRef::List(Scope::Library) => "Library".into(),
+            ObjectRef::List(scope) => self.scope_name(*scope),
+            ObjectRef::Search(Scope::Library) => "Search".into(),
+            ObjectRef::Search(scope) => format!("Search: {}", self.scope_name(*scope)),
+            ObjectRef::Paper(p) => self.paper_name(*p),
+            ObjectRef::Pdf(pdf) => format!("{} (PDF)", self.paper_name(pdf.paper)),
+            ObjectRef::Note { paper, .. } => format!("Note · {}", self.paper_name(*paper)),
+            ObjectRef::Split { .. } => "Split view".into(),
+            ObjectRef::Settings => "Settings".into(),
+            ObjectRef::Extension(e) => e.kind.clone(),
+        }
+    }
+    /// Recents / Favorites entry text: what it is and its name.
+    fn object_entry(&self, object: &ObjectRef) -> String {
+        match object {
+            ObjectRef::List(Scope::Collection(c)) => {
+                format!("Collection · {}", self.collection_name(*c))
+            }
+            ObjectRef::Paper(p) => format!("Paper · {}", self.paper_name(*p)),
+            other => self.object_title(other),
+        }
+    }
+    pub(super) fn remember_names(&mut self) {
+        for p in &self.library.papers {
+            self.shell.names.insert(p.id, p.title.clone());
+        }
+        if let Some(p) = &self.editor {
+            self.shell.names.insert(p.id, p.title.clone());
+        }
+    }
+
+    // ---- navigation ----------------------------------------------------------------------
+
+    /// Change the workspace and bring the content in line with its active tab: the list
+    /// state of the object that was shown is kept, the new one's is applied.
+    pub(super) fn shell_go<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Workspace) -> R,
+    ) -> R {
+        let before = (
+            self.shell.workspace.active().id,
+            self.shell.active().clone(),
+        );
+        if self.shell.browsing() || (self.shell.route.is_some() && before.1.navigable()) {
+            let view = self.capture_view(cx);
+            self.shell.views.insert(before.1.clone(), view);
+        }
+        let result = change(&mut self.shell.workspace);
+        let after = (
+            self.shell.workspace.active().id,
+            self.shell.active().clone(),
+        );
+        self.shell.route = None;
+        if after != before {
+            self.enter_active(cx);
+        }
+        self.sync_screen();
+        self.session_changed();
+        cx.notify();
+        result
+    }
+    /// Open `object` (ADR §6.2) and report a full strip instead of closing a tab.
+    pub(super) fn shell_open(&mut self, object: ObjectRef, mode: OpenMode, cx: &mut Context<Self>) {
+        if let Err(TabError::Full) = self.shell_go(cx, |w| w.open(object, mode)) {
+            self.status(
+                format!("{MAX_TABS} tabs are open. Close a tab (⌘W) first"),
+                true,
+                cx,
+            );
+        }
+    }
+    /// Tree, breadcrumb and global-navigation clicks: show `scope` in the active list tab.
+    pub(super) fn navigate(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        self.shell.tree_drawer = false;
+        self.shell_open(ObjectRef::List(scope), OpenMode::Navigate, cx);
+    }
+    /// The content follows the active tab: apply the list state, load the paper, fetch the
+    /// note, and remember what was opened.
+    fn enter_active(&mut self, cx: &mut Context<Self>) {
+        let object = self.shell.active().clone();
+        // Loads (and hit / link opens) started for what was shown before must not replace
+        // the new tab's paper, even when this tab starts no load of its own.
+        self.shell.loads.navigated();
+        self.find_search.open = None;
+        match &object {
+            ObjectRef::List(_) | ObjectRef::Search(_) => self.apply_view(&object, cx),
+            ObjectRef::Paper(id) => self.show_paper(*id, cx),
+            ObjectRef::Note { paper, .. } if !self.shell.notes.contains_key(paper) => {
+                self.shell_call(ShellOp::Annotations(*paper));
+            }
+            _ => {}
+        }
+        // The header search shows the active search's text and nothing elsewhere.
+        if !matches!(object, ObjectRef::Search(_)) {
+            self.search
+                .update(cx, |f, cx| f.set_text(String::new(), cx));
+        }
+        self.shell.recents.record(&object);
+    }
+    fn capture_view(&self, cx: &App) -> ListView {
+        let text = |f: &Entity<TextInput>| f.read(cx).content.to_string();
+        let search = matches!(self.shell.active(), ObjectRef::Search(_));
+        ListView {
+            filter: self.library.query.filter.clone(),
+            texts: if search {
+                [
+                    text(&self.search),
+                    text(&self.author),
+                    text(&self.year_from),
+                    text(&self.year_to),
+                    text(&self.paper_type),
+                ]
+            } else {
+                Default::default()
+            },
+            fulltext: search && self.find_search.fulltext,
+            request: self
+                .find_search
+                .request
+                .as_ref()
+                .filter(|_| search && self.find_search.fulltext)
+                .map(crate::search::first_page),
+            selected: self.library.selected.clone(),
+        }
+    }
+    fn apply_view(&mut self, object: &ObjectRef, cx: &mut Context<Self>) {
+        let mut view = self
+            .shell
+            .views
+            .get(object)
+            .cloned()
+            .unwrap_or_else(|| ListView::for_object(object));
+        // The object decides the scope, whatever the remembered filter says.
+        object.search_scope().apply(&mut view.filter);
+        let search = matches!(object, ObjectRef::Search(_));
+        let fields = [
+            &self.search,
+            &self.author,
+            &self.year_from,
+            &self.year_to,
+            &self.paper_type,
+        ];
+        for (field, text) in fields.into_iter().zip(view.texts.clone()) {
+            let text = if search { text } else { String::new() };
+            field.update(cx, |f, cx| f.set_text(text, cx));
+        }
+        self.year_error = false;
+        self.find_search.fulltext = search && view.fulltext;
+        self.library.restore_selection(view.selected);
+        let changed = self.library.query.filter != view.filter;
+        self.library.query.filter = view.filter;
+        if changed || self.library.papers.is_empty() {
+            self.reload_list(cx);
+        }
+        // The full-text results are shared by every view: show this view's search, not the
+        // last one run (same filter or not).
+        match crate::search::on_activate(
+            self.find_search.fulltext,
+            view.request.as_ref(),
+            self.find_search.request.as_ref(),
+        ) {
+            crate::search::Activation::Keep => {}
+            crate::search::Activation::Rerun(request) => self.rerun_fulltext(request, cx),
+            crate::search::Activation::Clear => self.clear_fulltext(),
+        }
+        self.shell.sync_editor = true;
+        self.sync_list_editor(cx);
+    }
+    /// After a tab switch or Back, the Inspector shows that list's focused paper (unless
+    /// the form holds unsaved edits: those are never replaced).
+    pub(super) fn sync_list_editor(&mut self, cx: &mut Context<Self>) {
+        if !self.shell.sync_editor || !self.shell.browsing() {
+            return;
+        }
+        let Some(id) = self.library.focused() else {
+            return;
+        };
+        self.shell.sync_editor = false;
+        if let Some(index) = self.library.index_of(id) {
+            self.rows.scroll_to_item(index, ScrollStrategy::Center);
+        }
+        if self.dirty || self.editor.as_ref().map(|p| p.id) == Some(id) {
+            return;
+        }
+        if let Some(row) = self.library.papers.iter().find(|p| p.id == id).cloned() {
+            self.set_editor(Some(row), None, cx);
+        }
+    }
+    /// A Paper tab shows its paper in the details form (loaded if it is not on the page).
+    fn show_paper(&mut self, id: PaperId, cx: &mut Context<Self>) {
+        if self.editor.as_ref().map(|p| p.id) == Some(id) {
+            return;
+        }
+        if self.dirty {
+            // Never replace unsaved edits; show this paper once they are saved or discarded.
+            self.shell.loads.block(id);
+            return;
+        }
+        if let Some(row) = self.library.papers.iter().find(|p| p.id == id).cloned() {
+            self.set_editor(Some(row), None, cx);
+        } else {
+            self.load_paper(id);
+        }
+    }
+    /// The details form's draft became clean (saved or discarded): a Paper tab that was
+    /// blocked by those edits shows its paper now.
+    pub(super) fn resume_blocked_paper(&mut self, cx: &mut Context<Self>) {
+        let editor = self.editor.as_ref().map(|p| p.id);
+        let active = self.shell.active().clone();
+        if let Some(id) = self.shell.loads.resume(&active, editor) {
+            self.show_paper(id, cx);
+        }
+    }
+    /// `self.screen` follows the route, else the active tab (Settings sections, else the
+    /// library content).
+    pub(super) fn sync_screen(&mut self) {
+        self.screen = match self.shell.route {
+            Some(route) => route,
+            None if *self.shell.active() == ObjectRef::Settings => self.shell.settings_section,
+            None => Screen::Library,
+        };
+    }
+    /// Where focus goes in the main pane (Esc, closed popups, F6).
+    pub(super) fn main_focus(&self) -> FocusHandle {
+        if self.shell.browsing() && !self.settings.reading {
+            self.list_focus()
+        } else {
+            self.focus.clone()
+        }
+    }
+    /// Show the library content: leave a route, and if the active tab is not a list,
+    /// return to the most recent open list or search tab (else open the Library).
+    pub(super) fn show_library(&mut self, cx: &mut Context<Self>) {
+        if self.shell.route.is_some() && self.shell.active().navigable() {
+            self.shell.route = None;
+            self.sync_screen();
+            return;
+        }
+        if self.shell.active().navigable() {
+            return;
+        }
+        let open: Vec<ObjectRef> = self
+            .shell
+            .workspace
+            .tabs()
+            .iter()
+            .map(|t| t.object.clone())
+            .collect();
+        let target = self
+            .shell
+            .workspace
+            .history()
+            .entries()
+            .iter()
+            .rev()
+            .find(|o| o.navigable() && open.contains(o))
+            .cloned()
+            .unwrap_or(ObjectRef::List(Scope::Library));
+        self.shell_open(target, OpenMode::Reuse, cx);
+    }
+    pub(super) fn show_settings(&mut self, section: Screen, cx: &mut Context<Self>) {
+        self.shell.settings_section = section;
+        self.shell_open(ObjectRef::Settings, OpenMode::Reuse, cx);
+        self.sync_screen();
+    }
+    pub(super) fn set_route(&mut self, route: Option<Screen>) {
+        self.shell.route = route;
+        self.sync_screen();
+    }
+    pub(super) fn history_step(
+        &mut self,
+        forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moved = self.shell_go(cx, |w| if forward { w.forward() } else { w.back() });
+        if moved.is_none() {
+            self.status(
+                if forward {
+                    "Nothing to go forward to"
+                } else {
+                    "Nothing to go back to"
+                },
+                false,
+                cx,
+            );
+        }
+        self.main_focus().focus(window, cx);
+    }
+    pub(super) fn close_active_tab(&mut self, cx: &mut Context<Self>) {
+        let id = self.shell.workspace.active().id;
+        self.close_tab(id, cx);
+    }
+    fn close_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
+        let _ = self.shell_go(cx, |w| w.close(id));
+        if self.dirty {
+            self.status(
+                "Tab closed; the unsaved edits are still in the details form",
+                false,
+                cx,
+            );
+        }
+    }
+    pub(super) fn reopen_tab(&mut self, cx: &mut Context<Self>) {
+        if self.shell_go(cx, |w| w.reopen_closed()).is_none() {
+            self.status("No closed tab to reopen", false, cx);
+        }
+    }
+    fn set_pinned(&mut self, id: TabId, pinned: bool, cx: &mut Context<Self>) {
+        let _ = self.shell.workspace.set_pinned(id, pinned);
+        self.session_changed();
+        cx.notify();
+    }
+    fn duplicate_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
+        let Some(object) = self.shell.workspace.tab(id).map(|t| t.object.clone()) else {
+            return;
+        };
+        if !object.duplicable() {
+            self.status("Only searches and PDFs can be open twice", false, cx);
+            return;
+        }
+        self.shell_go(cx, |w| w.activate(id).ok());
+        self.shell_open(object, OpenMode::NewTab, cx);
+    }
+    /// ⌘↩ / “Open in Tab”: the focused paper (or the details form's) in a Paper tab.
+    pub(super) fn open_paper_tab(&mut self, cx: &mut Context<Self>) {
+        let id = self
+            .library
+            .focused()
+            .or_else(|| self.editor.as_ref().map(|p| p.id));
+        match id {
+            Some(id) => {
+                self.remember_names();
+                self.shell_open(ObjectRef::Paper(id), OpenMode::Reuse, cx);
+            }
+            None => self.status("Select a paper to open it in a tab", true, cx),
+        }
+    }
+    pub(super) fn open_note_tab(
+        &mut self,
+        paper: PaperId,
+        annotation: AnnotationId,
+        cx: &mut Context<Self>,
+    ) {
+        // The open paper's list is already loaded: the tab can draw at once.
+        if self.ann.history.paper() == Some(paper) {
+            self.shell.notes.insert(paper, self.ann.list.clone());
+        }
+        self.remember_names();
+        self.shell_open(ObjectRef::Note { paper, annotation }, OpenMode::Reuse, cx);
+    }
+    /// ⌘F / the header search's ↩: search the active scope (or the whole library) in the
+    /// Search tab for that scope.
+    pub(super) fn header_search(&mut self, cx: &mut Context<Self>) {
+        let text = self.search.read(cx).content.to_string();
+        let scope = self.header_scope();
+        let target = ObjectRef::Search(scope);
+        if *self.shell.active() != target {
+            let carry = self.capture_view(cx);
+            self.shell_open(target, OpenMode::Reuse, cx);
+            // A new search keeps the conditions of the list it was started from.
+            if carry.filter.has_pdf.is_some() && self.library.query.filter.has_pdf.is_none() {
+                self.library.query.filter.has_pdf = carry.filter.has_pdf;
+            }
+            self.search.update(cx, |f, cx| f.set_text(text, cx));
+        }
+        self.search_or_filter(cx);
+    }
+    /// The scope the header search would use now.
+    pub(super) fn header_scope(&self) -> Scope {
+        if self.shell.search_all {
+            Scope::Library
+        } else {
+            self.shell.active().search_scope()
+        }
+    }
+    pub(super) fn toggle_search_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shell.search_all = !self.shell.search_all;
+        self.search.focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+    /// ⌘2 / Search in the navigation: show the open search for the current scope, or focus
+    /// the search box.
+    pub(super) fn go_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The search of the current scope if one is open, else the most recent open search
+        // (ADR §3.1); with none, only the box takes focus.
+        let scope = self.header_scope();
+        let open: Vec<ObjectRef> = self
+            .shell
+            .workspace
+            .tabs()
+            .iter()
+            .map(|t| t.object.clone())
+            .collect();
+        let target = Some(ObjectRef::Search(scope))
+            .filter(|o| open.contains(o))
+            .or_else(|| {
+                self.shell
+                    .workspace
+                    .history()
+                    .entries()
+                    .iter()
+                    .rev()
+                    .find(|o| matches!(o, ObjectRef::Search(_)) && open.contains(o))
+                    .cloned()
+            });
+        if let Some(target) = target {
+            self.shell_open(target, OpenMode::Reuse, cx);
+        }
+        self.resolver.reset();
+        self.focus_layout = (self.screen, self.settings.details_tab.clone());
+        self.search.focus_handle(cx).focus(window, cx);
+    }
+
+    // ---- Recents and Favorites -----------------------------------------------------------
+
+    /// The object a star acts on: the active paper tab, else the list's focused paper, else
+    /// the open collection.
+    pub(super) fn favorite_target(&self) -> Option<ObjectRef> {
+        match self.shell.active() {
+            ObjectRef::Paper(p) => Some(ObjectRef::Paper(*p)),
+            object if self.shell.browsing() => {
+                self.library
+                    .focused()
+                    .map(ObjectRef::Paper)
+                    .or(match object.search_scope() {
+                        Scope::Collection(c) => Some(ObjectRef::List(Scope::Collection(c))),
+                        _ => None,
+                    })
+            }
+            _ => None,
+        }
+    }
+    pub(super) fn toggle_favorite(&mut self, object: Option<ObjectRef>, cx: &mut Context<Self>) {
+        let Some(object) = object.or_else(|| self.favorite_target()) else {
+            self.status("Select a paper or open a collection to star it", true, cx);
+            return;
+        };
+        self.remember_names();
+        let name = self.object_entry(&object);
+        match self.shell.favorites.toggle(&object) {
+            Ok(true) => self.status(format!("Added to Favorites: {name}"), false, cx),
+            Ok(false) => self.status(format!("Removed from Favorites: {name}"), false, cx),
+            Err(crate::shell::session::FavoriteError::Full) => {
+                self.status("Favorites are full (100). Remove one first", true, cx)
+            }
+            Err(crate::shell::session::FavoriteError::NotAllowed) => {
+                self.status("Only papers and collections can be favorites", true, cx)
+            }
+        }
+        self.session_changed();
+        cx.notify();
+    }
+    pub(super) fn open_object(&mut self, object: ObjectRef, cx: &mut Context<Self>) {
+        let mode = if object.navigable() {
+            OpenMode::Navigate
+        } else {
+            OpenMode::Reuse
+        };
+        self.shell_open(object, mode, cx);
+    }
+    pub(super) fn clear_recents(&mut self, cx: &mut Context<Self>) {
+        self.shell.recents.clear();
+        self.session_changed();
+        self.status("Recents cleared", false, cx);
+    }
+    pub(super) fn clear_favorites(&mut self, cx: &mut Context<Self>) {
+        self.shell.favorites.clear();
+        self.session_changed();
+        self.status(
+            "Favorites cleared (the papers and collections are unchanged)",
+            false,
+            cx,
+        );
+    }
+    /// Where the Recents / Favorites lists open from the keyboard: beside the navigation.
+    pub(super) fn nav_menu_position(&self, row: usize, window: &Window) -> Point<Pixels> {
+        let left = match self.current_layout(window).navigation {
+            Navigation::Docked(w) => w,
+            Navigation::Rail => layout::RAIL,
+        };
+        point(
+            px(left + 4.),
+            px(dims().toolbar_height + 8. + row as f32 * (dims().row_height + 2.)),
+        )
+    }
+    pub(super) fn recents_entries(&self) -> Vec<crate::menu::Entry<menu_ui::MenuAction>> {
+        use crate::menu::Entry;
+        let mut entries: Vec<_> = self
+            .shell
+            .recents
+            .entries()
+            .iter()
+            .map(|o| Entry::item(self.object_entry(o), menu_ui::MenuAction::Open(o.clone())))
+            .collect();
+        if entries.is_empty() {
+            entries.push(Entry::Note("Nothing opened yet".into()));
+        }
+        entries.push(Entry::Separator);
+        entries.push(
+            Entry::item(
+                "Clear Recents",
+                menu_ui::MenuAction::Command(sh::CLEAR_RECENTS),
+            )
+            .enabled(!self.shell.recents.is_empty()),
+        );
+        entries
+    }
+    pub(super) fn favorites_entries(&self) -> Vec<crate::menu::Entry<menu_ui::MenuAction>> {
+        use crate::menu::Entry;
+        let favorites = self.shell.favorites.entries();
+        let mut entries: Vec<_> = favorites
+            .iter()
+            .map(|o| Entry::item(self.object_entry(o), menu_ui::MenuAction::Open(o.clone())))
+            .collect();
+        if entries.is_empty() {
+            entries.push(Entry::Note(
+                "Star a paper or collection (★ in the toolbar or its menu)".into(),
+            ));
+        }
+        entries.push(Entry::Separator);
+        entries.push(Entry::submenu(
+            "Remove from Favorites",
+            favorites
+                .iter()
+                .map(|o| {
+                    Entry::item(
+                        self.object_entry(o),
+                        menu_ui::MenuAction::Favorite(o.clone()),
+                    )
+                })
+                .collect(),
+        ));
+        entries.push(
+            Entry::item(
+                "Clear Favorites",
+                menu_ui::MenuAction::Command(sh::CLEAR_FAVORITES),
+            )
+            .enabled(!favorites.is_empty()),
+        );
+        entries
+    }
+    pub(super) fn collection_entries(
+        &self,
+        id: CollectionId,
+    ) -> Vec<crate::menu::Entry<menu_ui::MenuAction>> {
+        use crate::menu::Entry;
+        let object = ObjectRef::List(Scope::Collection(id));
+        let starred = self.shell.favorites.contains(&object);
+        vec![
+            Entry::item("Open", menu_ui::MenuAction::Open(object.clone())),
+            Entry::item(
+                "Open in New Tab",
+                menu_ui::MenuAction::OpenInTab(object.clone()),
+            ),
+            Entry::item(
+                "Search in Collection",
+                menu_ui::MenuAction::OpenInTab(ObjectRef::Search(Scope::Collection(id))),
+            ),
+            Entry::Separator,
+            Entry::item(
+                if starred {
+                    "Remove from Favorites"
+                } else {
+                    "Add to Favorites"
+                },
+                menu_ui::MenuAction::Favorite(object),
+            ),
+        ]
+    }
+    pub(super) fn tab_entries(&self, id: TabId) -> Vec<crate::menu::Entry<menu_ui::MenuAction>> {
+        use crate::menu::Entry;
+        let Some(tab) = self.shell.workspace.tab(id) else {
+            return vec![];
+        };
+        vec![
+            Entry::item(
+                if tab.pinned { "Unpin Tab" } else { "Pin Tab" },
+                menu_ui::MenuAction::Pin(id, !tab.pinned),
+            ),
+            Entry::item("Duplicate Tab", menu_ui::MenuAction::Duplicate(id))
+                .enabled(tab.object.duplicable()),
+            Entry::Separator,
+            Entry::item("Close Tab", menu_ui::MenuAction::Close(id))
+                .shortcut(self.key_hints().menu_label(sh::CLOSE_TAB)),
+            self.command_entry_for("Reopen Closed Tab", sh::REOPEN_TAB),
+        ]
+    }
+    fn command_entry_for(
+        &self,
+        label: &str,
+        id: &'static str,
+    ) -> crate::menu::Entry<menu_ui::MenuAction> {
+        crate::menu::Entry::item(label, menu_ui::MenuAction::Command(id))
+            .shortcut(self.key_hints().menu_label(id))
+    }
+    pub(super) fn run_shell_menu_action(
+        &mut self,
+        action: menu_ui::MenuAction,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            menu_ui::MenuAction::Open(o) => self.open_object(o, cx),
+            menu_ui::MenuAction::OpenInTab(o) => self.shell_open(o, OpenMode::NewTab, cx),
+            menu_ui::MenuAction::Favorite(o) => self.toggle_favorite(Some(o), cx),
+            menu_ui::MenuAction::Pin(id, on) => self.set_pinned(id, on, cx),
+            menu_ui::MenuAction::Duplicate(id) => self.duplicate_tab(id, cx),
+            menu_ui::MenuAction::Close(id) => self.close_tab(id, cx),
+            _ => {}
+        }
+    }
+
+    // ---- panes and focus -----------------------------------------------------------------
+
+    pub(super) fn current_layout(&self, window: &Window) -> layout::Layout {
+        let width: f32 = window.viewport_size().width.into();
+        let prefs = self.shell.panes.prefs(
+            self.settings.navigation_width as f32,
+            self.settings.details_width as f32,
+        );
+        layout::layout(width, &prefs)
+    }
+    /// ⌘B: the navigation docks or becomes the rail (saved; a narrow window keeps the rail
+    /// whatever is saved).
+    pub(super) fn toggle_navigation(&mut self, cx: &mut Context<Self>) {
+        self.shell.panes.navigation_open = !self.shell.panes.navigation_open;
+        self.shell.tree_drawer = false;
+        self.session_changed();
+        cx.notify();
+    }
+    /// ⌥⌘B: hide or show the docked Inspector; in a narrow window open or close its drawer.
+    pub(super) fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.current_layout(window).inspector {
+            Inspector::Overlay(_) => {
+                self.shell.inspector_drawer = !self.shell.inspector_drawer;
+                if self.shell.inspector_drawer {
+                    self.shell.inspector_focus.focus(window, cx);
+                }
+            }
+            Inspector::Docked(_) => {
+                self.shell.panes.inspector_open = false;
+                self.session_changed();
+            }
+            Inspector::Hidden => {
+                self.shell.panes.inspector_open = true;
+                self.session_changed();
+            }
+        }
+        cx.notify();
+    }
+    fn region_visible(&self, region: Region, window: &Window) -> bool {
+        let layout = self.current_layout(window);
+        match region {
+            Region::Inspector => match layout.inspector {
+                Inspector::Docked(_) => self.shell.browsing() && !self.settings.reading,
+                Inspector::Overlay(_) => self.shell.inspector_drawer,
+                Inspector::Hidden => false,
+            },
+            Region::Navigation => !(self.settings.reading && self.shell.browsing()),
+            Region::StatusBar => false,
+            _ => true,
+        }
+    }
+    fn current_region(&self, window: &Window, cx: &App) -> Region {
+        if self.search.focus_handle(cx).contains_focused(window, cx) {
+            Region::Header
+        } else if self.shell.nav_focus.contains_focused(window, cx) {
+            Region::Navigation
+        } else if self.shell.tabs_focus.contains_focused(window, cx) {
+            Region::Tabs
+        } else if self.shell.toolbar_focus.contains_focused(window, cx) {
+            Region::Toolbar
+        } else if self.shell.inspector_focus.contains_focused(window, cx) {
+            Region::Inspector
+        } else {
+            Region::Main
+        }
+    }
+    /// F6 / ⇧F6 (ADR §7): the next visible region; Tab stays inside one.
+    pub(super) fn cycle_region(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let from = self.current_region(window, cx);
+        let Some(to) = from.cycle(back, |r| self.region_visible(r, window)) else {
+            return;
+        };
+        self.resolver.reset();
+        let target = match to {
+            Region::Header => self.search.focus_handle(cx),
+            Region::Navigation => self.shell.nav_focus.clone(),
+            Region::Tabs => self.shell.tabs_focus.clone(),
+            Region::Toolbar => self.shell.toolbar_focus.clone(),
+            Region::Inspector => self.shell.inspector_focus.clone(),
+            Region::Main | Region::StatusBar => self.main_focus(),
+        };
+        // Keep the switch from moving focus to the list behind our back.
+        self.focus_layout = (self.screen, self.settings.details_tab.clone());
+        target.focus(window, cx);
+        cx.notify();
+    }
+
+    // ---- session -------------------------------------------------------------------------
+
+    pub(super) fn shell_call(&mut self, op: ShellOp) {
+        let sender = self.sender.clone();
+        let send = move |reply: ShellReply| {
+            let _ = sender.send(Message {
+                lane: Lane::SaveSettings,
+                ticket: 0,
+                event: Event::Shell(Box::new(reply)),
+            });
+        };
+        let client = self.client.clone();
+        let sent = match op {
+            ShellOp::LoadSession => {
+                client.load_session(Box::new(move |r| send(ShellReply::Session(r))))
+            }
+            ShellOp::SaveSession => {
+                let text = self.session_snapshot().to_text();
+                client.save_session(text, Box::new(move |r| send(ShellReply::Saved(r))))
+            }
+            ShellOp::Paper(id) => client.submit(
+                LibraryRequest::Get(id),
+                Box::new(move |r| send(ShellReply::Paper(id, r))),
+            ),
+            ShellOp::Attachments(id) => client.pdf(
+                PdfRequest::List(id),
+                Box::new(|_| {}),
+                Box::new(move |r| send(ShellReply::Pdf(id, r))),
+            ),
+            ShellOp::Annotations(id) => client.annotations(
+                AnnotationRequest::ForPaper(id),
+                Box::new(move |r| send(ShellReply::Annotations(id, r))),
+            ),
+        };
+        if let Err(e) = sent {
+            // The completion was dropped unanswered: count it as answered.
+            if let Some(r) = &mut self.shell.restoring {
+                r.outstanding = r.outstanding.saturating_sub(1);
+            }
+            self.message = format!("Window session: {e}");
+        }
+    }
+    pub(super) fn shell_reply(&mut self, reply: ShellReply, cx: &mut Context<Self>) {
+        match reply {
+            ShellReply::Session(result) => {
+                if let Some(r) = &mut self.shell.restoring {
+                    r.text = Some(result);
+                }
+                self.start_checks();
+            }
+            ShellReply::Saved(result) => {
+                if let Err(e) = result {
+                    self.status(format!("Window session not saved: {e}"), true, cx);
+                }
+            }
+            ShellReply::Paper(id, result) => {
+                if let Ok(LibraryReply::Paper(p)) = &result {
+                    self.shell.names.insert(p.id, p.title.clone());
+                    if let Some(r) = &mut self.shell.restoring {
+                        r.papers.insert(id);
+                    }
+                }
+                self.answered();
+            }
+            ShellReply::Pdf(id, result) => {
+                if let Ok(PdfReply::Attachments(list)) = result
+                    && let Some(r) = &mut self.shell.restoring
+                {
+                    r.attachments
+                        .insert(id, list.iter().map(|(a, _)| a.id).collect());
+                }
+                self.answered();
+            }
+            ShellReply::Annotations(id, result) => {
+                if let Ok(AnnotationReply::List(list)) = result {
+                    if let Some(r) = &mut self.shell.restoring {
+                        r.annotations
+                            .insert(id, list.iter().map(|a| a.id).collect());
+                    }
+                    self.shell.notes.insert(id, list);
+                }
+                self.answered();
+            }
+        }
+        self.try_finish_restore(cx);
+        cx.notify();
+    }
+    fn answered(&mut self) {
+        if let Some(r) = &mut self.shell.restoring {
+            r.outstanding = r.outstanding.saturating_sub(1);
+        }
+    }
+    /// The session text arrived: ask the library which of its papers still exist.
+    fn start_checks(&mut self) {
+        let Some(r) = &mut self.shell.restoring else {
+            return;
+        };
+        let session = match &r.text {
+            Some(Ok(Some(text))) => UiSession::parse(text).ok(),
+            _ => None,
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let referenced = session.referenced();
+        r.outstanding =
+            referenced.papers.len() + referenced.attachments.len() + referenced.annotations.len();
+        for id in referenced.papers {
+            self.shell_call(ShellOp::Paper(id));
+        }
+        for id in referenced.attachments {
+            self.shell_call(ShellOp::Attachments(id));
+        }
+        for id in referenced.annotations {
+            self.shell_call(ShellOp::Annotations(id));
+        }
+    }
+    /// The organization (collections) loaded or changed.
+    pub(super) fn shell_organization(&mut self, cx: &mut Context<Self>) {
+        if let Some(r) = &mut self.shell.restoring {
+            r.organization = true;
+            self.try_finish_restore(cx);
+            return;
+        }
+        // A collection deleted while the window is open leaves the tabs and history.
+        let known: HashSet<CollectionId> =
+            self.organization.collections.iter().map(|c| c.id).collect();
+        let exists = |o: &ObjectRef| match o.search_scope() {
+            Scope::Collection(c) if o.navigable() => known.contains(&c),
+            _ => true,
+        };
+        let any_gone = self
+            .shell
+            .workspace
+            .tabs()
+            .iter()
+            .any(|t| !exists(&t.object))
+            || self
+                .shell
+                .workspace
+                .history()
+                .entries()
+                .iter()
+                .any(|o| !exists(o));
+        self.shell.favorites.retain(exists);
+        self.shell.recents.retain(exists);
+        self.shell.collapsed.retain(|c| known.contains(c));
+        if any_gone {
+            let before = self.shell.active().clone();
+            let notices = self.shell.workspace.forget(exists);
+            if *self.shell.active() != before {
+                self.enter_active(cx);
+            }
+            self.sync_screen();
+            self.session_changed();
+            if !notices.is_empty() {
+                self.toast(
+                    ToastKind::Info,
+                    "A deleted collection's tab was closed",
+                    None,
+                    cx,
+                );
+            }
+        }
+    }
+    fn try_finish_restore(&mut self, cx: &mut Context<Self>) {
+        let ready = self
+            .shell
+            .restoring
+            .as_ref()
+            .is_some_and(|r| r.text.is_some() && r.organization && r.outstanding == 0);
+        if !ready {
+            return;
+        }
+        let r = self.shell.restoring.take().expect("checked above");
+        let text = match r.text {
+            Some(Ok(text)) => text,
+            Some(Err(e)) => {
+                // An older daemon or an unreadable directory: start fresh, never overwrite.
+                self.status(format!("Window session not restored: {e}"), true, cx);
+                return;
+            }
+            None => None,
+        };
+        let collections: HashSet<CollectionId> =
+            self.organization.collections.iter().map(|c| c.id).collect();
+        let exists = |o: &ObjectRef| match o {
+            ObjectRef::List(Scope::Collection(c)) | ObjectRef::Search(Scope::Collection(c)) => {
+                collections.contains(c)
+            }
+            ObjectRef::List(_) | ObjectRef::Search(_) | ObjectRef::Settings => true,
+            ObjectRef::Paper(p) => r.papers.contains(p),
+            ObjectRef::Pdf(pdf) => r
+                .attachments
+                .get(&pdf.paper)
+                .is_some_and(|a| a.contains(&pdf.attachment)),
+            ObjectRef::Note { paper, annotation } => r
+                .annotations
+                .get(paper)
+                .is_some_and(|a| a.contains(annotation)),
+            ObjectRef::Split { .. } | ObjectRef::Extension(_) => false,
+        };
+        let restored = crate::shell::session::restore_text(text.as_deref(), exists, EXTENSIONS);
+        self.apply_restored(restored, r.touched, cx);
+    }
+    fn apply_restored(&mut self, restored: RestoredSession, touched: bool, cx: &mut Context<Self>) {
+        for o in restored.favorites.entries() {
+            let _ = self.shell.favorites.add(o);
+        }
+        let mut recents = restored.recents;
+        for o in self.shell.recents.entries().iter().rev() {
+            recents.record(o);
+        }
+        self.shell.recents = recents;
+        self.shell.collapsed.extend(restored.collapsed);
+        self.shell.panes = restored.panes;
+        let notices = restored.notices;
+        if !touched {
+            for SavedSelection { object, papers } in restored.selections {
+                let mut view = ListView::for_object(&object);
+                view.selected = papers;
+                self.shell.views.insert(object, view);
+            }
+            self.shell.workspace = restored.workspace;
+            self.enter_active(cx);
+            self.sync_screen();
+        }
+        if !notices.is_empty() {
+            let text = self.notice_text(&notices);
+            self.toast(ToastKind::Info, text.clone(), None, cx);
+            self.status(text, false, cx);
+        }
+        // Restoring writes nothing: the session is saved only after the next change.
+        self.shell.save_due = None;
+    }
+    fn notice_text(&self, notices: &[SessionNotice]) -> String {
+        let mut dropped = 0;
+        let mut replaced = 0;
+        let mut pruned = 0;
+        let mut reset = None;
+        for n in notices {
+            match n {
+                SessionNotice::Unreadable(e) => reset = Some(e.to_string()),
+                SessionNotice::Tab(RestoreNotice::UnsupportedVersion(v)) => {
+                    reset = Some(format!("the saved tabs have unsupported version {v}"))
+                }
+                SessionNotice::Tab(RestoreNotice::Dropped(_)) => dropped += 1,
+                SessionNotice::Tab(RestoreNotice::Replaced(..)) => replaced += 1,
+                SessionNotice::Pruned { recents, favorites } => pruned += recents + favorites,
+            }
+        }
+        if let Some(reason) = reset {
+            return format!("Started at the Library: {reason}");
+        }
+        let mut parts = vec![];
+        if dropped > 0 {
+            parts.push(format!(
+                "{dropped} tab(s) closed because their paper or collection no longer exists"
+            ));
+        }
+        if replaced > 0 {
+            parts.push(format!("{replaced} tab(s) now show their paper instead"));
+        }
+        if pruned > 0 {
+            parts.push(format!("{pruned} deleted item(s) left Recents / Favorites"));
+        }
+        format!("Window restored: {}", parts.join("; "))
+    }
+    /// The session to save now (the shown list's state included).
+    fn session_snapshot(&self) -> UiSession {
+        let mut selections = vec![];
+        for tab in self.shell.workspace.tabs() {
+            if !tab.object.navigable()
+                || selections
+                    .iter()
+                    .any(|s: &SavedSelection| s.object == tab.object)
+            {
+                continue;
+            }
+            let papers = if tab.object == *self.shell.active() && self.shell.browsing() {
+                self.library.selected.clone()
+            } else {
+                self.shell
+                    .views
+                    .get(&tab.object)
+                    .map(|v| v.selected.clone())
+                    .unwrap_or_default()
+            };
+            if !papers.is_empty() {
+                let mut papers = papers;
+                let keep = crate::shell::session::MAX_SAVED_SELECTION;
+                if papers.len() > keep {
+                    papers.drain(..papers.len() - keep);
+                }
+                selections.push(SavedSelection {
+                    object: tab.object.clone(),
+                    papers,
+                });
+            }
+        }
+        let mut collapsed: Vec<CollectionId> = self.shell.collapsed.iter().copied().collect();
+        collapsed.sort_by_key(|c| c.0);
+        UiSession {
+            version: crate::shell::session::SESSION_VERSION,
+            workspace: self.shell.workspace.snapshot(),
+            recents: self.shell.recents.clone(),
+            favorites: self.shell.favorites.clone(),
+            collapsed,
+            selections,
+            panes: self.shell.panes,
+        }
+    }
+    /// Something the session stores changed: save it shortly (never while restoring).
+    pub(super) fn session_changed(&mut self) {
+        if let Some(r) = &mut self.shell.restoring {
+            r.touched = true;
+            return;
+        }
+        self.shell.save_due = Some(self.now_ms() + SAVE_DELAY_MS);
+    }
+    /// Called from the message pump.
+    pub(super) fn save_session_if_due(&mut self) {
+        if self.shell.save_due.is_some_and(|due| self.now_ms() >= due) {
+            self.shell.save_due = None;
+            self.shell_call(ShellOp::SaveSession);
+        }
+    }
+    /// Selection changes are part of the saved session too.
+    pub(super) fn selection_changed(&mut self) {
+        if self.shell.browsing() {
+            self.session_changed();
+        }
+    }
+
+    // ---- drawing -------------------------------------------------------------------------
+
+    /// ① The global header: history, the search slot (M6-7 plugs its component in here),
+    /// Commands and ＋ Add.
+    pub(super) fn header(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let width: f32 = window.viewport_size().width.into();
+        let compact = width < 900.;
+        let history = self.shell.workspace.history();
+        let menu_open = |kind| self.menu.as_ref().is_some_and(|m| m.kind == kind);
+        let scope = self.header_scope();
+        let scope_label = match scope {
+            Scope::Library => "All library".to_string(),
+            other => format!("In: {}", self.scope_name(other)),
+        };
+        toolbar("header", "Global header", Edge::Top)
+            .px_2()
+            .bg(rgb(tok().sidebar))
+            .child(
+                Button::icon_only("history-back", Icon::ArrowLeft, "Back")
+                    .ghost()
+                    .enabled(history.can_go_back())
+                    .tip(Tip::command(sh::BACK))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| this.history_step(false, w, cx))),
+            )
+            .child(
+                Button::icon_only("history-forward", Icon::ArrowRight, "Forward")
+                    .ghost()
+                    .enabled(history.can_go_forward())
+                    .tip(Tip::command(sh::FORWARD))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| this.history_step(true, w, cx))),
+            )
+            .child(div().flex_1().min_w(px(8.)))
+            // The search slot (ADR §5): one box, its scope chip, ⌘F / ⇧⌘F.
+            .child(
+                div()
+                    .id("search-slot")
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .flex_shrink(1.)
+                    .min_w(px(180.))
+                    .w(px(520.))
+                    .child(
+                        Button::new("search-scope", scope_label)
+                            .trailing(Icon::ChevronDown)
+                            .selected(self.shell.search_all)
+                            .tip(Tip::command(sh::SEARCH_ALL))
+                            .build()
+                            .flex_none()
+                            .max_w(px(180.))
+                            .overflow_hidden()
+                            .on_click(cx.listener(|this, _, w, cx| this.toggle_search_all(w, cx))),
+                    )
+                    .child(div().flex_1().min_w_0().child(self.search.clone())),
+            )
+            .child(div().flex_1().min_w(px(8.)))
+            .child(
+                Button::new("commands", if compact { "" } else { "Commands" })
+                    .icon(Icon::Search)
+                    .aria_label("Command Palette")
+                    .tip(Tip::command(ids::PALETTE))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| this.open_palette(w, cx))),
+            )
+            .child(
+                Button::new("add-menu", if compact { "" } else { "Add" })
+                    .icon(Icon::Plus)
+                    .when(!compact, |b| b.trailing(Icon::ChevronDown))
+                    .aria_label("Add")
+                    .primary()
+                    .enabled(!self.locked())
+                    .selected(menu_open(menu_ui::MenuKind::Add))
+                    .when(!menu_open(menu_ui::MenuKind::Add), |b| {
+                        b.tip(Tip::command(ids::ADD_MENU))
+                    })
+                    .build()
+                    .aria_expanded(menu_open(menu_ui::MenuKind::Add))
+                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                        let position =
+                            point(event.position().x - px(40.), px(dims().toolbar_height + 4.));
+                        this.open_menu(menu_ui::MenuKind::Add, position, window, cx);
+                    })),
+            )
+            .child(
+                Button::icon_only("reload", Icon::Refresh, "Reload library")
+                    .ghost()
+                    .enabled(!self.busy(Lane::Query))
+                    .tip(Tip::command(wb::RELOAD))
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
+            )
+    }
+
+    fn global_nav_items(&self, cx: &mut Context<Self>) -> Div {
+        let active = self.shell.active().clone();
+        let menu_open = |kind| self.menu.as_ref().is_some_and(|m| m.kind == kind);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(
+                list_icon_item(
+                    "nav-library",
+                    Icon::Library,
+                    "Library",
+                    active == ObjectRef::List(Scope::Library),
+                )
+                .tip(Tip::command(wb::VIEW_LIBRARY))
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Scope::Library, cx))),
+            )
+            .child(
+                list_icon_item(
+                    "nav-search",
+                    Icon::Search,
+                    "Search",
+                    matches!(active, ObjectRef::Search(_)),
+                )
+                .tip(Tip::command(sh::VIEW_SEARCH))
+                .on_click(cx.listener(|this, _, w, cx| this.go_search(w, cx))),
+            )
+            .child(
+                list_icon_item(
+                    "nav-recents",
+                    Icon::Clock,
+                    "Recents",
+                    menu_open(menu_ui::MenuKind::Recents),
+                )
+                .tip(Tip::command(sh::VIEW_RECENTS))
+                .on_click(cx.listener(|this, event: &ClickEvent, w, cx| {
+                    let at = point(event.position().x + px(24.), event.position().y);
+                    this.open_menu(menu_ui::MenuKind::Recents, at, w, cx)
+                })),
+            )
+            .child(
+                list_icon_item(
+                    "nav-favorites",
+                    Icon::Star,
+                    "Favorites",
+                    menu_open(menu_ui::MenuKind::Favorites),
+                )
+                .tip(Tip::command(sh::VIEW_FAVORITES))
+                .on_click(cx.listener(|this, event: &ClickEvent, w, cx| {
+                    let at = point(event.position().x + px(24.), event.position().y);
+                    this.open_menu(menu_ui::MenuKind::Favorites, at, w, cx)
+                })),
+            )
+    }
+
+    /// ③ Collections (expandable), Trash and tags: where in the library a list shows.
+    fn collection_tree(&self, cx: &mut Context<Self>) -> Div {
+        let filter = &self.library.query.filter;
+        let current = match self.shell.active() {
+            o if o.navigable() && self.shell.route.is_none() => Some(o.search_scope()),
+            _ => None,
+        };
+        let mut ordered = Vec::new();
+        fn walk(
+            org: &Organization,
+            collapsed: &HashSet<CollectionId>,
+            parent: Option<CollectionId>,
+            depth: usize,
+            out: &mut Vec<(Collection, usize, Option<bool>)>,
+        ) {
+            if depth > 128 {
+                return;
+            }
+            for item in org.collections.iter().filter(|c| c.parent == parent) {
+                let has_children = org.collections.iter().any(|c| c.parent == Some(item.id));
+                let open = !collapsed.contains(&item.id);
+                out.push((item.clone(), depth, has_children.then_some(open)));
+                if open {
+                    walk(org, collapsed, Some(item.id), depth + 1, out);
+                }
+            }
+        }
+        walk(
+            &self.organization,
+            &self.shell.collapsed,
+            None,
+            0,
+            &mut ordered,
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(section_header("COLLECTIONS"))
+            .when(self.organization.collections.is_empty(), |el| {
+                el.child(div().px_2().child(hint(
+                    "None yet — create one in Settings › Organize & export",
+                )))
+            })
+            .child(
+                tree("collection-tree", "Collections")
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(
+                        ordered
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (c, depth, open))| {
+                                let id = c.id;
+                                let starred = self
+                                    .shell
+                                    .favorites
+                                    .contains(&ObjectRef::List(Scope::Collection(id)));
+                                tree_item(
+                                    ("collection", i),
+                                    if starred { Icon::Star } else { Icon::Folder },
+                                    c.name.clone(),
+                                    current == Some(Scope::Collection(id)),
+                                    depth,
+                                    open,
+                                )
+                                .on_toggle(cx.listener(move |this, _, _, cx| {
+                                    if !this.shell.collapsed.remove(&id) {
+                                        this.shell.collapsed.insert(id);
+                                    }
+                                    this.session_changed();
+                                    cx.notify();
+                                }))
+                                .build()
+                                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                                    if event.modifiers().secondary(cx) {
+                                        this.shell_open(
+                                            ObjectRef::List(Scope::Collection(id)),
+                                            OpenMode::NewTab,
+                                            cx,
+                                        );
+                                    } else {
+                                        this.navigate(Scope::Collection(id), cx);
+                                    }
+                                }))
+                                .on_mouse_down(
+                                    MouseButton::Middle,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.shell_open(
+                                            ObjectRef::List(Scope::Collection(id)),
+                                            OpenMode::NewTab,
+                                            cx,
+                                        )
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        this.open_menu(
+                                            menu_ui::MenuKind::Collection(id),
+                                            event.position,
+                                            window,
+                                            cx,
+                                        )
+                                    }),
+                                )
+                            }),
+                    ),
+            )
+            .child(
+                list_icon_item(
+                    "nav-trash",
+                    Icon::Trash,
+                    "Trash",
+                    current == Some(Scope::Trash),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Scope::Trash, cx))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child(section_header("TAGS")))
+                    .when(!self.organization.tags.is_empty(), |el| {
+                        el.child(
+                            list_item(
+                                "tag-mode",
+                                if filter.tag_match == TagMatch::All {
+                                    "match all"
+                                } else {
+                                    "match any"
+                                },
+                                false,
+                            )
+                            .mt_2()
+                            .text_size(px(dims().font_caption))
+                            .text_color(rgb(tok().accent_text))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.library.query.filter.tag_match =
+                                    if this.library.query.filter.tag_match == TagMatch::All {
+                                        TagMatch::Any
+                                    } else {
+                                        TagMatch::All
+                                    };
+                                this.reload(cx);
+                            })),
+                        )
+                    }),
+            )
+            .when(self.organization.tags.is_empty(), |el| {
+                el.child(div().px_2().child(hint("None yet")))
+            })
+            .children(self.organization.tags.iter().enumerate().map(|(i, t)| {
+                let id = t.id;
+                let on = filter.tags.contains(&id);
+                list_icon_item(
+                    ("tag", i),
+                    crate::ui::icons::checkbox(on),
+                    format!("#{}", t.name),
+                    on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // Tags filter the list shown: from another tab, show the last list first.
+                    this.show_library(cx);
+                    if let Some(n) = this.library.query.filter.tags.iter().position(|t| *t == id) {
+                        this.library.query.filter.tags.remove(n);
+                    } else {
+                        this.library.query.filter.tags.push(id);
+                    }
+                    this.reload(cx);
+                }))
+            }))
+    }
+
+    /// ②③ docked: global navigation, a divider and the collection tree, Settings at the
+    /// bottom (ADR §3.1).
+    pub(super) fn navigation_pane(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("navigation")
+            .track_focus(&self.shell.nav_focus)
+            .key_context(crate::ui::shortcuts::contexts::TREE)
+            .on_action(|_: &crate::ui::components::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::ui::components::FocusPrevious, window, cx| window.focus_prev(cx))
+            .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
+            .role(Role::Navigation)
+            .aria_label("Navigation")
+            .h_full()
+            .w(px(width))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .bg(rgb(tok().sidebar))
+            .border_r_1()
+            .border_color(rgb(tok().border))
+            .child(div().p_2().child(self.global_nav_items(cx)))
+            .child(div().mx_2().h(px(1.)).bg(rgb(tok().divider)))
+            .child(
+                div()
+                    .id("navigation-tree")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p_2()
+                    .child(self.collection_tree(cx)),
+            )
+            .child(div().mx_2().h(px(1.)).bg(rgb(tok().divider)))
+            .child(
+                div().p_2().child(
+                    list_icon_item(
+                        "nav-settings",
+                        Icon::Settings,
+                        "Settings",
+                        *self.shell.active() == ObjectRef::Settings,
+                    )
+                    .tip(Tip::command(wb::VIEW_ORGANIZE))
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.show_settings(Screen::Settings, cx)),
+                    ),
+                ),
+            )
+    }
+
+    /// ② collapsed (narrow window or ⌘B): the global navigation as icons; the collection
+    /// tree opens as a drawer from the Collections icon.
+    pub(super) fn navigation_rail(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let active = self.shell.active().clone();
+        let item = |id: &'static str, which: Icon, name: &'static str, command, selected: bool| {
+            Button::icon_only(id, which, name)
+                .ghost()
+                .selected(selected)
+                .tip(Tip::command(command))
+                .build()
+        };
+        div()
+            .id("navigation-rail")
+            .track_focus(&self.shell.nav_focus)
+            .key_context(crate::ui::shortcuts::contexts::TREE)
+            .on_action(|_: &crate::ui::components::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &crate::ui::components::FocusPrevious, window, cx| {
+                window.focus_prev(cx)
+            })
+            .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
+            .role(Role::Navigation)
+            .aria_label("Navigation")
+            .h_full()
+            .w(px(layout::RAIL))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .py_2()
+            .bg(rgb(tok().sidebar))
+            .border_r_1()
+            .border_color(rgb(tok().border))
+            .child(
+                item(
+                    "rail-library",
+                    Icon::Library,
+                    "Library",
+                    wb::VIEW_LIBRARY,
+                    active == ObjectRef::List(Scope::Library),
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Scope::Library, cx))),
+            )
+            .child(
+                item(
+                    "rail-search",
+                    Icon::Search,
+                    "Search",
+                    sh::VIEW_SEARCH,
+                    matches!(active, ObjectRef::Search(_)),
+                )
+                .on_click(cx.listener(|this, _, w, cx| this.go_search(w, cx))),
+            )
+            .child(
+                item("rail-recents", Icon::Clock, "Recents", sh::VIEW_RECENTS, false).on_click(
+                    cx.listener(|this, event: &ClickEvent, w, cx| {
+                        let at = point(event.position().x + px(24.), event.position().y);
+                        this.open_menu(menu_ui::MenuKind::Recents, at, w, cx)
+                    }),
+                ),
+            )
+            .child(
+                item(
+                    "rail-favorites",
+                    Icon::Star,
+                    "Favorites",
+                    sh::VIEW_FAVORITES,
+                    false,
+                )
+                .on_click(cx.listener(|this, event: &ClickEvent, w, cx| {
+                    let at = point(event.position().x + px(24.), event.position().y);
+                    this.open_menu(menu_ui::MenuKind::Favorites, at, w, cx)
+                })),
+            )
+            .child(div().w(px(24.)).h(px(1.)).bg(rgb(tok().divider)))
+            .child(
+                Button::icon_only("rail-collections", Icon::Folders, "Collections")
+                    .ghost()
+                    .selected(self.shell.tree_drawer)
+                    .tip(Tip::text("Collections").describe("Open the collection tree"))
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.shell.tree_drawer = !this.shell.tree_drawer;
+                        cx.notify();
+                    })),
+            )
+            .child(div().flex_1())
+            .child(
+                Button::icon_only("rail-expand", Icon::PanelLeft, "Show navigation")
+                    .ghost()
+                    .tip(Tip::command(sh::TOGGLE_NAVIGATION))
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if !this.shell.panes.navigation_open {
+                            this.toggle_navigation(cx);
+                        } else {
+                            this.status(
+                                "The window is too narrow for the navigation; widen it or use the icons",
+                                false,
+                                cx,
+                            );
+                        }
+                    })),
+            )
+            .child(
+                item(
+                    "rail-settings",
+                    Icon::Settings,
+                    "Settings",
+                    wb::VIEW_ORGANIZE,
+                    active == ObjectRef::Settings,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.show_settings(Screen::Settings, cx))),
+            )
+    }
+
+    /// ④ The tab strip: object tabs (pinned first), close buttons, a menu per tab.
+    pub(super) fn tab_strip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let active = self.shell.workspace.active().id;
+        div()
+            .id("tab-strip-host")
+            .track_focus(&self.shell.tabs_focus)
+            .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
+            .h(px(dims().tab_height))
+            .flex_shrink_0()
+            .flex()
+            .items_end()
+            .bg(rgb(tok().sidebar))
+            .border_b_1()
+            .border_color(rgb(tok().border))
+            .child(
+                tab_list("tab-strip", "Open tabs")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .px_1()
+                    .gap(px(2.))
+                    .overflow_x_scroll()
+                    .children(
+                        self.shell
+                            .workspace
+                            .tabs()
+                            .iter()
+                            .enumerate()
+                            .map(|(i, t)| {
+                                let id = t.id;
+                                let selected = id == active;
+                                let title = self.object_title(&t.object);
+                                let tip = Tip::text(title.clone());
+                                div()
+                                    .id(("object-tab", i))
+                                    .flex()
+                                    .items_center()
+                                    .flex_shrink_0()
+                                    .max_w(px(220.))
+                                    .min_w(px(if t.pinned { 40. } else { 110. }))
+                                    .h(px(dims().tab_height - 4.))
+                                    .rounded_t(px(RADIUS.md))
+                                    .when(selected, |el| {
+                                        el.bg(rgb(tok().surface))
+                                            .border_1()
+                                            .border_b_0()
+                                            .border_color(rgb(tok().border))
+                                    })
+                                    .child(
+                                        tab(
+                                            ("tab", i),
+                                            if t.pinned { String::new() } else { title },
+                                            selected,
+                                        )
+                                        .icon(if t.pinned {
+                                            Icon::Pin
+                                        } else {
+                                            kind_icon(&t.object)
+                                        })
+                                        .build()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_ellipsis()
+                                        .bg(rgb(if selected {
+                                            tok().surface
+                                        } else {
+                                            tok().sidebar
+                                        }))
+                                        .tip(tip)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.shell_go(cx, |w| w.activate(id).ok());
+                                        }))
+                                        .on_mouse_down(
+                                            MouseButton::Middle,
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.close_tab(id, cx)
+                                            }),
+                                        )
+                                        .on_mouse_down(
+                                            MouseButton::Right,
+                                            cx.listener(
+                                                move |this, event: &MouseDownEvent, w, cx| {
+                                                    this.open_menu(
+                                                        menu_ui::MenuKind::Tab(id),
+                                                        event.position,
+                                                        w,
+                                                        cx,
+                                                    )
+                                                },
+                                            ),
+                                        ),
+                                    )
+                                    .when(!t.pinned, |el| {
+                                        el.child(
+                                            Button::icon_only(
+                                                ("close-tab", i),
+                                                Icon::X,
+                                                "Close tab",
+                                            )
+                                            .ghost()
+                                            .tip(Tip::command(sh::CLOSE_TAB))
+                                            .build()
+                                            // Drawn on the tab, not as a box on the strip.
+                                            .bg(rgb(if selected {
+                                                tok().surface
+                                            } else {
+                                                tok().sidebar
+                                            }))
+                                            .border_color(rgb(if selected {
+                                                tok().surface
+                                            } else {
+                                                tok().sidebar
+                                            }))
+                                            .mr_1()
+                                            .on_click(
+                                                cx.listener(move |this, _, _, cx| {
+                                                    this.close_tab(id, cx)
+                                                }),
+                                            ),
+                                        )
+                                    })
+                            }),
+                    ),
+            )
+    }
+
+    /// ⑤ Where the active object is; every ancestor navigates to its level (ADR §2).
+    fn location(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let object = self.shell.active().clone();
+        let nav = |this: &mut Self, scope: Scope, cx: &mut Context<Self>| this.navigate(scope, cx);
+        let library = Crumb::new("Library").icon(Icon::Library).on_click(
+            cx.listener(move |this, _: &ClickEvent, _, cx| nav(this, Scope::Library, cx)),
+        );
+        let mut crumbs = vec![];
+        let scope_crumbs =
+            |crumbs: &mut Vec<Crumb>, scope: Scope, last_link: bool, cx: &mut Context<Self>| {
+                match scope {
+                    Scope::Library => {}
+                    Scope::Trash => crumbs.push(if last_link {
+                        Crumb::new("Trash").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.navigate(Scope::Trash, cx)
+                        }))
+                    } else {
+                        Crumb::new("Trash")
+                    }),
+                    Scope::Collection(current) => {
+                        let mut path = Vec::new();
+                        let mut at = Some(current);
+                        while let Some(id) = at {
+                            let Some(c) = self.organization.collections.iter().find(|c| c.id == id)
+                            else {
+                                break;
+                            };
+                            if path.len() > 128 {
+                                break;
+                            }
+                            path.push((c.id, c.name.clone()));
+                            at = c.parent;
+                        }
+                        for (id, name) in path.into_iter().rev() {
+                            let crumb = Crumb::new(name);
+                            crumbs.push(if id == current && !last_link {
+                                crumb
+                            } else {
+                                crumb.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.navigate(Scope::Collection(id), cx)
+                                }))
+                            });
+                        }
+                    }
+                }
+            };
+        match &object {
+            ObjectRef::List(Scope::Library) => {
+                crumbs.push(Crumb::new("Library").icon(Icon::Library))
+            }
+            ObjectRef::List(scope) => {
+                crumbs.push(library);
+                scope_crumbs(&mut crumbs, *scope, false, cx);
+            }
+            ObjectRef::Search(scope) => {
+                crumbs.push(library);
+                scope_crumbs(&mut crumbs, *scope, true, cx);
+                crumbs.push(Crumb::new("Search").icon(Icon::Search));
+            }
+            ObjectRef::Paper(_) | ObjectRef::Pdf(_) | ObjectRef::Note { .. } => {
+                crumbs.push(library);
+                if let Some(p) = object.paper() {
+                    let name = self.paper_name(p);
+                    crumbs.push(if matches!(object, ObjectRef::Paper(_)) {
+                        Crumb::new(name)
+                    } else {
+                        Crumb::new(name).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.shell_open(ObjectRef::Paper(p), OpenMode::Reuse, cx)
+                            },
+                        ))
+                    });
+                }
+                match object {
+                    ObjectRef::Note { .. } => {
+                        crumbs.push(Crumb::new("Note").icon(Icon::StickyNote))
+                    }
+                    ObjectRef::Pdf(_) => crumbs.push(Crumb::new("PDF").icon(Icon::FileText)),
+                    _ => {}
+                }
+            }
+            ObjectRef::Settings => {
+                crumbs.push(Crumb::new("Settings").icon(Icon::Settings));
+                crumbs.push(Crumb::new(if self.shell.settings_section == Screen::Api {
+                    "API & integrations"
+                } else {
+                    "Organize & export"
+                }));
+            }
+            other => crumbs.push(Crumb::new(self.object_title(other))),
+        }
+        if let Some(route) = self.shell.route {
+            // The route is shown over the tab: its tab is the parent (click to return).
+            if let Some(last) = crumbs.last_mut()
+                && last.on_click.is_none()
+            {
+                last.on_click = Some(std::rc::Rc::new(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.set_route(None);
+                        cx.notify();
+                    },
+                )));
+            }
+            crumbs.push(Crumb::new(match route {
+                Screen::Import => "Import review",
+                Screen::Pdf => "Add PDFs",
+                _ => "Report",
+            }));
+        }
+        breadcrumb("location", crumbs)
+            .flex_shrink(1.)
+            .min_w(px(60.))
+    }
+
+    /// ⑥ The context toolbar: the breadcrumb, what is shown (screen, scope, selection) and
+    /// the actions for it. M6-17 will fill the actions from the Command Registry.
+    pub(super) fn context_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let object = self.shell.active().clone();
+        let browsing = self.shell.browsing();
+        let selected = self.library.selected.len();
+        let screen = match (&self.shell.route, &object) {
+            (Some(Screen::Import), _) => "Import review",
+            (Some(Screen::Pdf), _) => "Add PDFs",
+            (Some(_), _) => "Report",
+            (None, o) => match o.kind() {
+                Kind::List => "List",
+                Kind::Search => "Search",
+                Kind::Paper => "Paper",
+                Kind::Pdf => "PDF",
+                Kind::Note => "Note",
+                Kind::Split => "Split view",
+                Kind::Settings => "Settings",
+                Kind::Extension => "Extension",
+            },
+        };
+        let summary = if browsing {
+            format!(
+                "{screen} · in {} · {}",
+                self.scope_name(object.search_scope()),
+                match selected {
+                    0 => "nothing selected".to_string(),
+                    n => format!("{n} selected"),
+                }
+            )
+        } else {
+            screen.to_string()
+        };
+        let target = self.favorite_target();
+        let starred = target
+            .as_ref()
+            .is_some_and(|t| self.shell.favorites.contains(t));
+        let narrow = matches!(self.current_layout(window).inspector, Inspector::Overlay(_));
+        let inspector_on = match self.current_layout(window).inspector {
+            Inspector::Docked(_) => true,
+            Inspector::Overlay(_) => self.shell.inspector_drawer,
+            Inspector::Hidden => false,
+        };
+        let filter = &self.library.query.filter;
+        toolbar("context-toolbar", "Context toolbar", Edge::Top)
+            .track_focus(&self.shell.toolbar_focus)
+            .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
+            .child(self.location(cx))
+            .child(toolbar_separator())
+            .child(
+                div()
+                    .id("context-summary")
+                    .flex_1()
+                    .min_w(px(40.))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
+                    .text_size(px(dims().font_small))
+                    .text_color(rgb(tok().muted))
+                    .aria_label(summary.clone())
+                    .child(summary),
+            )
+            .when(self.shell.route.is_some(), |el| {
+                el.child(
+                    Button::new("close-route", "Close")
+                        .icon(Icon::X)
+                        .tip(Tip::text("Return to the tab"))
+                        .build()
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.set_route(None);
+                            this.main_focus().focus(w, cx);
+                            cx.notify();
+                        })),
+                )
+            })
+            .when(browsing && selected > 0, |el| {
+                el.child(
+                    Button::new("open-paper-tab", if narrow { "" } else { "Open" })
+                        .icon(Icon::FileText)
+                        .aria_label("Open paper in a tab")
+                        .tip(Tip::command(sh::OPEN_PAPER_TAB))
+                        .build()
+                        .on_click(cx.listener(|this, _, _, cx| this.open_paper_tab(cx))),
+                )
+            })
+            .when(target.is_some() && self.shell.route.is_none(), |el| {
+                let name = target
+                    .as_ref()
+                    .map(|t| self.object_entry(t))
+                    .unwrap_or_default();
+                el.child(
+                    Button::icon_only(
+                        "toggle-favorite",
+                        Icon::Star,
+                        if starred {
+                            "Remove from Favorites"
+                        } else {
+                            "Add to Favorites"
+                        },
+                    )
+                    .toggle(starred)
+                    .tip(
+                        Tip::text(if starred {
+                            "Remove from Favorites"
+                        } else {
+                            "Add to Favorites"
+                        })
+                        .describe(name),
+                    )
+                    .build()
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_favorite(None, cx))),
+                )
+            })
+            .when(browsing, |el| {
+                el.child(
+                    combobox(
+                        "has-pdf",
+                        "PDF",
+                        library_ui::has_pdf_label(filter.has_pdf),
+                        self.menu
+                            .as_ref()
+                            .is_some_and(|m| m.kind == menu_ui::MenuKind::HasPdf),
+                        true,
+                    )
+                    .build()
+                    .flex_none()
+                    .on_click(cx.listener(
+                        |this, event: &ClickEvent, window, cx| {
+                            let position =
+                                point(event.position().x - px(8.), event.position().y + px(8.));
+                            this.open_menu(menu_ui::MenuKind::HasPdf, position, window, cx);
+                        },
+                    )),
+                )
+                .child(
+                    Button::new("view-menu", if narrow { "" } else { "View" })
+                        .icon(Icon::Settings)
+                        .trailing(Icon::ChevronDown)
+                        .aria_label("View options")
+                        .selected(
+                            self.menu
+                                .as_ref()
+                                .is_some_and(|m| m.kind == menu_ui::MenuKind::Settings),
+                        )
+                        .tip(Tip::text("View options").describe(
+                            "Table columns, Vim keys, reading layout and the Command Palette",
+                        ))
+                        .build()
+                        .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                            let position =
+                                point(event.position().x - px(160.), event.position().y + px(14.));
+                            this.open_menu(menu_ui::MenuKind::Settings, position, window, cx);
+                        })),
+                )
+                .child(
+                    Button::icon_only("toggle-inspector", Icon::PanelRight, "Inspector")
+                        .ghost()
+                        .toggle(inspector_on)
+                        .tip(Tip::command(sh::TOGGLE_INSPECTOR))
+                        .build()
+                        .on_click(cx.listener(|this, _, w, cx| this.toggle_inspector(w, cx))),
+                )
+            })
+    }
+
+    /// ⑦ The content of the active tab (or the route over it).
+    pub(super) fn tab_content(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if let Some(route) = self.shell.route {
+            return match route {
+                Screen::Import => self.import_screen(cx).into_any_element(),
+                Screen::Pdf => self.pdf_screen(cx).into_any_element(),
+                _ => div()
+                    .id("operation-report")
+                    .flex_1()
+                    .overflow_y_scroll()
+                    .p_4()
+                    .children(self.diagnostics.iter().cloned().map(line))
+                    .into_any_element(),
+            };
+        }
+        let object = self.shell.active().clone();
+        match object {
+            ObjectRef::List(_) | ObjectRef::Search(_) => {
+                self.library_screen(window, cx).into_any_element()
+            }
+            ObjectRef::Paper(id) => {
+                if self.editor.as_ref().map(|p| p.id) == Some(id) {
+                    self.details_screen(true, window, cx).into_any_element()
+                } else if self.dirty {
+                    div()
+                        .flex_1()
+                        .child(
+                            empty_state(
+                                "paper-blocked",
+                                Icon::Pencil,
+                                "Another paper has unsaved edits.",
+                            )
+                            .hint("Save or discard them (status bar) to show this paper here.")
+                            .build(),
+                        )
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_1()
+                        .child(loading_state("paper-loading", "Loading paper…"))
+                        .into_any_element()
+                }
+            }
+            ObjectRef::Note { paper, annotation } => {
+                self.note_tab(paper, annotation, cx).into_any_element()
+            }
+            // Both sections draw their own switcher at the top.
+            ObjectRef::Settings => {
+                if self.shell.settings_section == Screen::Api {
+                    self.api_screen(cx).into_any_element()
+                } else {
+                    self.settings_screen(cx).into_any_element()
+                }
+            }
+            ObjectRef::Pdf(pdf) => div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .child(
+                    empty_state("pdf-tab", Icon::FileText, "PDF tabs arrive with M6-11.")
+                        .hint("Open the paper to read this PDF in its details pane.")
+                        .build(),
+                )
+                .child(
+                    button("pdf-tab-open-paper", "Open paper", true).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.shell_open(ObjectRef::Paper(pdf.paper), OpenMode::Reuse, cx)
+                        },
+                    )),
+                )
+                .into_any_element(),
+            other => div()
+                .flex_1()
+                .child(
+                    empty_state(
+                        "unavailable-tab",
+                        Icon::TriangleAlert,
+                        format!(
+                            "{} is not available in this build.",
+                            self.object_title(&other)
+                        ),
+                    )
+                    .build(),
+                )
+                .into_any_element(),
+        }
+    }
+
+    /// A Note tab: the note or highlight read in its paper's context (ADR §14.6).
+    fn note_tab(
+        &self,
+        paper: PaperId,
+        annotation: AnnotationId,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let note = self
+            .shell
+            .notes
+            .get(&paper)
+            .and_then(|list| list.iter().find(|a| a.id == annotation))
+            .cloned();
+        let body = match &note {
+            None if self.shell.notes.contains_key(&paper) => empty_state(
+                "note-missing",
+                Icon::StickyNote,
+                "This note no longer exists.",
+            )
+            .build()
+            .into_any_element(),
+            None => loading_state("note-loading", "Loading note…").into_any_element(),
+            Some(a) => {
+                let page = annotations_ui::page_of(a).map_or_else(
+                    || "Unresolved position".into(),
+                    |p| format!("Page {}", p + 1),
+                );
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(icon(Icon::StickyNote, tok().muted))
+                            .child(crate::ui::components::title(format!(
+                                "{} · {}",
+                                if a.kind == cm_protocol::annotations::AnnotationKind::Note {
+                                    "Note"
+                                } else {
+                                    "Highlight"
+                                },
+                                self.paper_name(paper)
+                            )))
+                            .child(hint(page)),
+                    )
+                    .when(!a.quote.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .p_3()
+                                .rounded(px(RADIUS.md))
+                                .border_l_2()
+                                .border_color(rgb(crate::annotations::rgb(a.color.as_deref())))
+                                .bg(rgb(tok().surface_alt))
+                                .child(format!("“{}”", a.quote)),
+                        )
+                    })
+                    .when_some(a.comment.clone(), |el, c| {
+                        el.child(
+                            div()
+                                .p_3()
+                                .rounded(px(RADIUS.md))
+                                .border_1()
+                                .border_color(rgb(tok().note_border))
+                                .bg(rgb(tok().note_bg))
+                                .child(c),
+                        )
+                    })
+                    .child(hint(format!("Last changed {}", a.updated_at)))
+                    .into_any_element()
+            }
+        };
+        div()
+            .id("note-tab")
+            .flex_1()
+            .overflow_y_scroll()
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(body)
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        Button::new("note-open-paper", "Show in paper")
+                            .icon(Icon::FileText)
+                            .tip(Tip::text("Open the paper's page with this note selected"))
+                            .build()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.settings.details_tab = "Notes".into();
+                                this.shell_open(ObjectRef::Paper(paper), OpenMode::Reuse, cx);
+                                this.ann_request_selection(annotation);
+                            })),
+                    )
+                    .child(button("note-reload", "Reload", true).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.shell.notes.remove(&paper);
+                            this.shell_call(ShellOp::Annotations(paper));
+                            cx.notify();
+                        },
+                    ))),
+            )
+    }
+
+    /// The Inspector as a drawer over the main pane (narrow window).
+    pub(super) fn inspector_drawer(
+        &mut self,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let details = self.details_screen(false, window, cx);
+        div()
+            .id("inspector-drawer-scrim")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .occlude()
+            .bg(rgba(tok().scrim_rgba))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, w, cx| {
+                    this.shell.inspector_drawer = false;
+                    this.main_focus().focus(w, cx);
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .id("inspector-drawer")
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .h_full()
+                    .w(px(width))
+                    .flex()
+                    .shadow(shadow_of(crate::ui::theme::Elevation::Floating))
+                    .child(details.w(px(width))),
+            )
+    }
+
+    /// The collection tree as a drawer beside the rail.
+    pub(super) fn tree_drawer(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("tree-drawer-scrim")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .occlude()
+            .bg(rgba(tok().scrim_rgba))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.shell.tree_drawer = false;
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .id("tree-drawer")
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .h_full()
+                    .w(px(layout::NAVIGATION_DEFAULT))
+                    .overflow_y_scroll()
+                    .p_2()
+                    .bg(rgb(tok().sidebar))
+                    .border_r_1()
+                    .border_color(rgb(tok().border))
+                    .shadow(shadow_of(crate::ui::theme::Elevation::Floating))
+                    .child(self.collection_tree(cx)),
+            )
+    }
+
+    /// The whole shell below the header and above the status bar.
+    pub(super) fn shell_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let layout = self.current_layout(window);
+        let reading = self.settings.reading && self.shell.browsing();
+        let navigation = if reading {
+            None
+        } else {
+            Some(match layout.navigation {
+                Navigation::Docked(w) => self.navigation_pane(w, cx).into_any_element(),
+                Navigation::Rail => self.navigation_rail(cx).into_any_element(),
+            })
+        };
+        let inspector = if self.shell.browsing() && !reading {
+            match layout.inspector {
+                Inspector::Docked(_) => Some(
+                    div()
+                        .id("inspector")
+                        .track_focus(&self.shell.inspector_focus)
+                        .role(Role::Complementary)
+                        .aria_label("Inspector")
+                        .h_full()
+                        .flex()
+                        .relative()
+                        .child(self.details_screen(false, window, cx))
+                        // F6 focus: a 2 px accent frame over the pane (no layout shift).
+                        .when(self.shell.inspector_focus.is_focused(window), |el| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .size_full()
+                                    .border_2()
+                                    .border_color(rgb(tok().accent)),
+                            )
+                        })
+                        .into_any_element(),
+                ),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let drawer = match layout.inspector {
+            Inspector::Overlay(w) if self.shell.inspector_drawer && self.shell.browsing() => Some(
+                div()
+                    .track_focus(&self.shell.inspector_focus)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .child(self.inspector_drawer(w, window, cx))
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
+        let tree_drawer = (self.shell.tree_drawer && matches!(layout.navigation, Navigation::Rail))
+            .then(|| self.tree_drawer(cx));
+        let content = self.tab_content(window, cx);
+        div().flex_1().min_h_0().flex().children(navigation).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(self.tab_strip(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .relative()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .flex()
+                                .flex_col()
+                                .child(self.context_toolbar(window, cx))
+                                .child(
+                                    div()
+                                        .id("main-pane")
+                                        .role(Role::Main)
+                                        .flex_1()
+                                        .min_h_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(content),
+                                ),
+                        )
+                        .children(inspector)
+                        .children(drawer)
+                        .children(tree_drawer),
+                ),
+        )
+    }
+}

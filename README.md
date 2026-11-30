@@ -94,12 +94,16 @@ Linux では ⌘ の代わりに Ctrl を使います（Ctrl+N / Ctrl+S / Ctrl+F
 
 ⌘N で新規、Info の metadata を入力し ⌘S で共通 preview を開き、明示的な decisions を確認して保存します。
 保存済み文献はテーブルから選んで編集し、⌘S で更新。⌘F で metadata 検索欄へ移動し、↩ で検索します。
-テーブルでは ↑/↓ で選択移動、↩ で Title 欄へ移動、Esc で入力欄からテーブルへ戻ります。
+テーブルでは ↑/↓ で選択移動、↩ で Title 欄へ移動、⌘↩ で文献をタブで開き、Esc で入力欄からテーブルへ戻ります
+（Esc はタブや画面を切り替えません。前の場所へは ⌘[ / ⌘] で戻る・進む）。
 Shift+クリック / Shift+↑↓ で範囲選択、⌘クリックで追加選択、⌘A で全選択。行の右クリック（または Shift+F10）で
 開く・引用コピー（⌘⇧C）・コレクション・タグ・ゴミ箱（Delete）のメニューを開きます。列見出しのクリックで
 Author / Title / Year / Journal / Added の順に並べ替え、列の表示は ⚙ Settings › Table columns で切り替えます。
-新規作成と BibTeX / RIS の取り込みはトップバーの「＋ Add」から。
-⌘1 Library、⌘2 Import review、⌘, Organize & export（API & integrations とともに ⚙ Settings からも開けます）。
+新規作成と BibTeX / RIS の取り込みはヘッダーの「＋ Add」から。
+左のナビゲーション（⌘1 Library、⌘2 Search、⌘3 Recents、⌘4 Favorites、最下部の Settings = ⌘,）と
+コレクションツリーで場所を選び、開いたものはタブ（⌘W で閉じる、⇧⌘T で再度開く、⌃Tab で切替）になります。
+Import review は ⇧⌘I。⌘B / ⌥⌘B でナビゲーション / Inspector、F6 で領域を移動します。
+タブ・履歴・Recents・Favorites・ツリーの展開・選択は private な `ui-session.json` に保存され、再起動後に戻ります。
 未保存の編集は下部ステータスバーに表示されます。
 ⌘Q で完全終了し、同じ library/settings で再起動します。
 既定の実ライブラリは自動接続しません。HTTP は既定で無効です（API & integrations で有効化すると

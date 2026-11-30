@@ -5,9 +5,13 @@ use crate::ui::icons::Icon;
 use crate::ui::shortcuts::contexts;
 use crate::ui::theme::RADIUS;
 use gpui::{
-    Div, ElementId, FontWeight, InteractiveElement, ParentElement, Role, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgb,
+    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement, MouseButton, ParentElement,
+    Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, rgb,
 };
+use std::rc::Rc;
+
+type OnToggle = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 fn base(id: impl Into<ElementId>, selected: bool, look: Look) -> Stateful<Div> {
     div()
@@ -105,6 +109,7 @@ pub fn tree_item(
         depth,
         expanded,
         look: Look::Live,
+        on_toggle: None,
     }
 }
 
@@ -116,11 +121,17 @@ pub struct TreeItem {
     depth: usize,
     expanded: Option<bool>,
     look: Look,
+    on_toggle: Option<OnToggle>,
 }
 
 impl TreeItem {
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
+        self
+    }
+    /// #106 a click on the chevron expands or collapses the item instead of selecting it.
+    pub fn on_toggle(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(Rc::new(f));
         self
     }
     pub fn build(self) -> Stateful<Div> {
@@ -131,8 +142,19 @@ impl TreeItem {
         };
         // Items without children keep the chevron's width so labels line up.
         let chevron = div()
+            .id("toggle")
             .w(px(dims().icon))
             .flex_none()
+            .when_some(self.on_toggle, |el, f| {
+                el.cursor_pointer()
+                    .rounded(px(RADIUS.sm))
+                    .hover(|s| s.bg(rgb(tok().hover)))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |e, w, cx| {
+                        cx.stop_propagation();
+                        f(e, w, cx)
+                    })
+            })
             .when_some(self.expanded, |el, open| {
                 el.child(icon(
                     if open {

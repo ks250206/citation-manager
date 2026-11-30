@@ -111,6 +111,8 @@ impl ClientTimeouts {
             | Command::Lifecycle { .. }
             | Command::LoadSettings
             | Command::SaveSettings(_)
+            | Command::LoadSession
+            | Command::SaveSession(_)
             | Command::Resolve { .. }
             | Command::Capture(_) => self.interactive,
             Command::Import(_) | Command::Export(_) | Command::Pdf(_) => self.long,
@@ -641,6 +643,31 @@ impl LibraryClient for IpcLibraryClient {
     ) -> Result<(), ServiceError> {
         self.typed(
             Command::SaveSettings(settings),
+            None,
+            None,
+            complete,
+            |r| match r {
+                Reply::Unit => Some(()),
+                _ => None,
+            },
+        )
+    }
+    fn load_session(
+        &self,
+        complete: crate::library::Reply<Option<String>>,
+    ) -> Result<(), ServiceError> {
+        self.typed(Command::LoadSession, None, None, complete, |r| match r {
+            Reply::Session(s) => Some(s),
+            _ => None,
+        })
+    }
+    fn save_session(
+        &self,
+        session: String,
+        complete: crate::library::Reply<()>,
+    ) -> Result<(), ServiceError> {
+        self.typed(
+            Command::SaveSession(session),
             None,
             None,
             complete,

@@ -28,7 +28,7 @@ impl LibraryView {
         self.load_pdf_form(0, cx);
         self.pdf_row = 0;
         self.pdf_selection = Some(selection.clone());
-        self.screen = Screen::Pdf;
+        self.go_screen(Screen::Pdf, cx);
         self.dispatch_pdf(PdfRequest::Inspect {
             selection,
             intent,
@@ -97,10 +97,10 @@ impl LibraryView {
                 let client = self.client.clone();
                 let release_error = self.reviews.finish_pdf(|id| client.import(ImportRequestUi::Cancel(id.clone()), Box::new(|_| {}))).err();
                 self.load_pdf_form(self.pdf_row, cx);
-                self.screen = Screen::Pdf;
+                self.go_screen(Screen::Pdf, cx);
                 self.reload(cx);
                 if let Some(paper) = self.pdf_report.files.get(self.pdf_row).and_then(|file| file.paper) {
-                    self.call(Lane::Editor, Event::Loaded, |c, done| c.submit(LibraryRequest::Get(paper), done));
+                    self.load_paper(paper);
                 }
                 let imported = self.pdf_report.files.iter().filter(|f| f.attachment.is_some()).count();
                 let failed = self.pdf_report.files.iter().filter(|f| matches!(f.disposition, FileDisposition::Failed(_))).count();
@@ -111,7 +111,7 @@ impl LibraryView {
             Ok(PdfReply::Preview(preview)) => {
                 self.reviews.active.pdf_index = Some(self.pdf_row);
                 self.reviews.active.set_preview(preview);
-                self.screen = Screen::Import;
+                self.go_screen(Screen::Import, cx);
                 self.status("Review PDF registration. Embedded metadata is a suggestion; filename may remain provisional", false, cx);
             }
             Ok(PdfReply::Attachments(_) | PdfReply::Page(_) | PdfReply::Exported(_))=>(),

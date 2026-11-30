@@ -377,3 +377,33 @@ PR #111 の時点で残っていた 6 点を、オーナーが次のとおり決
 4. **Inspector の既定幅 320:** M6-18（Inspector の再設計）と同時に変える。M6-16 までは既存の 380。
 5. **履歴の保存:** 戻る / 進むの履歴を再起動後も残す。タブと一緒に `ui-session.json` のスナップショットへ含める（§6）。
 6. **Note タブ:** 作る。注釈・ノートを独立したタブで開け、Split View で論文と並べられる（§6）。
+
+## 15. M6-16（#106）の実装で決めたこと
+
+GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_desktop::shell::session`
+（テスト: `crates/desktop/tests/shell_session.rs`）。この ADR の規則のうち、実装で具体化した点を記録する。
+
+- **`ui-session.json` の I/O:** worker が `ui-settings.json` と同じディレクトリに書く。規則も同じ
+  （0700 ディレクトリ / 0600 ファイル、リンク拒否、一時ファイル→ rename、上限 256 KiB）。IPC は
+  `LoadSession` / `SaveSession` を追加し、認可は設定と同じ `SettingsRead` / `SettingsWrite` を使う。
+  内容（`UiSession`）はデスクトップが検証し、worker は private なテキストとして扱う（`keymap.json` と同じ分担）。
+- **中身:** `SessionSnapshot`（タブ・戻る / 進む）、Recents、Favorites、折りたたんだコレクション、
+  開いている一覧ごとの選択（文献 ID）、ナビゲーション / Inspector の開閉。すべて ID だけ。
+  ペインの幅は従来どおり `ui-settings.json` に置き、開閉だけをここに置いた（`Settings` の形式を変えないため）。
+  検索語は保存しない（検索タブの条件の保存は M6-7 / M6-11）。
+- **復元:** ファイルを読み、参照されている文献・添付・注釈が存在するかを daemon から読み取りだけで確かめてから
+  `session::restore` を呼ぶ。ネットワーク取得・書き込み・PDF 描画はしない。復元しただけではファイルを
+  書き戻さず、次にユーザーが何かを変えたときに保存する。読めない・版が違うファイルは Library から始めて通知する。
+  起動中にコレクションが消えた場合は `Workspace::forget` でタブと履歴から除く。
+- **ルート:** Import review、Add PDFs、操作レポートはタブではなく、アクティブなタブの上に出す「ルート」とした
+  （明示操作の途中経過でオブジェクトではないため）。パンくずの親をクリックするか Close で元のタブに戻る。
+  Settings はタブで、Organize & export / API & integrations はその節。
+- **一覧の状態:** List / Search タブのフィルタと選択はオブジェクトごとに保持し、タブの切替・戻る / 進むで
+  戻す（M6-11 がタブの表示状態を `SavedTab` に移すまでの置き場）。契約どおり、Navigate で置き換わった
+  一覧へ戻ると新しいタブで開くが、選択はそのまま戻る。
+- **Recents に入るもの:** 文献・PDF・ノート・Split・コレクション・拡張。Library / Trash / 検索結果 / Settings は
+  「場所」なので入れない。Favorites は文献とコレクションだけ（`Favorites::allowed`）。
+- **折りたたみの境界:** Inspector の既定幅が 380 のまま（§14.4）なので、既定値で Inspector がドロワーになるのは
+  幅 1080 未満（220 + 380 + 480）。M6-18 で 320 にすると §9 の 1020 になる。
+- **PDF / Split / 拡張タブ:** M6-16 では開く導線を作らず、中身は M6-11 / M6-12 が差し込む（復元されたときは
+  その旨と「文献を開く」を表示する）。Note タブは Notes 一覧の「Open in tab」から開ける。
