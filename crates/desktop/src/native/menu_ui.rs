@@ -1,4 +1,4 @@
-//! #84 popup menus: the row context menu, "＋ Add", the ⚙ settings menu and the table
+//! #84 popup menus: the row context menu, the ⚙ settings menu and the table
 //! column toggles. Entries and keyboard navigation live in `crate::menu`; this file only
 //! builds entries from the current state, draws them and runs the chosen action.
 //!
@@ -47,12 +47,15 @@ pub(super) enum MenuAction {
     SearchEditChip(crate::search::unified::ChipKind),
     /// #90 run a search from the history again.
     SearchRecall(crate::search::unified::SearchSpec),
+    /// #92 Add Papers: the collection the papers go to (None: the library only) …
+    AddCollection(Option<CollectionId>),
+    /// … and a tag added to / removed from the tags they get.
+    AddTag(TagId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum MenuKind {
     Row,
-    Add,
     Settings,
     Columns,
     /// #88 the list of the "PDF" filter combobox.
@@ -74,6 +77,9 @@ pub(super) enum MenuKind {
     /// #89 one paper's draft actions (its list badge) and the list of every draft.
     Draft(PaperId),
     Drafts,
+    /// #92 Add Papers' Collection list and Tag list.
+    AddCollection,
+    AddTags,
 }
 
 pub(super) struct OpenMenu {
@@ -128,14 +134,6 @@ impl LibraryView {
     }
     fn menu_entries(&self, kind: MenuKind) -> Vec<Entry<MenuAction>> {
         match kind {
-            MenuKind::Add => vec![
-                self.command_entry("New paper", ids::NEW),
-                self.command_entry("Add paper by DOI…", ids::DOI),
-                self.command_entry("Add PDFs…", wb::VIEW_PDFS),
-                Entry::Separator,
-                self.command_entry("Import BibTeX…", ids::IMPORT),
-                self.command_entry("Import RIS…", ids::IMPORT_RIS),
-            ],
             MenuKind::Settings => vec![
                 self.command_entry("Organize & export", wb::VIEW_ORGANIZE),
                 self.command_entry("API & integrations", api_ids::OPEN_SETTINGS),
@@ -164,6 +162,8 @@ impl LibraryView {
             MenuKind::Row => self.row_entries(),
             MenuKind::Draft(paper) => self.draft_entries_for(paper),
             MenuKind::Drafts => self.drafts_menu_entries(),
+            MenuKind::AddCollection => self.add_collection_entries(),
+            MenuKind::AddTags => self.add_tag_entries(),
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
@@ -360,7 +360,7 @@ impl LibraryView {
         self.resolver.reset();
         let mut menu = Menu::new(self.menu_entries(kind));
         // A combobox list opens on the current choice.
-        if kind == MenuKind::HasPdf
+        if matches!(kind, MenuKind::HasPdf | MenuKind::AddCollection)
             && let Some(i) = menu.entries.iter().position(|e| {
                 matches!(
                     e,
@@ -431,7 +431,9 @@ impl LibraryView {
                 let (kind, position, index, sub) =
                     (open.kind, open.position, open.menu.index, open.menu.sub);
                 self.close_menu(window, cx);
-                let column = matches!(action, MenuAction::Column(_));
+                // Column toggles and Add Papers' tags keep their menu open, so several can
+                // be changed in a row.
+                let column = matches!(action, MenuAction::Column(_) | MenuAction::AddTag(_));
                 self.run_menu_action(action, window, cx);
                 // Column toggles keep their menu open so several can be changed in a row.
                 if column {
@@ -459,6 +461,11 @@ impl LibraryView {
             MenuAction::SearchChip(chip) => self.add_search_chip(chip, cx),
             MenuAction::SearchEditChip(kind) => self.edit_search_chip(kind, window, cx),
             MenuAction::SearchRecall(spec) => self.recall_search(spec, cx),
+            MenuAction::AddCollection(collection) => {
+                self.add.destination.collection = collection;
+                cx.notify();
+            }
+            MenuAction::AddTag(tag) => self.add_toggle_tag(tag, cx),
             MenuAction::HasPdf(choice) => {
                 self.library.query.filter.has_pdf = choice;
                 self.reload(cx);

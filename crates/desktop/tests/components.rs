@@ -115,7 +115,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         ]
     );
     // #90 (M6-7) adds the search results keys and ↓ from the search box, after the shell's.
-    let search_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 21..]
+    let search_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 21..before.len() + 27]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context))
         .collect();
@@ -130,6 +130,17 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
             ("down".into(), Some("SearchBox")),
         ]
     );
+    // #92 (M6-9) adds ⇧⌘N for Add Papers last; ⌘N stays New paper.
+    let add_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 27..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    assert_eq!(
+        add_keys,
+        vec![(primary("shift-n"), Some("Library"), Bound::AddPapers)]
+    );
+    assert_eq!(shortcuts::fixed_keys(ids::ADD_MENU), Some("Cmd+Shift+n"));
+    assert_eq!(shortcuts::fixed_keys(ids::NEW), Some("Cmd+n"));
     // No two bindings share keys and context (a later one would silently win).
     for (i, a) in FIXED.iter().enumerate() {
         for b in &FIXED[i + 1..] {

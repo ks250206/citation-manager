@@ -76,6 +76,8 @@ pub enum Bound {
     SearchOpenHit,
     SearchExpandHit,
     SearchCollapseHit,
+    /// #92 Add Papers (Universal Add).
+    AddPapers,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -360,6 +362,13 @@ pub const FIXED: &[Fixed] = &[
         cx::SEARCH_BOX,
         Bound::SearchNextHit,
         Some(search::NEXT_HIT),
+    ),
+    // #92 (M6-9) Add Papers. ⌘N stays New paper (the manual form).
+    bind(
+        "Cmd+Shift+n",
+        cx::LIBRARY,
+        Bound::AddPapers,
+        Some(ids::ADD_MENU),
     ),
 ];
 

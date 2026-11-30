@@ -290,32 +290,17 @@ impl LibraryView {
                 }
                 self.save(&Save, window, cx);
             }
+            // #92 every way of adding papers opens Add Papers (Universal Add).
+            ids::ADD_MENU => self.add_open(window, cx),
             ids::DOI => {
-                self.show(Screen::Library, window, cx);
-                self.settings.details_tab = "Info".into();
-                self.focus_layout = (self.screen, self.settings.details_tab.clone());
-                self.doi.focus_handle(cx).focus(window, cx);
-                self.status("Enter a DOI and press ↩ to preview it", false, cx);
+                self.add_open(window, cx);
+                self.status(
+                    "Paste or type a DOI, then press Fetch metadata (nothing is fetched before)",
+                    false,
+                    cx,
+                );
             }
-            ids::IMPORT | ids::IMPORT_RIS => {
-                if !self.locked() {
-                    self.pick_bibliography(
-                        if id == ids::IMPORT {
-                            Format::Bibtex
-                        } else {
-                            Format::Ris
-                        },
-                        cx,
-                    );
-                }
-            }
-            ids::ADD_MENU => {
-                let position = self
-                    .action_anchor
-                    .take()
-                    .unwrap_or_else(|| self.add_menu_position(window));
-                self.open_menu(menu_ui::MenuKind::Add, position, window, cx);
-            }
+            ids::IMPORT | ids::IMPORT_RIS => self.add_open_picker(window, cx),
             ids::IMPORT_MENU => {
                 let position = self
                     .action_anchor

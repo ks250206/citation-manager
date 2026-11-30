@@ -8,7 +8,7 @@ pub(super) fn has_pdf_label(choice: Option<bool>) -> &'static str {
     }
 }
 impl LibraryView {
-    /// Where the ＋ Add menu opens from the palette: under the toolbar button.
+    /// Where a toolbar menu (Import) opens from the palette: under the toolbar.
     pub(super) fn add_menu_position(&self, window: &Window) -> Point<Pixels> {
         point(
             window.viewport_size().width - px(330.),
@@ -220,7 +220,8 @@ impl LibraryView {
                 } else {
                     empty_state("table-empty", Icon::Library, "No matching papers.")
                         .hint(format!(
-                            "Add one from the Add menu (new paper: {}, DOI, PDFs, BibTeX/RIS), or clear filters.",
+                            "Add papers with Add ({}: a DOI, link, title, BibTeX/RIS or PDFs; new paper by hand: {}), or clear filters.",
+                            keys_for(crate::commands::ids::ADD_MENU),
                             keys_for(crate::commands::ids::NEW)
                         ))
                         .build()

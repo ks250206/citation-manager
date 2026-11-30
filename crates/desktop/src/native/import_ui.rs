@@ -58,6 +58,7 @@ impl LibraryView {
         }
         self.reviews.active.from_file = false;
         self.reviews.active.total = self.reviews.active.batch_start;
+        self.add.review_note = None;
         self.go_screen(Screen::Library, cx);
         self.status(
             if self.reviews.paused_file.is_some() {
@@ -78,6 +79,7 @@ impl LibraryView {
             cx.notify();
             return;
         }
+        self.add.review_note = None;
         let destination = self.bind_destination();
         self.call(Lane::Import, Event::Import, |c, done| {
             c.import(
@@ -96,75 +98,121 @@ impl LibraryView {
         );
         self.lock_fields(cx);
     }
-    pub(super) fn pick_bibliography(&mut self, format: Format, cx: &mut Context<Self>) {
-        self.invalidate_doi();
-        let picker = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Select UTF-8 bibliography".into()),
-        });
-        self.picker_generation += 1;
-        let generation = self.picker_generation;
-        cx.spawn(async move |view, cx| {
-            let result = picker.await;
-            let _ = view.update(cx, |this, cx| {
-                if generation != this.picker_generation {
-                    return;
-                }
-                match result {
-                    Ok(Ok(Some(paths))) => {
-                        if let Some(path) = paths.into_iter().next() {
-                            let client = this.client.clone();
-                            let result = this.reviews.replace_file(|id| {
-                                client.import(ImportRequestUi::Cancel(id.clone()), Box::new(|_| {}))
-                            });
-                            if !this.review_transition(result) {
-                                cx.notify();
-                                return;
-                            }
-                            this.parsed = None;
-                            this.diagnostics.clear();
-                            this.call(Lane::Import, Event::Import, |c, done| {
-                                c.import(ImportRequestUi::Parse { path, format }, done)
-                            });
-                            this.go_screen(Screen::Import, cx);
-                            this.status("Parsing bounded UTF-8 bibliography on worker…", false, cx);
-                        }
-                    }
-                    Ok(Ok(None)) => {
-                        this.status("File selection cancelled; no records saved", false, cx)
-                    }
-                    _ => this.status("Bibliography file picker failed", true, cx),
-                }
-            });
-        })
-        .detach();
-    }
     pub(super) fn import_reply(
         &mut self,
         result: Result<ImportReply, ServiceError>,
         cx: &mut Context<Self>,
     ) {
-        match result{
-            Ok(ImportReply::Parsed(parsed))=>{self.reviews.active.total=parsed.records;self.reviews.active.from_file=true;self.diagnostics=vec![parsed.migration_notice.clone()];self.diagnostics.extend(parsed.diagnostics.iter().map(|d|format!("{} line {}: {}",if d.error{"ERROR"}else{"Warning"},d.line,d.message)));self.parsed=Some(parsed);self.status("Parsed. Review file diagnostics, then request a bounded preview",false,cx);},
-            Ok(ImportReply::Preview(preview))=>{self.reviews.active.set_preview(preview);self.merge_fields.clear();self.merge_target=0;self.status("Review normalized candidates, source lines and differences before choosing decisions",false,cx);},
-            Ok(ImportReply::Committed(outcome))=>{
-                self.reviews.active.preview=None;self.reviews.active.decisions.clear();self.reviews.active.committed+=outcome.created.len()+outcome.merged.len();self.reviews.active.skipped+=outcome.skipped;
-                self.reviews.active.batch_start+=self.reviews.active.batch_count;
-                self.diagnostics.push(format!("Committed batch: {} created, {} merged, {} skipped. Prior commits remain if you cancel.",outcome.created.len(),outcome.merged.len(),outcome.skipped));
-                for row in outcome.rows {for diagnostic in row.diagnostics{self.diagnostics.push(format!("Row {:?}, {}: {}",row.source.row,diagnostic.field,diagnostic.message));}}
-                self.reload(cx);
-                self.toast(ToastKind::Success, format!("Import saved: {} created, {} merged, {} skipped", outcome.created.len(), outcome.merged.len(), outcome.skipped), None, cx);
-                self.status(format!("Saved batch. {} committed / {} skipped; request next preview explicitly",self.reviews.active.committed,self.reviews.active.skipped),false,cx);
-                if !self.reviews.active.from_file {
-                    // #89 the new-paper form was saved: it is not an unsaved draft any more.
-                    self.settle_new_draft();
-                    let id=outcome.created.first().or(outcome.merged.first()).copied();if let Some(id)=id{self.load_paper(id);}
+        // #92 the reply may be one Add Papers waits for: it continues that flow after the
+        // usual bookkeeping below.
+        let add = self.add.flow.take();
+        match result {
+            Ok(ImportReply::Parsed(parsed)) => {
+                self.reviews.active.total = parsed.records;
+                self.reviews.active.from_file = true;
+                self.diagnostics = vec![parsed.migration_notice.clone()];
+                self.diagnostics.extend(parsed.diagnostics.iter().map(|d| {
+                    format!(
+                        "{} line {}: {}",
+                        if d.error { "ERROR" } else { "Warning" },
+                        d.line,
+                        d.message
+                    )
+                }));
+                let records = parsed.records;
+                let errors = parsed.diagnostics.iter().filter(|d| d.error).count();
+                self.parsed = Some(parsed);
+                self.status(
+                    "Parsed. Review file diagnostics, then request a bounded preview",
+                    false,
+                    cx,
+                );
+                if add == Some(add_ui::Flow::Parse) {
+                    self.add_parsed(records, errors, cx);
                 }
             }
-            Ok(ImportReply::Cancelled)=>self.status("Preview cancelled. Earlier committed batches remain",false,cx),
-            Err(e)=>self.status(format!("Import failed: {e}. Nothing in this batch was confirmed; prior commits remain. Cancel/repreview for stale state; reduce batch size for payload limits"),true,cx),
+            Ok(ImportReply::Preview(preview)) => {
+                self.reviews.active.set_preview(preview);
+                self.merge_fields.clear();
+                self.merge_target = 0;
+                self.status(
+                    "Review normalized candidates, source lines and differences before choosing decisions",
+                    false,
+                    cx,
+                );
+                if let Some(add_ui::Flow::Preview { file }) = add {
+                    self.add_settle(file, cx);
+                }
+            }
+            Ok(ImportReply::Committed(outcome)) => {
+                self.reviews.active.preview = None;
+                self.reviews.active.decisions.clear();
+                self.reviews.active.committed += outcome.created.len() + outcome.merged.len();
+                self.reviews.active.skipped += outcome.skipped;
+                self.reviews.active.batch_start += self.reviews.active.batch_count;
+                self.diagnostics.push(format!(
+                    "Committed batch: {} created, {} merged, {} skipped. Prior commits remain if you cancel.",
+                    outcome.created.len(),
+                    outcome.merged.len(),
+                    outcome.skipped
+                ));
+                for row in &outcome.rows {
+                    for diagnostic in &row.diagnostics {
+                        self.diagnostics.push(format!(
+                            "Row {:?}, {}: {}",
+                            row.source.row, diagnostic.field, diagnostic.message
+                        ));
+                    }
+                }
+                self.reload(cx);
+                if let Some(add_ui::Flow::Saving { title }) = add {
+                    self.add_saved(&outcome, title, cx);
+                    return;
+                }
+                let from_add = self.add.review_note.take().is_some();
+                self.toast(
+                    ToastKind::Success,
+                    format!(
+                        "Import saved: {} created, {} merged, {} skipped",
+                        outcome.created.len(),
+                        outcome.merged.len(),
+                        outcome.skipped
+                    ),
+                    None,
+                    cx,
+                );
+                self.status(
+                    format!(
+                        "Saved batch. {} committed / {} skipped; request next preview explicitly",
+                        self.reviews.active.committed, self.reviews.active.skipped
+                    ),
+                    false,
+                    cx,
+                );
+                if !self.reviews.active.from_file {
+                    // #89 the new-paper form was saved: it is not an unsaved draft any more.
+                    // (#92 not for a paper Add Papers sent to the review: the form was not
+                    // involved; its preview is marked by the banner note.)
+                    if !from_add {
+                        self.settle_new_draft();
+                    }
+                    let id = outcome.created.first().or(outcome.merged.first()).copied();
+                    if let Some(id) = id {
+                        self.load_paper(id);
+                    }
+                }
+            }
+            Ok(ImportReply::Cancelled) => self.status(
+                "Preview cancelled. Earlier committed batches remain",
+                false,
+                cx,
+            ),
+            Err(e) => {
+                if add.is_some() {
+                    self.add_failed(&e);
+                }
+                self.status(format!("Import failed: {e}. Nothing in this batch was confirmed; prior commits remain. Cancel/repreview for stale state; reduce batch size for payload limits"),true,cx)
+            }
         }
     }
     fn preview_next(&mut self, cx: &mut Context<Self>) {
@@ -176,7 +224,11 @@ impl LibraryView {
         if count == 0 {
             return;
         }
-        let destination = self.bind_destination();
+        // #92 the destination chosen when the file was added (Add Papers), else the list's.
+        let destination = match self.reviews.active.destination.clone() {
+            Some(destination) => self.bind(destination),
+            None => self.bind_destination(),
+        };
         self.call(Lane::Import, Event::Import, |c, done| {
             c.import(
                 ImportRequestUi::PreviewFile {
@@ -234,6 +286,14 @@ impl LibraryView {
         result: Result<MetadataResolution, ServiceError>,
         cx: &mut Context<Self>,
     ) {
+        // #92 a lookup of Add Papers continues its own flow.
+        let mut slot = Some(result);
+        if self.add_doi_reply(&mut slot, cx) {
+            return;
+        }
+        let Some(result) = slot else {
+            return;
+        };
         // Never replace forms or release a preview owned by an in-flight commit.
         // Normal request submission invalidates this ticket; keep this guard too.
         if self.locked() {
@@ -303,7 +363,8 @@ impl LibraryView {
                 .child(line(format!("Import · {} / {} candidates processed · {} committed · {} skipped",self.reviews.active.batch_start,self.reviews.active.total,self.reviews.active.committed,self.reviews.active.skipped)))
                 .child(button("file-diagnostics","File diagnostics / reports",true).on_click(cx.listener(|this,_,_,cx|{this.go_screen(Screen::Report,cx);cx.notify();})))
                 .child(button("cancel-import","Cancel preview / stop file",!busy).on_click(cx.listener(|this,_,_,cx|this.cancel_review(cx)))))
-            .child(div().px_3().child("BibTeX/RIS transfer bibliography only; PDFs, notes and organization are not migrated. File and row warnings require review."));
+            .child(div().px_3().child("BibTeX/RIS transfer bibliography only; PDFs, notes and organization are not migrated. File and row warnings require review."))
+            .children(self.add_review_banner());
         content = content.child(div().px_3().child(self.review_destination.clone()));
         let batch_enabled = !busy && self.reviews.active.preview.is_none();
         content = content.child(

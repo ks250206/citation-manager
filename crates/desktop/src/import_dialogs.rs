@@ -30,7 +30,8 @@ impl ReviewSessions {
     ) -> Result<(), ServiceError> {
         self.cancel_active(cancel)?;
         let previous = std::mem::take(&mut self.active);
-        if previous.from_file {
+        // #92 a bibliography whose every batch was handled has nothing left to resume.
+        if previous.from_file && previous.batch_start < previous.total {
             self.paused_file = Some(previous);
         }
         Ok(())
@@ -40,10 +41,13 @@ impl ReviewSessions {
         cancel: impl FnMut(&PreviewId) -> Result<(), ServiceError>,
     ) -> Result<(), ServiceError> {
         self.cancel_active(cancel)?;
+        self.replaced_file = None;
+        // #92 a bibliography whose every batch was handled was not stopped: no summary.
         if let Some(file) = self
             .paused_file
             .as_ref()
             .or(self.active.from_file.then_some(&self.active))
+            .filter(|file| file.batch_start < file.total)
         {
             self.replaced_file = Some(format!(
                 "Previous bibliography stopped at {} / {} processed, {} committed, {} skipped. Earlier commits remain saved; the new file starts a new review.",
@@ -88,6 +92,9 @@ pub struct Review {
     pub skipped: usize,
     pub from_file: bool,
     pub pdf_index: Option<usize>,
+    /// #92 where this bibliography's batches go, fixed when it was added (Add Papers); None:
+    /// the list being viewed when each batch is previewed.
+    pub destination: Option<ImportDestination>,
 }
 impl Review {
     pub fn set_preview(&mut self, preview: ImportPreview) {

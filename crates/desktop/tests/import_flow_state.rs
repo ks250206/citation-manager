@@ -197,4 +197,18 @@ fn review_tab_needs_attention_only_for_pending_or_paused_reviews() {
     sessions.pause_file(|_| Ok(())).unwrap();
     assert!(sessions.active.preview.is_none());
     assert!(sessions.needs_attention());
+    // #92 a bibliography whose every batch was handled is not kept as paused work.
+    let mut finished = ReviewSessions::default();
+    finished.active.from_file = true;
+    finished.active.total = 3;
+    finished.active.batch_start = 3;
+    finished.pause_file(|_| Ok(())).unwrap();
+    assert!(finished.paused_file.is_none());
+    assert!(!finished.needs_attention());
+    // … and replacing it does not report it as stopped.
+    finished.active.from_file = true;
+    finished.active.total = 2;
+    finished.active.batch_start = 2;
+    finished.replace_file(|_| Ok(())).unwrap();
+    assert!(finished.replaced_file.is_none());
 }
