@@ -157,7 +157,7 @@ impl LibraryView {
                 self.reload(cx);
                 self.toast(ToastKind::Success, format!("Import saved: {} created, {} merged, {} skipped", outcome.created.len(), outcome.merged.len(), outcome.skipped), None, cx);
                 self.status(format!("Saved batch. {} committed / {} skipped; request next preview explicitly",self.reviews.active.committed,self.reviews.active.skipped),false,cx);
-                if !self.reviews.active.from_file {let id=outcome.created.first().or(outcome.merged.first()).copied();if let Some(id)=id{self.call(Lane::Editor,Event::Loaded,|c,done|c.submit(LibraryRequest::Get(id),done));}}
+                if !self.reviews.active.from_file {let id=outcome.created.first().or(outcome.merged.first()).copied();if let Some(id)=id{self.load_paper(id);}}
             }
             Ok(ImportReply::Cancelled)=>self.status("Preview cancelled. Earlier committed batches remain",false,cx),
             Err(e)=>self.status(format!("Import failed: {e}. Nothing in this batch was confirmed; prior commits remain. Cancel/repreview for stale state; reduce batch size for payload limits"),true,cx),

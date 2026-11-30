@@ -10,6 +10,7 @@ use crate::commands::{ids, shell_ids as sh, workbench_ids as wb};
 use crate::shell::{
     Kind, MAX_TABS, ObjectRef, OpenMode, RestoreNotice, Scope, TabError, TabId, Workspace,
     layout::{self, Inspector, Navigation, Region},
+    loads::PaperLoads,
     session::{
         Favorites, Recents, RestoredSession, SavedPanes, SavedSelection, SessionNotice, UiSession,
     },
@@ -31,6 +32,9 @@ pub(super) struct ListView {
     /// Search tabs only: keyword, author, year from / to, type.
     texts: [String; 5],
     fulltext: bool,
+    /// The full-text search these texts last ran (first page); the shared results are
+    /// rerun on activation when they belong to another view.
+    request: Option<cm_protocol::search::SearchRequest>,
     selected: Vec<PaperId>,
 }
 
@@ -103,6 +107,9 @@ pub(super) struct ShellState {
     save_due: Option<u64>,
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
     sync_editor: bool,
+    /// Which paper load may still replace the details form, and the Paper tab waiting for
+    /// unsaved edits to be resolved.
+    pub(super) loads: PaperLoads,
     pub(super) nav_focus: FocusHandle,
     pub(super) tabs_focus: FocusHandle,
     pub(super) toolbar_focus: FocusHandle,
@@ -128,6 +135,7 @@ impl ShellState {
             restoring: Some(Restoring::default()),
             save_due: None,
             sync_editor: false,
+            loads: PaperLoads::default(),
             nav_focus: cx.focus_handle(),
             tabs_focus: cx.focus_handle(),
             toolbar_focus: cx.focus_handle(),
@@ -278,6 +286,10 @@ impl LibraryView {
     /// note, and remember what was opened.
     fn enter_active(&mut self, cx: &mut Context<Self>) {
         let object = self.shell.active().clone();
+        // Loads (and hit / link opens) started for what was shown before must not replace
+        // the new tab's paper, even when this tab starts no load of its own.
+        self.shell.loads.navigated();
+        self.find_search.open = None;
         match &object {
             ObjectRef::List(_) | ObjectRef::Search(_) => self.apply_view(&object, cx),
             ObjectRef::Paper(id) => self.show_paper(*id, cx),
@@ -310,6 +322,12 @@ impl LibraryView {
                 Default::default()
             },
             fulltext: search && self.find_search.fulltext,
+            request: self
+                .find_search
+                .request
+                .as_ref()
+                .filter(|_| search && self.find_search.fulltext)
+                .map(crate::search::first_page),
             selected: self.library.selected.clone(),
         }
     }
@@ -340,7 +358,18 @@ impl LibraryView {
         let changed = self.library.query.filter != view.filter;
         self.library.query.filter = view.filter;
         if changed || self.library.papers.is_empty() {
-            self.reload(cx);
+            self.reload_list(cx);
+        }
+        // The full-text results are shared by every view: show this view's search, not the
+        // last one run (same filter or not).
+        match crate::search::on_activate(
+            self.find_search.fulltext,
+            view.request.as_ref(),
+            self.find_search.request.as_ref(),
+        ) {
+            crate::search::Activation::Keep => {}
+            crate::search::Activation::Rerun(request) => self.rerun_fulltext(request, cx),
+            crate::search::Activation::Clear => self.clear_fulltext(),
         }
         self.shell.sync_editor = true;
         self.sync_list_editor(cx);
@@ -367,15 +396,27 @@ impl LibraryView {
     }
     /// A Paper tab shows its paper in the details form (loaded if it is not on the page).
     fn show_paper(&mut self, id: PaperId, cx: &mut Context<Self>) {
-        if self.editor.as_ref().map(|p| p.id) == Some(id) || self.dirty {
+        if self.editor.as_ref().map(|p| p.id) == Some(id) {
+            return;
+        }
+        if self.dirty {
+            // Never replace unsaved edits; show this paper once they are saved or discarded.
+            self.shell.loads.block(id);
             return;
         }
         if let Some(row) = self.library.papers.iter().find(|p| p.id == id).cloned() {
             self.set_editor(Some(row), None, cx);
         } else {
-            self.call(Lane::Editor, Event::Loaded, |c, done| {
-                c.submit(LibraryRequest::Get(id), done)
-            });
+            self.load_paper(id);
+        }
+    }
+    /// The details form's draft became clean (saved or discarded): a Paper tab that was
+    /// blocked by those edits shows its paper now.
+    pub(super) fn resume_blocked_paper(&mut self, cx: &mut Context<Self>) {
+        let editor = self.editor.as_ref().map(|p| p.id);
+        let active = self.shell.active().clone();
+        if let Some(id) = self.shell.loads.resume(&active, editor) {
+            self.show_paper(id, cx);
         }
     }
     /// `self.screen` follows the route, else the active tab (Settings sections, else the

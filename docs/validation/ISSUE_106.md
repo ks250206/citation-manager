@@ -173,3 +173,34 @@ cropped or masked.
   complementary) but no assistive technology was run.
 - Search text in a restored Search tab: not saved by design (M6-7 / M6-11 own the search
   state); after a restart the search tab shows its scope without the old text.
+
+## Review follow-up (PR #113)
+
+Three review findings, fixed with the decision logic outside `native/` so tests reach it.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A Paper tab blocked by another paper's unsaved edits stayed on "Loading paper…" after those edits were saved or discarded | The blocked paper is remembered (`shell::loads::PaperLoads::block`); after a save reply or Discard, `resume` loads it if its tab is still active and the editor does not show it. Unsaved edits are never replaced | `shell_loads::a_blocked_paper_tab_loads_its_paper_once_the_edits_are_saved_or_discarded` |
+| A paper load (`LibraryRequest::Get` on the editor lane) that finished after the user switched tabs replaced the active tab's paper and selection, even when the switch started no load | Every such load now goes through `load_paper`, which records the expected paper; any tab activation (`enter_active`: switch, Back / Forward, close, restore) clears it and the pending hit / link target, and `Event::Loaded` is applied only when `PaperLoads::accept` matches. Search hits, `paper://` links, import / PDF results and the bulk refetch still apply when no navigation happened | `shell_loads::a_load_is_dropped_after_navigation_even_when_the_new_tab_starts_none`, `shell_loads::only_the_latest_load_is_accepted_and_only_once` |
+| The shared full-text hits, request and "load more" cursor could belong to another view after a tab switch when the list filter was equal, so no reload reran the search | Each list / search view keeps the first page of the full-text request it last ran; on activation `search::on_activate` reruns it from page one when the shown results are another search's, clears them when the view has run none, and keeps them (with their pagination) when they are its own. Tab switches no longer rerun full text from the (possibly unsubmitted) search box text | `search_ui::activating_a_search_view_reruns_its_own_fulltext_query`, `search_ui::activating_keeps_results_that_are_the_views_own` |
+
+The tests fail when the fix's logic is reverted (checked by making `navigated` keep the
+expected paper, `resume` return nothing and `on_activate` always keep the results: 4 of the 5
+new tests fail). Wiring them into the GPUI view (`shell_ui.rs`, `mod.rs`) has no unit test; it
+was checked in the running app below.
+
+Duplicate Search tabs of one scope still share one view state: the list state is kept per
+object (`ObjectRef`), not per tab, until M6-11 stores view state in the tab. Two duplicates
+therefore show the same query rather than another query's results.
+
+### In the running app (Linux, Xvfb), before and after
+
+Debug builds of the PR head before the fix (9989e62) and with it, each on its own library
+seeded with 24 generated BibTeX records (`papers import`), Xvfb 1320 × 860, driven with xdotool.
+
+| Scenario | Before | After |
+|---|---|---|
+| Open B's Paper tab; in the Library tab select A and edit its title; switch to B's tab ("Another paper has unsaved edits"); Ctrl+S | stays on "Loading paper…" (re-checked 10 s later) [70](ISSUE_106/70-before-blocked-paper-tab-stuck-loading.png) | B's details appear [71](ISSUE_106/71-after-blocked-paper-tab-loads-after-save.png) |
+| Same, but Discard edits instead of saving | not run | B's details appear |
+| Full-text "alpha" in the library's Search tab; the list tab to Trash, full-text "gamma" in a Trash Search tab; the list tab back to Library; then the library's Search tab | text "alpha" with the Trash hit "Gamma study number 2" [72](ISSUE_106/72-before-search-tab-shows-other-query.png) | text "alpha" with the three Alpha hits [73](ISSUE_106/73-after-search-tab-reruns-its-query.png); back on the Trash search, its Gamma hit again |
+| A late paper load after a tab switch (finding 2) | not reproduced: a local `Get` answers within milliseconds, so the race could not be driven with xdotool | covered by the `shell_loads` tests only |

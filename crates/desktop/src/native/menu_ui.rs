@@ -506,9 +506,7 @@ impl LibraryView {
             && run.refetch
             && !self.dirty
         {
-            self.call(Lane::Editor, Event::Loaded, |c, done| {
-                c.submit(LibraryRequest::Get(id), done)
-            });
+            self.load_paper(id);
         }
     }
     /// Trash (or restore, in the Trash view) every selected paper. One paper keeps the

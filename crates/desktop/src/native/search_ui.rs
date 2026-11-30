@@ -162,6 +162,29 @@ impl LibraryView {
         self.search_send(request, false);
         self.status(format!("Searching for “{query}”…"), false, cx);
     }
+    /// #106 send a view's own full-text search again from its first page (a tab switch
+    /// found another view's results in the shared state).
+    pub(super) fn rerun_fulltext(&mut self, request: SearchRequest, cx: &mut Context<Self>) {
+        self.find_search.hits.clear();
+        self.find_search.errors.clear();
+        self.find_search.coverage = None;
+        self.find_search.sent_query = request.query.clone();
+        self.search_send(presentation::first_page(&request), false);
+        cx.notify();
+    }
+    /// #106 forget the shared full-text results (the active view has run no search), and
+    /// drop any reply still on its way.
+    pub(super) fn clear_fulltext(&mut self) {
+        self.find_search.seq += 1;
+        self.find_search.request = None;
+        self.find_search.next = None;
+        self.find_search.total = 0;
+        self.find_search.hits.clear();
+        self.find_search.errors.clear();
+        self.find_search.coverage = None;
+        self.find_search.loading = false;
+        self.find_search.sent_query.clear();
+    }
     fn load_more(&mut self, cx: &mut Context<Self>) {
         if let Some(next) = self.find_search.next.clone() {
             self.search_send(next, true);
@@ -288,9 +311,7 @@ impl LibraryView {
             "Info".into()
         };
         self.find_search.open = Some(target);
-        self.call(Lane::Editor, Event::Loaded, |c, done| {
-            c.submit(LibraryRequest::Get(paper), done)
-        });
+        self.load_paper(paper);
         cx.notify();
     }
     /// Called when the attachment list of the opened paper arrives.
