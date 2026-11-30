@@ -85,7 +85,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         ));
     }
     // #106 adds the Application Shell keys of ADR §7, after everything bound before.
-    let shell_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 6..]
+    let shell_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 6..before.len() + 21]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context))
         .collect();
@@ -112,6 +112,22 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
             ("f6".into(), Some("Library")),
             ("shift-f6".into(), Some("Library")),
             (primary("enter"), Some("PaperTable")),
+        ]
+    );
+    // #90 (M6-7) adds the search results keys and ↓ from the search box, after the shell's.
+    let search_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 21..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context))
+        .collect();
+    assert_eq!(
+        search_keys,
+        vec![
+            ("down".into(), Some("SearchResults")),
+            ("up".into(), Some("SearchResults")),
+            ("enter".into(), Some("SearchResults")),
+            ("right".into(), Some("SearchResults")),
+            ("left".into(), Some("SearchResults")),
+            ("down".into(), Some("SearchBox")),
         ]
     );
     // No two bindings share keys and context (a later one would silently win).

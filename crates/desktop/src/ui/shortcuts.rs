@@ -7,7 +7,8 @@
 //! hand. The user's `keymap.json` ([`Keymap`]) adds the configurable bindings on top.
 //! GPUI-free so the default lane tests it.
 use crate::commands::{
-    CommandRegistry, ids, pdf_ids as pdf, shell_ids as shell, workbench_ids as wb,
+    CommandRegistry, ids, pdf_ids as pdf, search_ids as search, shell_ids as shell,
+    workbench_ids as wb,
 };
 use crate::keymap::{Context, Keymap, Mode};
 
@@ -69,6 +70,12 @@ pub enum Bound {
     NextRegion,
     PreviousRegion,
     OpenPaperTab,
+    // #90 the unified search: the results list and the search box.
+    SearchNextHit,
+    SearchPreviousHit,
+    SearchOpenHit,
+    SearchExpandHit,
+    SearchCollapseHit,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -108,6 +115,10 @@ pub mod contexts {
     pub const TREE: &str = "Tree";
     pub const TOAST: &str = "Toast";
     pub const DIALOG: &str = "Dialog";
+    /// #90 the search results list (↑/↓ move, →/← expand / collapse pages, ↩ opens).
+    pub const SEARCH_RESULTS: &str = "SearchResults";
+    /// #90 around the header's search box: ↓ moves into the results.
+    pub const SEARCH_BOX: &str = "SearchBox";
 }
 use contexts as cx;
 
@@ -311,6 +322,44 @@ pub const FIXED: &[Fixed] = &[
         cx::PAPER_TABLE,
         Bound::OpenPaperTab,
         Some(shell::OPEN_PAPER_TAB),
+    ),
+    // #90 (M6-7) the search results, and ↓ from the search box into them. The box itself
+    // keeps every other key (text inputs take precedence, ADR §7).
+    bind(
+        "Down",
+        cx::SEARCH_RESULTS,
+        Bound::SearchNextHit,
+        Some(search::NEXT_HIT),
+    ),
+    bind(
+        "Up",
+        cx::SEARCH_RESULTS,
+        Bound::SearchPreviousHit,
+        Some(search::PREVIOUS_HIT),
+    ),
+    bind(
+        "Enter",
+        cx::SEARCH_RESULTS,
+        Bound::SearchOpenHit,
+        Some(search::OPEN_HIT),
+    ),
+    bind(
+        "Right",
+        cx::SEARCH_RESULTS,
+        Bound::SearchExpandHit,
+        Some(search::EXPAND_HIT),
+    ),
+    bind(
+        "Left",
+        cx::SEARCH_RESULTS,
+        Bound::SearchCollapseHit,
+        Some(search::COLLAPSE_HIT),
+    ),
+    bind(
+        "Down",
+        cx::SEARCH_BOX,
+        Bound::SearchNextHit,
+        Some(search::NEXT_HIT),
     ),
 ];
 

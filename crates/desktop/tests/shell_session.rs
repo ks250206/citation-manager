@@ -119,6 +119,7 @@ fn saved() -> UiSession {
             navigation_open: false,
             inspector_open: true,
         },
+        search_history: Default::default(),
     }
 }
 
