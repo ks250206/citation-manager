@@ -113,6 +113,7 @@ fn hierarchy_cycles_multiple_memberships_safe_delete_and_reopen() {
     let (_temp, dir, mut db) = library();
     let paper = db.papers().create(complete()).unwrap();
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     attachment(&raw, paper.id, "pdf", "application/pdf");
     let mut service = CollectionService::new(db.collections());
     let root = service
@@ -362,6 +363,7 @@ fn transaction_failures_roll_back_child_promotion_and_destination_memberships() 
         .set_membership(paper.id, root.id, true)
         .unwrap();
     let fault = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&fault).unwrap();
     fault.execute_batch("CREATE TRIGGER fail_collection_delete BEFORE DELETE ON collections BEGIN SELECT RAISE(ABORT,'fixture'); END").unwrap();
     invalid(db.collections().delete(root.id));
     assert_eq!(
@@ -435,6 +437,7 @@ fn common_query_combines_predicates_literal_unicode_keywords_and_trash() {
         }
     }
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     attachment(&raw, full.id, "pdf", "application/pdf");
     attachment(&raw, full.id, "pdf", "application/pdf");
     attachment(&raw, second.id, "pdf", "application/octet-stream");
@@ -762,6 +765,7 @@ fn stable_keyset_pagination_handles_all_sorts_directions_nulls_and_ties() {
             .unwrap();
     }
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     raw.execute(
         "UPDATE papers SET created_at=?1,updated_at=?2",
         params!["2026-11-06T00:00:00.000Z", "2026-11-06T01:00:00.000Z"],
@@ -1042,6 +1046,7 @@ fn optional_key(p: &Paper, field: SortField) -> Option<String> {
 fn author_and_journal_sorts_page_with_keyset_cursors_and_mark_pdfs() {
     let (_temp, dir, mut db) = library();
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     let authors: [Vec<Contributor>; 7] = [
         vec![person(Some("Ann"), Some("Smith"), None, "author")],
         vec![

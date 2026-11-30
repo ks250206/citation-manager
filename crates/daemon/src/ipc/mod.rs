@@ -272,6 +272,8 @@ pub fn start(config: DaemonConfig) -> Result<RunningDaemon, StartError> {
     .map_err(StartError::Service)?;
     // Attachments added while no daemon (or no PDF runtime) was running.
     jobs.ensure_extraction();
+    // #91: a search index built before the current normalization is migrated by a job.
+    jobs.ensure_search_normalization();
     lifecycle::prepare_private_dir(&paths.runtime_dir)?;
     lifecycle::remove_stale_socket(&paths.socket)?;
     let listener = UnixListener::bind(&paths.socket)?;

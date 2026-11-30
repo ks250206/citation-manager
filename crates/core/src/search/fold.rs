@@ -7,6 +7,12 @@
 //! diacritics (precomposed or combining marks) and every run of whitespace/control
 //! characters as one space. Each folded character keeps the byte range of the original text
 //! it came from, so a folded match maps back to exact original offsets.
+//!
+//! With the #91 normalization (`normalized = true`, an index built with
+//! `normalize::VERSION`) the text is first normalized segment by segment (NFKC, dashes):
+//! every folded character keeps the original range of its whole segment, so a match of
+//! `li6` covers the original `Li₆` and one of `ガ` the original `ｶﾞ`.
+use super::normalize;
 use std::{collections::HashMap, sync::OnceLock};
 
 /// Lowercase precomposed Latin letters (U+00C0..U+024F, U+1E00..U+1EFF) whose canonical
@@ -89,45 +95,53 @@ impl Folded {
     }
 }
 
-pub(crate) fn fold(text: &str) -> Folded {
+pub(crate) fn fold(text: &str, normalized: bool) -> Folded {
     let mut out = Folded {
         text: String::with_capacity(text.len()),
         spans: Vec::with_capacity(text.len()),
     };
     let mut in_space = false;
-    for (at, c) in text.char_indices() {
-        let end = at + c.len_utf8();
-        if c.is_whitespace() || c.is_control() {
-            if in_space {
+    let mut push = |at: usize, end: usize, piece: &str| {
+        for c in piece.chars() {
+            if c.is_whitespace() || c.is_control() {
+                if in_space {
+                    if let Some(last) = out.spans.last_mut() {
+                        last.2 = end;
+                    }
+                } else {
+                    out.spans.push((out.text.len(), at, end));
+                    out.text.push(' ');
+                    in_space = true;
+                }
+                continue;
+            }
+            if combining(c) {
+                // Dropped, but a highlight of the preceding letter covers it.
                 if let Some(last) = out.spans.last_mut() {
                     last.2 = end;
                 }
-            } else {
+                continue;
+            }
+            in_space = false;
+            for lower in c.to_lowercase().filter(|l| !combining(*l)) {
                 out.spans.push((out.text.len(), at, end));
-                out.text.push(' ');
-                in_space = true;
+                out.text.push(base(lower));
             }
-            continue;
         }
-        if combining(c) {
-            // Dropped, but a highlight of the preceding letter covers it.
-            if let Some(last) = out.spans.last_mut() {
-                last.2 = end;
-            }
-            continue;
-        }
-        in_space = false;
-        for lower in c.to_lowercase().filter(|l| !combining(*l)) {
-            out.spans.push((out.text.len(), at, end));
-            out.text.push(base(lower));
+    };
+    if normalized {
+        normalize::segments(text, |range, piece| push(range.start, range.end, piece));
+    } else {
+        for (at, c) in text.char_indices() {
+            push(at, at + c.len_utf8(), c.encode_utf8(&mut [0; 4]));
         }
     }
     out
 }
 
 /// A query term/phrase folded the same way; surrounding whitespace is not part of a match.
-pub(crate) fn fold_needle(needle: &str) -> String {
-    fold(needle.trim()).text
+pub(crate) fn fold_needle(needle: &str, normalized: bool) -> String {
+    fold(needle.trim(), normalized).text
 }
 
 #[cfg(test)]
@@ -137,17 +151,49 @@ mod tests {
     #[test]
     fn folds_case_diacritics_and_whitespace_runs_with_original_offsets() {
         let text = "Solid\r\n  ELECTROLYTE by Mu\u{0308}ller and Müller";
-        let folded = fold(text);
+        let folded = fold(text, false);
         assert_eq!(folded.text, "solid electrolyte by muller and muller");
-        let found = folded.find_all(&[fold_needle("solid electrolyte")], 10);
+        let found = folded.find_all(&[fold_needle("solid electrolyte", false)], 10);
         assert_eq!(found, vec![(0, 20)]);
         assert_eq!(&text[0..20], "Solid\r\n  ELECTROLYTE");
         let names: Vec<&str> = folded
-            .find_all(&[fold_needle("MULLER")], 10)
+            .find_all(&[fold_needle("MULLER", false)], 10)
             .into_iter()
             .map(|(s, e)| &text[s..e])
             .collect();
         assert_eq!(names, vec!["Mu\u{0308}ller", "Müller"]);
-        assert_eq!(fold_needle(" 電池 "), "電池");
+        assert_eq!(fold_needle(" 電池 ", false), "電池");
+        // The same holds with the #91 normalization.
+        assert_eq!(fold(text, true).text, folded.text);
+    }
+
+    #[test]
+    fn normalized_matches_map_back_to_the_original_variant_text() {
+        let text = "Li₆PS₅Cl, Li–Mg, ＬＩＴＨＩＵＭ, ｶﾞﾗｽ, α-Fe₂O₃ and cafe\u{0301}";
+        let folded = fold(text, true);
+        assert_eq!(
+            folded.text,
+            "li6ps5cl, li-mg, lithium, ガラス, α-fe2o3 and cafe"
+        );
+        let found = |needle: &str| -> Vec<&str> {
+            folded
+                .find_all(&[fold_needle(needle, true)], 10)
+                .into_iter()
+                .map(|(s, e)| &text[s..e])
+                .collect()
+        };
+        assert_eq!(found("Li6PS5Cl"), vec!["Li₆PS₅Cl"]);
+        assert_eq!(found("Li6"), vec!["Li₆"]);
+        assert_eq!(found("li-mg"), vec!["Li–Mg"]);
+        assert_eq!(found("lithium"), vec!["ＬＩＴＨＩＵＭ"]);
+        assert_eq!(found("ガラス"), vec!["ｶﾞﾗｽ"]);
+        assert_eq!(found("α-Fe₂O₃"), vec!["α-Fe₂O₃"]);
+        assert_eq!(found("café"), vec!["cafe\u{0301}"]);
+        // Without the normalization (index not rebuilt yet) the variants stay distinct.
+        assert!(
+            fold(text, false)
+                .find_all(&[fold_needle("Li6", false)], 10)
+                .is_empty()
+        );
     }
 }

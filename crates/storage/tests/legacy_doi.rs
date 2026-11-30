@@ -21,9 +21,9 @@ fn fixture() -> (tempfile::TempDir, LibraryDirectory, LibraryDb) {
         std::fs::copy(source, dir.database_path()).unwrap();
     } else {
         drop(LibraryDb::open(&dir).unwrap());
-        Connection::open(dir.database_path())
-            .unwrap()
-            .execute_batch(include_str!("fixtures/legacy_doi/old_api.sql"))
+        let raw = Connection::open(dir.database_path()).unwrap();
+        cm_storage::fts::register_search_functions(&raw).unwrap();
+        raw.execute_batch(include_str!("fixtures/legacy_doi/old_api.sql"))
             .unwrap();
     }
     let db = LibraryDb::open(&dir).unwrap();
@@ -322,6 +322,7 @@ fn legacy_equivalent_existing_rows_are_all_reported_and_fail_closed() {
     // Simulate an existing collision admitted by the broken intermediate API. No service
     // may choose which row to destroy or coalesce; expose both and reject writes.
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     let duplicate = uuid::Uuid::now_v7().to_string();
     raw.execute("INSERT INTO papers(id,title,doi_normalized,created_at,updated_at) VALUES (?1,'Existing collision',?2,'old','old')", [&duplicate, "10.1002/abc<493>"]).unwrap();
     let before = hashes(&dir);

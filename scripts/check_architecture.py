@@ -17,7 +17,7 @@ ALLOWED = {
 # Test-only features: enabled only on dev-dependency edges and never by any feature table, so
 # a normal or release build of a binary cannot contain them (resolver 2+ keeps dev features
 # out of non-test builds).
-TEST_ONLY_FEATURES = {'cm-metadata': {'loopback-test-server'}}
+TEST_ONLY_FEATURES = {'cm-metadata': {'loopback-test-server'}, 'cm-storage': {'test-support'}}
 ROOT = Path(__file__).resolve().parents[1]
 
 def validate_test_only_features(members):

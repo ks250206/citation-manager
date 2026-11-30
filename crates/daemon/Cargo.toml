@@ -50,6 +50,8 @@ required-features = ["desktop-bootstrap"]
 
 [dev-dependencies]
 tempfile.workspace = true
+# #91: put a test library into the pre-normalization state (test-only feature).
+cm-storage = { workspace = true, features = ["test-support"] }
 sha2.workspace = true
 serde_json.workspace = true
 # #22: loopback HTTP fixture server + loopback-only fetch policy, tests only.

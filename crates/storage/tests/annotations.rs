@@ -55,6 +55,7 @@ fn carry_over_is_one_transaction_and_idempotent() {
     let mut db = LibraryDb::open(&dir).unwrap();
     let paper = db.papers().create(NewPaper::titled("Annotated")).unwrap();
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     raw.pragma_update(None, "foreign_keys", true).unwrap();
     let old = attachment(&raw, &paper.id.0.to_string(), 1);
     let new = attachment(&raw, &paper.id.0.to_string(), 2);

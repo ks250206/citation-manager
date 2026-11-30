@@ -2,6 +2,7 @@
 //! orchestration over a storage port, and the page text extraction contract.
 pub mod extraction;
 mod fold;
+pub mod normalize;
 pub mod query;
 pub mod service;
 pub mod types;

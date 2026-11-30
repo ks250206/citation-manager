@@ -17,12 +17,18 @@
 //!   continuation windows never repeat a hit. The paper-level AND still spans windows: a
 //!   paper with a document in the window is also checked for the short clauses in all of
 //!   its other documents (same sources, same deadline).
-//! - No width/NFC/kana normalization is applied (measured constraint, docs/validation/ISSUE_53.md).
+//! - #91 normalization: when the index reports `normalize::VERSION`, every clause is
+//!   normalized like the indexed text (NFKC, sub/superscript digits, dashes) and expanded
+//!   into its Greek letter/name variants (`normalize::variants`); a clause matches when any
+//!   variant matches. The short/long split uses the normalized variant's length. An index
+//!   still at version 0 (built before #91, rebuild job pending) is queried exactly as
+//!   before: raw text, no width/NFC/kana folding (docs/validation/ISSUE_53.md).
 //! - `SearchRequest::timeout_ms` bounds the whole request: the port enforces it inside the
 //!   database (`SearchIndex::set_deadline`). An interrupted index lookup yields an explicit
 //!   timed-out page; the short-term scan stops at its window with a continuation.
 use super::{
     fold::{fold, fold_needle},
+    normalize::{self, Variant},
     query::{self, ClauseKind, Span},
     types::*,
 };
@@ -159,6 +165,27 @@ pub trait SearchIndex {
     fn interrupted(&self) -> bool {
         false
     }
+    /// Normalization version of the indexed text (#91): `normalize::VERSION` once the index
+    /// was built with it, 0 for an index built before (queried with raw text).
+    /// Implementations apply the same version to `fts` input and `scan` comparisons.
+    fn normalization(&self) -> Result<u32, ServiceError> {
+        Ok(normalize::VERSION)
+    }
+}
+
+/// How each clause is searched under the index's normalization `version`.
+fn clause_variants(text: &str, version: u32) -> Vec<Variant> {
+    if version == normalize::VERSION {
+        normalize::variants(text)
+    } else {
+        vec![Variant {
+            text: text.to_string(),
+            words_only: false,
+        }]
+    }
+}
+fn is_short(variant: &Variant) -> bool {
+    !variant.words_only && variant.text.chars().count() < TRIGRAM_MIN_SCALARS
 }
 
 /// Extra time after the request budget for fetching the hit documents (at most `MAX_LIMIT`,
@@ -421,11 +448,37 @@ fn execute(
     }
     let sources = request.sources.sources();
     let filter = &plan.filter;
-    let (long, short): (Vec<&String>, Vec<&String>) = plan
+    let version = index.normalization()?;
+    let normalized = version == normalize::VERSION;
+    let variants: Vec<Vec<Variant>> = plan
         .texts
         .iter()
-        .partition(|t| t.chars().count() >= TRIGRAM_MIN_SCALARS);
-    coverage.short_terms = short.iter().map(|s| s.to_string()).collect();
+        .map(|t| clause_variants(t, version))
+        .collect();
+    // A clause is short when one of its substring variants is (it then needs the scan).
+    let short_clause: Vec<bool> = variants.iter().map(|v| v.iter().any(is_short)).collect();
+    coverage.short_terms = plan
+        .texts
+        .iter()
+        .zip(&short_clause)
+        .filter(|(_, short)| **short)
+        .map(|(t, _)| t.clone())
+        .collect();
+    // Scan needles (short substring variants) and the clauses each one belongs to.
+    let mut needles: Vec<String> = Vec::new();
+    let mut needle_clauses: Vec<Vec<usize>> = Vec::new();
+    for (i, clause) in variants.iter().enumerate() {
+        for variant in clause.iter().filter(|v| is_short(v)) {
+            match needles.iter().position(|n| *n == variant.text) {
+                Some(at) if !needle_clauses[at].contains(&i) => needle_clauses[at].push(i),
+                Some(_) => {}
+                None => {
+                    needles.push(variant.text.clone());
+                    needle_clauses.push(vec![i]);
+                }
+            }
+        }
+    }
 
     let mut meta: HashMap<i64, Meta> = HashMap::new();
     // Per clause (plan.texts order): document id -> score.
@@ -442,16 +495,20 @@ fn execute(
         let entry = clause.entry(id).or_insert(score);
         *entry = entry.max(score);
     }
-    for (i, text) in plan.texts.iter().enumerate() {
-        let tokenizers: &[Tokenizer] = if long.contains(&text) {
-            &[Tokenizer::Words, Tokenizer::Trigram]
-        } else {
+    for (i, variant) in variants
+        .iter()
+        .enumerate()
+        .flat_map(|(i, v)| v.iter().map(move |v| (i, v)))
+    {
+        let tokenizers: &[Tokenizer] = if variant.words_only || is_short(variant) {
             &[Tokenizer::Words]
+        } else {
+            &[Tokenizer::Words, Tokenizer::Trigram]
         };
         for tokenizer in tokenizers {
             let found = index.fts(
                 *tokenizer,
-                text,
+                &variant.text,
                 filter,
                 &sources,
                 &weights,
@@ -473,7 +530,7 @@ fn execute(
 
     // Window bounds for short-term queries: hits are limited to their lane's (after, end].
     let mut window: Option<Window> = None;
-    if !short.is_empty() {
+    if !needles.is_empty() {
         let pages_allowed =
             request.short_term_scope == ShortTermScope::AllPages || filter.narrows();
         let scan_sources: Vec<DocumentSource> = sources
@@ -486,7 +543,6 @@ fn execute(
                 .unsearched
                 .push(UnsearchedScope::PdfPagesForShortTerms);
         }
-        let needles: Vec<String> = short.iter().map(|s| s.to_string()).collect();
         // Two lanes, so that one kind of document cannot use up the window: bibliographic
         // and annotation documents (a few per paper), and PDF pages (up to thousands per
         // paper, usually extracted after the papers were added and so with higher ids).
@@ -519,12 +575,13 @@ fn execute(
             |meta: &mut HashMap<i64, Meta>, clauses: &mut [HashMap<i64, f64>], rows: &[ScanRow]| {
                 for row in rows {
                     for (n, mask) in row.masks.iter().enumerate() {
-                        if *mask != 0
-                            && let Some(i) = plan.texts.iter().position(|t| *t == needles[n])
-                        {
+                        if *mask == 0 {
+                            continue;
+                        }
+                        for i in &needle_clauses[n] {
                             add(
                                 meta,
-                                &mut clauses[i],
+                                &mut clauses[*i],
                                 row.id,
                                 row.paper_id,
                                 row.source,
@@ -581,7 +638,7 @@ fn execute(
         // window. Those clauses are looked up in all documents of such papers, so the paper's
         // in-window documents are still returned here (and only here).
         if !full && !scan_sources.is_empty() {
-            let is_short: Vec<bool> = plan.texts.iter().map(|t| short.contains(&t)).collect();
+            let short = &short_clause;
             let clause_papers: Vec<HashSet<PaperId>> = clauses
                 .iter()
                 .map(|c| c.keys().map(|id| meta[id].paper_id).collect())
@@ -595,8 +652,8 @@ fn execute(
                 .into_iter()
                 .filter(|p| {
                     let has = |i: usize| clause_papers[i].contains(p);
-                    (0..is_short.len()).all(|i| is_short[i] || has(i))
-                        && (0..is_short.len()).any(|i| is_short[i] && !has(i))
+                    (0..short.len()).all(|i| short[i] || has(i))
+                        && (0..short.len()).any(|i| short[i] && !has(i))
                 })
                 .collect();
             candidates.sort_unstable_by_key(|p| p.0);
@@ -679,7 +736,13 @@ fn execute(
         .into_iter()
         .map(|d| (d.id, d))
         .collect();
-    let needles: Vec<String> = plan.texts.clone();
+    // Snippets and highlights look for every variant (Greek names included).
+    let mut needles: Vec<String> = Vec::new();
+    for variant in variants.iter().flatten() {
+        if !needles.contains(&variant.text) {
+            needles.push(variant.text.clone());
+        }
+    }
     let mut hits = Vec::with_capacity(page.len());
     for (id, score) in page {
         // A document deleted between the two reads is skipped rather than invented.
@@ -690,6 +753,7 @@ fn execute(
                 &needles,
                 &weights,
                 request.snippet_chars as usize,
+                normalized,
             ));
         }
     }
@@ -736,9 +800,10 @@ fn hit(
     needles: &[String],
     weights: &Weights,
     snippet_chars: usize,
+    normalized: bool,
 ) -> SearchHit {
     let lowered: Vec<String> = needles.iter().map(|n| n.to_ascii_lowercase()).collect();
-    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n)).collect();
+    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n, normalized)).collect();
     let matched: Vec<SearchField> = SearchField::ALL
         .into_iter()
         .filter(|f| {
@@ -747,7 +812,7 @@ fn hit(
                 // (phrases across line breaks, case and Latin diacritics).
                 let ascii = text.to_ascii_lowercase();
                 lowered.iter().any(|n| ascii.contains(n.as_str())) || {
-                    let text = fold(text).text;
+                    let text = fold(text, normalized).text;
                     folded
                         .iter()
                         .any(|n| !n.is_empty() && text.contains(n.as_str()))
@@ -771,7 +836,7 @@ fn hit(
         })
         .unwrap_or(fallback);
     let text = doc.fields[field.index()].as_deref().unwrap_or("");
-    let (snippet, highlights, truncated) = snippet(text, needles, snippet_chars);
+    let (snippet, highlights, truncated) = excerpt(text, needles, snippet_chars, normalized);
     SearchHit {
         paper_id: doc.paper_id,
         paper_title: doc.paper_title.clone(),
@@ -797,14 +862,25 @@ const ELLIPSIS: char = '\u{2026}';
 /// Bounded excerpt around the first occurrence of any needle (query term or phrase),
 /// located like `matched_fields`: case-insensitive, Latin diacritics folded and any run of
 /// whitespace/line breaks matching one space. Control characters become spaces. Highlights
-/// are byte ranges in the result covering the original matched text.
+/// are byte ranges in the result covering the original matched text. Text and needles
+/// are compared after the current #91 normalization (`normalize::VERSION`).
 pub fn snippet(
     text: &str,
     needles: &[String],
     max_chars: usize,
 ) -> (String, Vec<SnippetRange>, bool) {
-    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n)).collect();
-    let mut matches = fold(text).find_all(&folded, 4 * MAX_HIGHLIGHTS);
+    excerpt(text, needles, max_chars, true)
+}
+
+/// `snippet` with or without the #91 normalization (an index still at version 0).
+fn excerpt(
+    text: &str,
+    needles: &[String],
+    max_chars: usize,
+    normalized: bool,
+) -> (String, Vec<SnippetRange>, bool) {
+    let folded: Vec<String> = needles.iter().map(|n| fold_needle(n, normalized)).collect();
+    let mut matches = fold(text, normalized).find_all(&folded, 4 * MAX_HIGHLIGHTS);
     matches.sort_unstable();
     let first = matches.first().map_or(0, |m| m.0);
     let char_starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();

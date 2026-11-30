@@ -1,10 +1,14 @@
 //! `SearchIndex` over SQLite. Every value is bound; FTS input is one quoted phrase.
+//! Lookups use the indexes of the active normalization version (#91): the #18 indexes over
+//! raw text (version 0) until the rebuild job switched, then the version-1 indexes over
+//! `cm_search_normalize_v1` text; the short-term scan compares the same way.
 use super::{PDF_ATTACHMENT, reader::Deadline};
 use crate::error::{SqlFault, service_error, sql_fault};
 use cm_core::{
     ServiceError,
     papers::PaperVisibility,
     search::{
+        normalize,
         service::{
             Candidate, ExtractionGaps, IndexedDocument, ResolvedFilter, ScanRow, ScanWindow,
             SearchIndex, Tokenizer,
@@ -23,6 +27,8 @@ pub struct SqliteSearch<'a> {
     pub(crate) deadline: Option<&'a Deadline>,
     /// Classification of the last SQLite error (damage vs. contention vs. interrupt).
     pub(crate) fault: Cell<Option<SqlFault>>,
+    /// Active normalization version, read once per port instance (one request snapshot).
+    pub(crate) version: Cell<Option<u32>>,
 }
 impl<'a> SqliteSearch<'a> {
     pub(crate) fn new(connection: &'a Connection, deadline: Option<&'a Deadline>) -> Self {
@@ -30,7 +36,24 @@ impl<'a> SqliteSearch<'a> {
             connection,
             deadline,
             fault: Cell::new(None),
+            version: Cell::new(None),
         }
+    }
+    /// Normalization version of the indexes searches use (`search_index_state`).
+    pub fn active_normalization(&self) -> Result<u32, ServiceError> {
+        if let Some(version) = self.version.get() {
+            return Ok(version);
+        }
+        let version: u32 = self
+            .connection
+            .query_row(
+                "SELECT normalization FROM search_index_state WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| self.err(e))?;
+        self.version.set(Some(version));
+        Ok(version)
     }
     /// What the last failing SQLite call reported. Callers use it to tell real index damage
     /// (`Corrupt`, worth a verify/rebuild) from transient lock contention (`Busy`) and the
@@ -179,6 +202,9 @@ impl SearchIndex for SqliteSearch<'_> {
     fn interrupted(&self) -> bool {
         self.fault.get() == Some(SqlFault::Interrupted)
     }
+    fn normalization(&self) -> Result<u32, ServiceError> {
+        self.active_normalization()
+    }
     fn resolve_tag(&self, key: &TagKey) -> Result<Option<TagId>, ServiceError> {
         self.connection
             .query_row(
@@ -211,10 +237,16 @@ impl SearchIndex for SqliteSearch<'_> {
         if source_set.is_empty() {
             return Ok(Vec::new());
         }
+        let normalized = self.active_normalization()? == normalize::VERSION;
         let (table, fields): (&str, Vec<SearchField>) = match tokenizer {
+            Tokenizer::Words if normalized => ("search_fts_words_v1", SearchField::ALL.to_vec()),
             Tokenizer::Words => ("search_fts_words", SearchField::ALL.to_vec()),
             Tokenizer::Trigram => (
-                "search_fts_trigram",
+                if normalized {
+                    "search_fts_trigram_v1"
+                } else {
+                    "search_fts_trigram"
+                },
                 SearchField::ALL
                     .into_iter()
                     .filter(|f| *f != SearchField::Identifiers)
@@ -267,6 +299,9 @@ impl SearchIndex for SqliteSearch<'_> {
             window.exhausted = true;
             return Ok(window);
         }
+        // Version 0: ASCII case-insensitive, other text exact (#18). Version 1: both sides
+        // normalized and Unicode-lowercased (`normalize::scan_text`).
+        let normalized = self.active_normalization()? == normalize::VERSION;
         let mut last = after;
         loop {
             let chunk = SCAN_CHUNK.min(max_rows - window.examined);
@@ -274,25 +309,42 @@ impl SearchIndex for SqliteSearch<'_> {
             let masks = needles
                 .iter()
                 .map(|n| {
-                    let v = b.bind(n.to_ascii_lowercase());
-                    COLUMNS
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| format!("((instr(lower(coalesce(d.{c},'')),{v})>0)<<{i})"))
+                    let v = b.bind(if normalized {
+                        normalize::scan_text(n)
+                    } else {
+                        n.to_ascii_lowercase()
+                    });
+                    (0..COLUMNS.len())
+                        .map(|i| format!("((instr(c{i},{v})>0)<<{i})"))
                         .collect::<Vec<_>>()
                         .join("|")
                 })
                 .collect::<Vec<_>>();
+            // Each column is folded once per row of the chunk (materialized), not per needle.
+            let folded = COLUMNS
+                .iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    if normalized {
+                        format!("cm_search_scan_v1(coalesce(d.{c},'')) AS c{i}")
+                    } else {
+                        format!("lower(coalesce(d.{c},'')) AS c{i}")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             let from = b.bind(last);
             b.sql = format!(
-                "SELECT d.id, d.paper_id, d.source, {} FROM search_documents d
-                 JOIN papers p ON p.id=d.paper_id WHERE d.id>{from}",
-                masks.join(", ")
+                "WITH t AS MATERIALIZED (SELECT d.id AS id, d.paper_id AS paper_id, d.source AS source, {folded}
+                 FROM search_documents d JOIN papers p ON p.id=d.paper_id WHERE d.id>{from}"
             );
             sources(&mut b, source_set);
             filter(&mut b, f);
             let limit = b.bind(i64::from(chunk));
-            b.sql.push_str(&format!(" ORDER BY d.id LIMIT {limit}"));
+            b.sql.push_str(&format!(
+                " ORDER BY d.id LIMIT {limit}) SELECT id, paper_id, source, {} FROM t ORDER BY id",
+                masks.join(", ")
+            ));
             let rows = self.connection.prepare(&b.sql).and_then(|mut statement| {
                 statement
                     .query_map(params_from_iter(b.values.iter()), |row| {

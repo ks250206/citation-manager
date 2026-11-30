@@ -93,6 +93,8 @@ impl LibraryDb {
 }
 pub(crate) fn configure(db: &Connection, disk: bool) -> Result<(), StorageError> {
     db.busy_timeout(std::time::Duration::from_secs(5))?;
+    // #91: the search projection triggers and views call these (before any migration).
+    crate::fts::register_search_functions(db)?;
     db.pragma_update(None, "foreign_keys", true)?;
     let mode: String = db.pragma_update_and_check(
         None,

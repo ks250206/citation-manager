@@ -2,16 +2,22 @@
 //! unicode61/trigram FTS5 indexes over it, page text storage and extraction state.
 //! All SQL stays here; ranking/merging/snippets are in `cm_core::search::service`.
 mod extraction;
+mod functions;
 #[cfg(test)]
 mod measure;
+#[cfg(test)]
+mod normalization_measure;
+#[cfg(test)]
+mod normalization_tests;
 mod reader;
 mod rebuild;
 mod search;
 #[cfg(test)]
 mod tests;
 pub use extraction::{FulltextReader, SqliteFulltext, Unfinished};
+pub use functions::register_search_functions;
 pub use reader::{SearchReader, SearchSnapshot};
-pub use rebuild::IndexHealth;
+pub use rebuild::{IndexHealth, NormalizationProgress};
 pub use search::SqliteSearch;
 
 use crate::{LibraryDb, LibraryDirectory, StorageError};

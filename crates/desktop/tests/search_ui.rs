@@ -137,6 +137,34 @@ fn find_in_page_spans_line_breaks_case_and_unicode() {
     assert!(find_in_page(&chars, "absent").is_empty());
 }
 
+/// #91: in-PDF find compares like the search index (NFKC, sub/superscript digits, dashes),
+/// and a match covers every character layer entry its normalized text came from.
+#[test]
+fn find_in_page_and_counts_use_the_search_normalization() {
+    let chars: Vec<PageChar> = "Li₆PS₅Cl vs Li–Mg ｶﾞﾗｽ ﬁlm"
+        .chars()
+        .enumerate()
+        .map(|(i, c)| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: i as f32,
+                bottom: 0.0,
+                right: i as f32 + 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    assert_eq!(find_in_page(&chars, "li6ps5cl"), vec![(0, 7)]);
+    assert_eq!(find_in_page(&chars, "Li₆"), vec![(0, 2)]);
+    assert_eq!(find_in_page(&chars, "Li-Mg"), vec![(12, 16)]);
+    assert_eq!(find_in_page(&chars, "ガラス"), vec![(18, 21)]);
+    assert_eq!(find_in_page(&chars, "film"), vec![(23, 25)]);
+    assert_eq!(find_in_page(&chars, "fi"), vec![(23, 23)]);
+    assert_eq!(count_in_text("Li₆PS₅Cl and Li6PS5Cl", "Li6PS5Cl"), 2);
+    assert_eq!(count_in_text("Li–Mg, Li—Mg, Li−Mg", "li-mg"), 3);
+}
+
 #[test]
 fn deep_links_round_trip_and_reject_garbage() {
     let page = DeepLink {

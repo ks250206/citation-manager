@@ -20,7 +20,7 @@ use cm_domain::{AttachmentId, Contributor, PaperId};
 use rusqlite::params;
 use uuid::Uuid;
 
-fn author(name: &str) -> Contributor {
+pub(super) fn author(name: &str) -> Contributor {
     Contributor {
         given_name: None,
         family_name: None,
@@ -29,14 +29,14 @@ fn author(name: &str) -> Contributor {
         role: "author".into(),
     }
 }
-fn paper(db: &mut LibraryDb, title: &str, year: i32, abstract_text: &str) -> PaperId {
+pub(super) fn paper(db: &mut LibraryDb, title: &str, year: i32, abstract_text: &str) -> PaperId {
     let mut input = NewPaper::titled(title);
     input.bibliography.year = Some(year);
     input.bibliography.abstract_text = Some(abstract_text.into());
     input.bibliography.authors = vec![author("Aiko Tanaka")];
     db.papers().create(input).unwrap().id
 }
-fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
+pub(super) fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
     let id = Uuid::now_v7();
     let hash = [seed; 32];
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
@@ -54,7 +54,7 @@ fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
         .unwrap();
     AttachmentId(id)
 }
-fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text: &str) {
+pub(super) fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text: &str) {
     db.connection
         .execute(
             "INSERT INTO fulltext_pages(attachment_id,page_index,page_label,text,extraction_status,updated_at)
@@ -63,7 +63,12 @@ fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text:
         )
         .unwrap();
 }
-fn annotate(db: &LibraryDb, attachment: AttachmentId, quote: &str, comment: &str) -> String {
+pub(super) fn annotate(
+    db: &LibraryDb,
+    attachment: AttachmentId,
+    quote: &str,
+    comment: &str,
+) -> String {
     let id = Uuid::now_v7().to_string();
     db.connection
         .execute(
@@ -92,20 +97,20 @@ fn projection(db: &LibraryDb) -> Vec<Row> {
         .unwrap()
 }
 #[track_caller]
-fn assert_synced(db: &LibraryDb) {
+pub(super) fn assert_synced(db: &LibraryDb) {
     let health = db.search_index().verify().unwrap();
     assert!(health.ok(), "{health:?}");
 }
-fn results(db: &LibraryDb, request: &SearchRequest) -> SearchPage {
+pub(super) fn results(db: &LibraryDb, request: &SearchRequest) -> SearchPage {
     match search(&db.search_index(), request).unwrap() {
         SearchReply::Results(page) => *page,
         SearchReply::Invalid(e) => panic!("{e:?}"),
     }
 }
-fn query(db: &LibraryDb, q: &str) -> SearchPage {
+pub(super) fn query(db: &LibraryDb, q: &str) -> SearchPage {
     results(db, &SearchRequest::new(q))
 }
-fn papers_of(page: &SearchPage) -> Vec<PaperId> {
+pub(super) fn papers_of(page: &SearchPage) -> Vec<PaperId> {
     let mut v: Vec<PaperId> = page.hits.iter().map(|h| h.paper_id).collect();
     v.dedup();
     v
@@ -132,7 +137,7 @@ fn fts_ids(db: &LibraryDb, tokenizer: Tokenizer, text: &str) -> Vec<i64> {
     ids.sort();
     ids
 }
-fn doc_id(db: &LibraryDb, source: &str, key: &str) -> i64 {
+pub(super) fn doc_id(db: &LibraryDb, source: &str, key: &str) -> i64 {
     db.connection
         .query_row(
             "SELECT id FROM search_documents WHERE source=?1 AND source_key=?2",
@@ -255,15 +260,18 @@ fn measured_tokenizer_behaviour_and_short_term_fallback() {
     // trigram finds 3+ scalar substrings but nothing for shorter terms.
     assert_eq!(fts_ids(&db, Tokenizer::Trigram, "固体電"), vec![pa]);
     assert!(fts_ids(&db, Tokenizer::Trigram, "電池").is_empty());
-    // No NFC folding in either index (decomposed dakuten stays distinct for trigram).
+    // #91: both kana forms are indexed in NFKC (composed); the port receives normalized
+    // query text, so the composed form finds both and the raw decomposed form none.
     assert_eq!(
         fts_ids(&db, Tokenizer::Trigram, "\u{30AC}\u{30E9}\u{30B9}"),
-        vec![pc]
+        vec![pc, pd]
     );
-    assert_eq!(
-        fts_ids(&db, Tokenizer::Trigram, "\u{30AB}\u{3099}\u{30E9}\u{30B9}"),
-        vec![pd]
-    );
+    assert!(fts_ids(&db, Tokenizer::Trigram, "\u{30AB}\u{3099}\u{30E9}\u{30B9}").is_empty());
+    let mut kana = papers_of(&query(&db, "\u{30AB}\u{3099}\u{30E9}\u{30B9}"));
+    kana.sort_by_key(|p| p.0);
+    let mut both = vec![c, d];
+    both.sort_by_key(|p| p.0);
+    assert_eq!(kana, both);
     // Service: 2-scalar term uses the bounded literal scan and finds both papers.
     let page = query(&db, "電池");
     assert_eq!(page.coverage.short_terms, vec!["電池".to_string()]);
@@ -720,7 +728,7 @@ fn corrupted_fts_index_is_detected_and_rebuilt_without_touching_sources() {
     };
     let original = sources(&db);
     db.connection
-        .execute_batch("DELETE FROM search_fts_words_data WHERE id > 10; UPDATE search_fts_trigram_data SET block = x'00' WHERE id > 10;")
+        .execute_batch("DELETE FROM search_fts_words_v1_data WHERE id > 10; UPDATE search_fts_trigram_v1_data SET block = x'00' WHERE id > 10;")
         .unwrap();
     let health = db.search_index().verify().unwrap();
     assert!(!health.fts_ok);

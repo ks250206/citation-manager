@@ -101,7 +101,7 @@ impl Corpus {
     }
 }
 
-fn ids(db: &LibraryDb, request: &SearchRequest) -> (BTreeSet<i64>, SearchCoverage) {
+pub(super) fn ids(db: &LibraryDb, request: &SearchRequest) -> (BTreeSet<i64>, SearchCoverage) {
     // Collect every hit document of one window (all result pages).
     let mut request = request.clone();
     request.limit = 100;
@@ -149,7 +149,7 @@ fn doc_of(db: &LibraryDb, hit: &SearchHit) -> i64 {
         )
         .unwrap()
 }
-fn timed(db: &LibraryDb, request: &SearchRequest) -> (f64, f64) {
+pub(super) fn timed(db: &LibraryDb, request: &SearchRequest) -> (f64, f64) {
     for _ in 0..5 {
         search(&db.search_index(), request).unwrap();
     }

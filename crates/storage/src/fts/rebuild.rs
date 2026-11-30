@@ -1,13 +1,45 @@
 //! Recovery for a damaged/out-of-sync search index: verify, then rebuild the projection
 //! and both FTS indexes from the authoritative source tables in one transaction.
 //! Source tables (papers, contributors, tags, annotations, fulltext_pages) are only read.
+//!
+//! #91 normalization migration: a library indexed before #91 (`normalization = 0`) is
+//! brought to `normalize::VERSION` by `normalize_batch`, a bounded, resumable step that
+//! copies the next projection rows (ascending id) into the version-1 indexes and records
+//! `normalized_through` in the same transaction; the last step switches searches to the
+//! version-1 indexes and empties the #18 ones. A full `rebuild` always produces the
+//! current version.
 use super::SqliteSearch;
 use crate::{
     StorageError,
     error::{SqlFault, sql_fault},
 };
-use cm_core::ServiceError;
-use rusqlite::TransactionBehavior;
+use cm_core::{ServiceError, search::normalize};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+
+/// `normalized_through` of a complete version-1 index.
+const COMPLETE: i64 = i64::MAX;
+const WORDS_V1: &str = "search_fts_words_v1";
+const TRIGRAM_V1: &str = "search_fts_trigram_v1";
+const WORDS_V0: &str = "search_fts_words";
+const TRIGRAM_V0: &str = "search_fts_trigram";
+
+/// Where a library's search index stands with respect to `normalize::VERSION`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NormalizationProgress {
+    /// Version searches use now (0: the #18 indexes over raw text).
+    pub active: u32,
+    /// `normalize::VERSION`.
+    pub target: u32,
+    /// Projection documents already in the version-1 indexes.
+    pub done: u64,
+    /// Projection documents.
+    pub total: u64,
+}
+impl NormalizationProgress {
+    pub fn complete(&self) -> bool {
+        self.active == self.target
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexHealth {
@@ -54,7 +86,13 @@ impl SqliteSearch<'_> {
     pub fn verify(&self) -> Result<IndexHealth, ServiceError> {
         let mut fts_ok = true;
         let mut detail = None;
-        for table in ["search_fts_words", "search_fts_trigram"] {
+        // The version-1 indexes always hold exactly the rows of their (filtered) content
+        // view; the #18 indexes only while they are still the active ones.
+        let tables: &[&str] = match self.normalization_progress()?.active {
+            0 => &[WORDS_V0, TRIGRAM_V0, WORDS_V1, TRIGRAM_V1],
+            _ => &[WORDS_V1, TRIGRAM_V1],
+        };
+        for table in tables {
             // rank=1: also compare the index with the external content table.
             if let Err(e) = self.connection.execute(
                 &format!("INSERT INTO {table}({table}, rank) VALUES ('integrity-check', 1)"),
@@ -94,25 +132,153 @@ impl SqliteSearch<'_> {
             detail,
         })
     }
-    /// Rebuilds the projection and both FTS indexes (one IMMEDIATE transaction). The
-    /// projection triggers are suspended so clearing it issues no per-row FTS deletes
-    /// against a possibly damaged index. Returns the number of indexed documents.
+    /// Rebuilds the projection and the version-1 FTS indexes (one IMMEDIATE
+    /// transaction). The projection triggers are suspended so clearing it issues no per-row
+    /// FTS deletes against a possibly damaged index. The result is always at
+    /// `normalize::VERSION` (a pending normalization migration completes here) and the #18
+    /// indexes are emptied. Returns the number of indexed documents.
     pub fn rebuild(&self) -> Result<u64, StorageError> {
+        self.version.set(None);
         let tx =
             rusqlite::Transaction::new_unchecked(self.connection, TransactionBehavior::Immediate)?;
         tx.execute_batch(
             "UPDATE search_index_state SET suspended=1 WHERE id=1; DELETE FROM search_documents;",
         )?;
         tx.execute_batch(REFILL)?;
-        tx.execute_batch(
+        tx.execute(
             "UPDATE search_index_state SET suspended=0, generation=generation+1,
-                 rebuilt_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=1;
-             INSERT INTO search_fts_words(search_fts_words) VALUES ('rebuild');
-             INSERT INTO search_fts_trigram(search_fts_trigram) VALUES ('rebuild');",
+                 rebuilt_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                 normalization=?1, normalized_through=?2 WHERE id=1",
+            params![normalize::VERSION, COMPLETE],
+        )?;
+        tx.execute_batch(
+            "INSERT INTO search_fts_words_v1(search_fts_words_v1) VALUES ('rebuild');
+             INSERT INTO search_fts_trigram_v1(search_fts_trigram_v1) VALUES ('rebuild');
+             INSERT INTO search_fts_words(search_fts_words) VALUES ('delete-all');
+             INSERT INTO search_fts_trigram(search_fts_trigram) VALUES ('delete-all');",
         )?;
         let count: i64 = tx.query_row("SELECT count(*) FROM search_documents", [], |r| r.get(0))?;
         tx.commit()?;
         Ok(count as u64)
+    }
+    /// Normalization state of the index (read in the caller's snapshot, never cached).
+    pub fn normalization_progress(&self) -> Result<NormalizationProgress, ServiceError> {
+        progress_of(self.connection).map_err(|e| self.err(e))
+    }
+    /// Runs `normalize_batch` steps of `batch` documents until the index is at
+    /// `normalize::VERSION`, calling `progress` before every step. When `progress` returns
+    /// false the run stops (`Ok(None)`); committed steps stay and a later run resumes after
+    /// them. Returns the final state when complete.
+    pub fn normalize(
+        &self,
+        batch: u32,
+        mut progress: impl FnMut(NormalizationProgress) -> bool,
+    ) -> Result<Option<NormalizationProgress>, StorageError> {
+        let mut current = progress_of(self.connection)?;
+        while !current.complete() {
+            if !progress(current) {
+                return Ok(None);
+            }
+            current = self.normalize_batch(batch)?;
+        }
+        Ok(Some(current))
+    }
+    /// Test support: puts a current library into the state the #91 migration leaves a
+    /// library indexed before it (version 0 active, #18 indexes rebuilt from the projection,
+    /// version-1 indexes empty), so the migration job can be exercised end to end.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn simulate_pre_normalization_index(&self) -> Result<(), StorageError> {
+        self.version.set(None);
+        let tx =
+            rusqlite::Transaction::new_unchecked(self.connection, TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "UPDATE search_index_state SET normalization=0, normalized_through=0 WHERE id=1;
+             INSERT INTO search_fts_words_v1(search_fts_words_v1) VALUES ('delete-all');
+             INSERT INTO search_fts_trigram_v1(search_fts_trigram_v1) VALUES ('delete-all');
+             INSERT INTO search_fts_words(search_fts_words) VALUES ('rebuild');
+             INSERT INTO search_fts_trigram(search_fts_trigram) VALUES ('rebuild');",
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+    /// One resumable step of the normalization migration (one IMMEDIATE transaction):
+    /// copies up to `max_documents` projection rows after `normalized_through` into the
+    /// version-1 indexes and advances `normalized_through` to the last of them. When no row
+    /// is left, switches searches to version 1 (bumping `generation`) and empties the #18
+    /// indexes. Rows written meanwhile are kept in sync by the triggers (those up to
+    /// `normalized_through` in the version-1 indexes, all of them in the #18 indexes until
+    /// the switch), so an interrupted migration resumes where its last step committed.
+    pub fn normalize_batch(
+        &self,
+        max_documents: u32,
+    ) -> Result<NormalizationProgress, StorageError> {
+        self.version.set(None);
+        let tx =
+            rusqlite::Transaction::new_unchecked(self.connection, TransactionBehavior::Immediate)?;
+        let (active, through): (u32, i64) = tx.query_row(
+            "SELECT normalization, normalized_through FROM search_index_state WHERE id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if active != normalize::VERSION {
+            let upto: Option<i64> = tx
+                .query_row(
+                    "SELECT max(id) FROM (SELECT id FROM search_documents WHERE id > ?1
+                     ORDER BY id LIMIT ?2)",
+                    params![through, i64::from(max_documents.max(1))],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            match upto {
+                Some(upto) => {
+                    let columns =
+                        "title, authors, abstract, journal, tags, identifiers, notes, body";
+                    let trigram = "title, authors, abstract, journal, tags, notes, body";
+                    let normalized = |list: &str| {
+                        list.split(", ")
+                            .map(|c| format!("cm_search_normalize_v1({c})"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    tx.execute(
+                        &format!(
+                            "INSERT INTO {WORDS_V1}(rowid, {columns}) SELECT id, {}
+                             FROM search_documents WHERE id > ?1 AND id <= ?2",
+                            normalized(columns)
+                        ),
+                        params![through, upto],
+                    )?;
+                    tx.execute(
+                        &format!(
+                            "INSERT INTO {TRIGRAM_V1}(rowid, {trigram}) SELECT id, {}
+                             FROM search_documents WHERE id > ?1 AND id <= ?2",
+                            normalized(trigram)
+                        ),
+                        params![through, upto],
+                    )?;
+                    tx.execute(
+                        "UPDATE search_index_state SET normalized_through=?1 WHERE id=1",
+                        [upto],
+                    )?;
+                }
+                None => {
+                    tx.execute(
+                        "UPDATE search_index_state SET normalization=?1, normalized_through=?2,
+                             generation=generation+1,
+                             rebuilt_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=1",
+                        params![normalize::VERSION, COMPLETE],
+                    )?;
+                    tx.execute_batch(
+                        "INSERT INTO search_fts_words(search_fts_words) VALUES ('delete-all');
+                         INSERT INTO search_fts_trigram(search_fts_trigram) VALUES ('delete-all');",
+                    )?;
+                }
+            }
+        }
+        let progress = progress_of(&tx)?;
+        tx.commit()?;
+        Ok(progress)
     }
     /// Allocated bytes per search object (projection, its indexes and FTS shadow tables),
     /// from the bundled SQLite's DBSTAT virtual table. Diagnostics/benchmarks (#30) only.
@@ -139,6 +305,24 @@ impl SqliteSearch<'_> {
             .map(|g| g as u64)
             .map_err(|e| self.err(e))
     }
+}
+
+fn progress_of(connection: &rusqlite::Connection) -> rusqlite::Result<NormalizationProgress> {
+    connection.query_row(
+        "SELECT s.normalization,
+                (SELECT count(*) FROM search_documents d WHERE d.id <= s.normalized_through),
+                (SELECT count(*) FROM search_documents)
+         FROM search_index_state s WHERE s.id=1",
+        [],
+        |r| {
+            Ok(NormalizationProgress {
+                active: r.get(0)?,
+                target: normalize::VERSION,
+                done: r.get::<_, i64>(1)? as u64,
+                total: r.get::<_, i64>(2)? as u64,
+            })
+        },
+    )
 }
 
 fn code(e: &rusqlite::Error) -> String {

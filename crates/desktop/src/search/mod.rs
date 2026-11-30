@@ -7,7 +7,7 @@ use cm_protocol::{
     library_query::PaperVisibility,
     search::{
         DocumentSource, ScanStatus, SearchCoverage, SearchHit, SearchRequest, ShortTermScope,
-        SnippetRange, Unresolved, UnsearchedScope,
+        SnippetRange, Unresolved, UnsearchedScope, normalize,
     },
 };
 
@@ -163,35 +163,45 @@ pub fn coverage_notes(coverage: &SearchCoverage) -> Vec<String> {
 
 /// Case-insensitive find of `needle` in a page's character layer. Returns inclusive index
 /// ranges into `chars`. Whitespace runs (incl. PDF line breaks) match any whitespace run.
+/// Text and needle are compared after the #91 search normalization (NFKC, sub/superscript
+/// digits, dashes), so `Li6` finds `Li₆` and `Li-Mg` finds `Li–Mg`; a match covers every
+/// character its normalized text came from.
 pub fn find_in_page(chars: &[PageChar], needle: &str) -> Vec<(usize, usize)> {
-    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
-    let pattern: Vec<char> = normalize(needle.chars()).into_iter().map(fold).collect();
+    let pattern = folded_needle(needle);
     if pattern.is_empty() {
         return vec![];
     }
-    // Normalized text with a map back to char indices.
-    let mut text: Vec<char> = Vec::with_capacity(chars.len());
-    let mut origin: Vec<usize> = Vec::with_capacity(chars.len());
+    let text: String = chars
+        .iter()
+        .map(|c| c.unicode.unwrap_or('\u{fffd}'))
+        .collect();
+    let char_at: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let index = |byte: usize| char_at.partition_point(|at| *at < byte);
+    // Folded text with, per folded character, the first and last original char index.
+    let mut folded: Vec<char> = Vec::with_capacity(chars.len());
+    let mut origin: Vec<(usize, usize)> = Vec::with_capacity(chars.len());
     let mut last_space = true;
-    for (i, c) in chars.iter().enumerate() {
-        let ch = c.unicode.unwrap_or('\u{fffd}');
-        if ch.is_whitespace() {
-            if !last_space {
-                text.push(' ');
-                origin.push(i);
+    normalize::segments(&text, |range, piece| {
+        let span = (index(range.start), index(range.end) - 1);
+        for ch in piece.chars() {
+            if ch.is_whitespace() {
+                if !last_space {
+                    folded.push(' ');
+                    origin.push(span);
+                }
+                last_space = true;
+            } else {
+                folded.push(fold(ch));
+                origin.push(span);
+                last_space = false;
             }
-            last_space = true;
-        } else {
-            text.push(fold(ch));
-            origin.push(i);
-            last_space = false;
         }
-    }
+    });
     let mut found = Vec::new();
     let mut start = 0;
-    while start + pattern.len() <= text.len() && found.len() < MAX_MATCHES_PER_PAGE {
-        if text[start..start + pattern.len()] == pattern[..] {
-            found.push((origin[start], origin[start + pattern.len() - 1]));
+    while start + pattern.len() <= folded.len() && found.len() < MAX_MATCHES_PER_PAGE {
+        if folded[start..start + pattern.len()] == pattern[..] {
+            found.push((origin[start].0, origin[start + pattern.len() - 1].1));
             start += pattern.len();
         } else {
             start += 1;
@@ -200,7 +210,18 @@ pub fn find_in_page(chars: &[PageChar], needle: &str) -> Vec<(usize, usize)> {
     found
 }
 
-fn normalize(input: impl Iterator<Item = char>) -> Vec<char> {
+fn fold(c: char) -> char {
+    c.to_lowercase().next().unwrap_or(c)
+}
+
+fn folded_needle(needle: &str) -> Vec<char> {
+    collapse(normalize::normalize(needle).chars())
+        .into_iter()
+        .map(fold)
+        .collect()
+}
+
+fn collapse(input: impl Iterator<Item = char>) -> Vec<char> {
     let mut out = Vec::new();
     let mut last_space = true;
     for c in input {
@@ -231,14 +252,16 @@ pub fn focus_text(hit: &SearchHit) -> Option<String> {
 }
 
 /// Occurrences of `needle` in stored page text with the same rules as `find_in_page`
-/// (case-insensitive, any whitespace run matches any whitespace run).
+/// (#91 normalization, case-insensitive, any whitespace run matches any whitespace run).
 pub fn count_in_text(text: &str, needle: &str) -> usize {
-    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
-    let pattern: Vec<char> = normalize(needle.chars()).into_iter().map(fold).collect();
+    let pattern = folded_needle(needle);
     if pattern.is_empty() {
         return 0;
     }
-    let hay: Vec<char> = normalize(text.chars()).into_iter().map(fold).collect();
+    let hay: Vec<char> = collapse(normalize::normalize(text).chars())
+        .into_iter()
+        .map(fold)
+        .collect();
     let mut count = 0;
     let mut start = 0;
     while start + pattern.len() <= hay.len() && count < MAX_MATCHES_PER_PAGE {

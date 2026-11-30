@@ -41,7 +41,10 @@ integrity-check is an INSERT and needs the write lock, so BUSY/LOCKED (or an int
 returned as an error without a verdict, never as `fts_ok = false`.
 `SqliteSearch::rebuild` (job `search.rebuild`) sets `suspended`, clears and refills the
 projection from the views, runs FTS5 `rebuild` on both tables and bumps `generation`, all in
-one IMMEDIATE transaction. Source tables are only read. Tests show the trigger-maintained
+one IMMEDIATE transaction. Since #91 the rebuilt tables are the version-1 indexes
+(`search_fts_words_v1`/`search_fts_trigram_v1`) and the #18 ones are emptied; on a library
+whose normalization migration is pending the job is the batched, resumable migration
+([search-normalization](search-normalization.md)). Source tables are only read. Tests show the trigger-maintained
 projection equals a rebuild after every kind of source change, and that a corrupted FTS
 shadow table is detected and rebuilt with unchanged source rows and identical results.
 Storage classifies every SQLite failure (`cm_storage::SqlFault`: `Busy` for
@@ -192,8 +195,11 @@ diagnostic, so a request never silently selects the whole library.
   tokenizer), the scan timed out or was partial, pages were unsearched for short terms or
   PDFs are still pending extraction. `no_extractable_text` lists image-only/encrypted/
   damaged/failed PDFs in scope (permanent; does not clear `complete`).
-- Normalization: none beyond the tokenizers. Width (ＡＢＣ/ABC), NFC/NFD (decomposed dakuten)
-  and kana forms stay distinct, as measured in #53; product-level folding is future work.
+- Normalization: superseded by #91 ([search-normalization](search-normalization.md)).
+  Indexed text and queries are normalized alike (NFKC, sub/superscript digits, dashes;
+  Greek letters/names as query variants) in the version-1 indexes; the tables above are
+  the version-0 indexes, used (raw text, no folding as measured in #53) only until the
+  resumable `search.rebuild` migration of an existing library switches.
 
 ## IPC and authorization
 
