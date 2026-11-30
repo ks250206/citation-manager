@@ -116,6 +116,19 @@ impl JobHandler for FulltextExtractHandler {
 /// one write transaction (it invalidates open #33 import previews), so steps are large.
 pub const NORMALIZE_BATCH: u32 = 1_000;
 
+/// A migration step failure that a later attempt can get past by itself (another writer
+/// held the lock, the step was interrupted, or the file could not be read or written).
+fn transient(e: &cm_storage::StorageError) -> bool {
+    match e {
+        cm_storage::StorageError::Sqlite(e) => matches!(
+            cm_storage::sql_fault(e),
+            cm_storage::SqlFault::Busy | cm_storage::SqlFault::Interrupted
+        ),
+        cm_storage::StorageError::Io(_) => true,
+        _ => false,
+    }
+}
+
 /// `search.rebuild`. On a library indexed before the current search normalization (#91) it
 /// is the resumable migration: `normalize_batch` steps with progress (documents done/total),
 /// cancellable between steps; a retry or a restarted daemon resumes after the last committed
@@ -172,7 +185,12 @@ impl JobHandler for SearchRebuildHandler {
                 Err(e @ cm_storage::StorageError::Migration(_)) => {
                     return Outcome::Fatal(e.to_string());
                 }
-                Err(e) => return Outcome::Retryable(e.to_string()),
+                // A busy writer or an interrupt: the next attempt resumes the migration.
+                Err(e) if transient(&e) => return Outcome::Retryable(e.to_string()),
+                // Anything else (a damaged partial or old index reports corruption or a
+                // constraint failure): the full rebuild below replaces both, as for any
+                // damaged index, instead of resuming into the same failure.
+                Err(_) => {}
             }
         }
         match index.rebuild() {

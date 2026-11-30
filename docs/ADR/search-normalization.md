@@ -113,7 +113,9 @@ write before the library opens). Instead:
   It ends with `verify_projection()` (the projection against the source tables, a read):
   not the whole-index FTS `integrity-check`, which re-reads and renormalizes every indexed
   row while holding the writer lock; the steps already copied each row transactionally.
-  An unhealthy result falls back to the full rebuild. Damage found later by a search still
+  An unhealthy result falls back to the full rebuild, and so does a step that fails for any
+  reason other than a busy writer, an interrupt, I/O or a full disk (a damaged partial or old
+  index can report corruption or a constraint failure): resuming would only repeat it. Damage found later by a search still
   goes through the full `verify()` (#18). The result
   is `{documents, generation, normalization}`. On a current library it is the #18 full
   rebuild, which now always produces version 1.

@@ -443,3 +443,33 @@ fn a_migration_out_of_disk_discards_the_partial_index_and_keeps_searching() {
     assert_eq!(found(&db, "Li6PS5Cl"), sorted(vec![papers[0], papers[1]]));
     assert_synced(&db);
 }
+
+#[test]
+fn damage_in_a_partial_migration_fails_the_step_and_a_rebuild_recovers() {
+    let (_temp, directory, papers) = legacy_library();
+    let db = LibraryDb::open_with_backup(&directory, &mut NoBackup).unwrap();
+    db.search_index().normalize_batch(4).unwrap();
+    // Damage the structure record of the partial version-1 word index.
+    db.connection
+        .execute(
+            "UPDATE search_fts_words_v1_data SET block = zeroblob(64) WHERE id = 10",
+            [],
+        )
+        .unwrap();
+    let err = db.search_index().normalize(1_000, |_| true).unwrap_err();
+    let StorageError::Sqlite(e) = &err else {
+        panic!("{err}")
+    };
+    // Not a busy lock or an interrupt: the daemon replaces the indexes with a full rebuild
+    // instead of retrying the step (here the damage shows as a constraint failure).
+    assert!(
+        !matches!(
+            crate::sql_fault(e),
+            crate::SqlFault::Busy | crate::SqlFault::Interrupted
+        ),
+        "{err}"
+    );
+    db.search_index().rebuild().unwrap();
+    assert!(db.search_index().verify().unwrap().ok());
+    assert_eq!(found(&db, "Li6PS5Cl"), sorted(vec![papers[0], papers[1]]));
+}
