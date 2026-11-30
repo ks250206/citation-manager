@@ -1,6 +1,8 @@
 //! #88 shared components: the bindings table that registers keys and supplies shortcut text,
 //! the toast queue, and the #105 metrics the components size themselves with.
-use cm_desktop::commands::{CommandRegistry, ids, pdf_ids as pdf, workbench_ids as wb};
+use cm_desktop::commands::{
+    CommandRegistry, ids, pdf_ids as pdf, shell_ids as shell, workbench_ids as wb,
+};
 use cm_desktop::keymap::{Keymap, Mode};
 use cm_desktop::ui::shortcuts::{
     self, Bound, FIXED, KeyHints, VIEWER_VIM, action_keys, display, fixed_keys, to_gpui,
@@ -66,8 +68,13 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         .map(|f| (to_gpui(f.keys), f.context))
         .collect();
     assert_eq!(now, before);
+    // #106 (ADR §14.2) changed what one of them does on purpose: ⌘2 is Search, no longer
+    // Import review (which moved to ⇧⌘I below). The keys and contexts are unchanged.
+    let cmd2 = FIXED.iter().find(|f| f.keys == "Cmd+2").unwrap();
+    assert_eq!(cmd2.action, Bound::ShowSearch);
     // #88 adds only component navigation after them, in component contexts.
-    for f in &FIXED[before.len()..] {
+    let components = &FIXED[before.len()..before.len() + 6];
+    for f in components {
         assert!(
             matches!(f.context, Some("TabList" | "Tree" | "Toast" | "Dialog")),
             "{f:?}"
@@ -76,6 +83,45 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
             f.action,
             Bound::FocusNext | Bound::FocusPrevious | Bound::Dismiss
         ));
+    }
+    // #106 adds the Application Shell keys of ADR §7, after everything bound before.
+    let shell_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 6..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context))
+        .collect();
+    let alt_b = if cfg!(target_os = "macos") {
+        "cmd-alt-b".to_string()
+    } else {
+        "ctrl-alt-b".to_string()
+    };
+    assert_eq!(
+        shell_keys,
+        vec![
+            (primary("3"), Some("Library")),
+            (primary("4"), Some("Library")),
+            (primary("shift-i"), Some("Library")),
+            (primary("shift-f"), Some("Library")),
+            (primary("["), Some("Library")),
+            (primary("]"), Some("Library")),
+            (primary("w"), Some("Library")),
+            (primary("shift-t"), Some("Library")),
+            ("ctrl-tab".into(), Some("Library")),
+            ("ctrl-shift-tab".into(), Some("Library")),
+            (primary("b"), Some("Library")),
+            (alt_b, Some("Library")),
+            ("f6".into(), Some("Library")),
+            ("shift-f6".into(), Some("Library")),
+            (primary("enter"), Some("PaperTable")),
+        ]
+    );
+    // No two bindings share keys and context (a later one would silently win).
+    for (i, a) in FIXED.iter().enumerate() {
+        for b in &FIXED[i + 1..] {
+            assert!(
+                !(a.keys == b.keys && a.context == b.context),
+                "{a:?} / {b:?}"
+            );
+        }
     }
 }
 
@@ -112,7 +158,18 @@ fn shortcut_text_comes_from_the_table_not_from_views() {
         (ids::PREVIOUS, "Up"),
         (ids::RESTORE_FOCUS, "Esc"),
         (wb::VIEW_LIBRARY, "Cmd+1"),
-        (wb::VIEW_IMPORT_REVIEW, "Cmd+2"),
+        // #106: ⌘2 is Search; Import review moved to ⇧⌘I (ADR §14.2).
+        (shell::VIEW_SEARCH, "Cmd+2"),
+        (shell::VIEW_RECENTS, "Cmd+3"),
+        (shell::VIEW_FAVORITES, "Cmd+4"),
+        (wb::VIEW_IMPORT_REVIEW, "Cmd+Shift+i"),
+        (shell::BACK, "Cmd+["),
+        (shell::FORWARD, "Cmd+]"),
+        (shell::CLOSE_TAB, "Cmd+w"),
+        (shell::REOPEN_TAB, "Cmd+Shift+t"),
+        (shell::NEXT_TAB, "Ctrl+Tab"),
+        (shell::TOGGLE_INSPECTOR, "Cmd+Alt+b"),
+        (shell::NEXT_REGION, "F6"),
         (wb::VIEW_ORGANIZE, "Cmd+,"),
         (wb::RELOAD, "Cmd+r"),
         (ids::SELECT_ALL, "Cmd+a"),

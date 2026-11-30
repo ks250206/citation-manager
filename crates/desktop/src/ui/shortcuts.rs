@@ -6,7 +6,9 @@
 //! is read from the same table that makes the key work; no view writes shortcut text by
 //! hand. The user's `keymap.json` ([`Keymap`]) adds the configurable bindings on top.
 //! GPUI-free so the default lane tests it.
-use crate::commands::{CommandRegistry, ids, pdf_ids as pdf, workbench_ids as wb};
+use crate::commands::{
+    CommandRegistry, ids, pdf_ids as pdf, shell_ids as shell, workbench_ids as wb,
+};
 use crate::keymap::{Context, Keymap, Mode};
 
 /// One GPUI action the native host binds. The native host maps each variant to its action
@@ -51,6 +53,22 @@ pub enum Bound {
     FocusPrevious,
     /// #88 Esc on a toast or dialog.
     Dismiss,
+    // #106 Application Shell (ADR §7).
+    ShowSearch,
+    ShowRecents,
+    ShowFavorites,
+    SearchAll,
+    HistoryBack,
+    HistoryForward,
+    CloseTab,
+    ReopenTab,
+    NextTab,
+    PreviousTab,
+    ToggleNavigation,
+    ToggleInspector,
+    NextRegion,
+    PreviousRegion,
+    OpenPaperTab,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -122,11 +140,12 @@ pub const FIXED: &[Fixed] = &[
         Bound::ShowLibrary,
         Some(wb::VIEW_LIBRARY),
     ),
+    // #106 (ADR §14.2): ⌘2 is Search now; Import review moved to ⇧⌘I (below).
     bind(
         "Cmd+2",
         cx::LIBRARY,
-        Bound::ShowImportReview,
-        Some(wb::VIEW_IMPORT_REVIEW),
+        Bound::ShowSearch,
+        Some(shell::VIEW_SEARCH),
     ),
     bind(
         "Cmd+,",
@@ -201,6 +220,93 @@ pub const FIXED: &[Fixed] = &[
     bind("Up", cx::TREE, Bound::FocusPrevious, None),
     bind("Esc", cx::TOAST, Bound::Dismiss, None),
     bind("Esc", cx::DIALOG, Bound::Dismiss, None),
+    // #106 Application Shell (ADR §7). Esc (`Back` above) no longer switches screens: it
+    // closes a drawer and returns focus to the main pane; ⌘[ is Back.
+    bind(
+        "Cmd+3",
+        cx::LIBRARY,
+        Bound::ShowRecents,
+        Some(shell::VIEW_RECENTS),
+    ),
+    bind(
+        "Cmd+4",
+        cx::LIBRARY,
+        Bound::ShowFavorites,
+        Some(shell::VIEW_FAVORITES),
+    ),
+    bind(
+        "Cmd+Shift+i",
+        cx::LIBRARY,
+        Bound::ShowImportReview,
+        Some(wb::VIEW_IMPORT_REVIEW),
+    ),
+    bind(
+        "Cmd+Shift+f",
+        cx::LIBRARY,
+        Bound::SearchAll,
+        Some(shell::SEARCH_ALL),
+    ),
+    bind("Cmd+[", cx::LIBRARY, Bound::HistoryBack, Some(shell::BACK)),
+    bind(
+        "Cmd+]",
+        cx::LIBRARY,
+        Bound::HistoryForward,
+        Some(shell::FORWARD),
+    ),
+    bind(
+        "Cmd+w",
+        cx::LIBRARY,
+        Bound::CloseTab,
+        Some(shell::CLOSE_TAB),
+    ),
+    bind(
+        "Cmd+Shift+t",
+        cx::LIBRARY,
+        Bound::ReopenTab,
+        Some(shell::REOPEN_TAB),
+    ),
+    bind(
+        "Ctrl+Tab",
+        cx::LIBRARY,
+        Bound::NextTab,
+        Some(shell::NEXT_TAB),
+    ),
+    bind(
+        "Ctrl+Shift+Tab",
+        cx::LIBRARY,
+        Bound::PreviousTab,
+        Some(shell::PREVIOUS_TAB),
+    ),
+    bind(
+        "Cmd+b",
+        cx::LIBRARY,
+        Bound::ToggleNavigation,
+        Some(shell::TOGGLE_NAVIGATION),
+    ),
+    bind(
+        "Cmd+Alt+b",
+        cx::LIBRARY,
+        Bound::ToggleInspector,
+        Some(shell::TOGGLE_INSPECTOR),
+    ),
+    bind(
+        "F6",
+        cx::LIBRARY,
+        Bound::NextRegion,
+        Some(shell::NEXT_REGION),
+    ),
+    bind(
+        "Shift+F6",
+        cx::LIBRARY,
+        Bound::PreviousRegion,
+        Some(shell::PREVIOUS_REGION),
+    ),
+    bind(
+        "Cmd+Enter",
+        cx::PAPER_TABLE,
+        Bound::OpenPaperTab,
+        Some(shell::OPEN_PAPER_TAB),
+    ),
 ];
 
 /// PDF Vim keys handled by the page area's key handler (`viewer_key`), which reads this

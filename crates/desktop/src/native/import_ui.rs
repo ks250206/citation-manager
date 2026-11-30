@@ -58,7 +58,7 @@ impl LibraryView {
         }
         self.reviews.active.from_file = false;
         self.reviews.active.total = self.reviews.active.batch_start;
-        self.screen = Screen::Library;
+        self.go_screen(Screen::Library, cx);
         self.status(
             if self.reviews.paused_file.is_some() {
                 "Current preview cancelled. Earlier commits remain saved; bibliography stays paused until explicit Resume in Import review"
@@ -88,7 +88,7 @@ impl LibraryView {
                 done,
             )
         });
-        self.screen = Screen::Import;
+        self.go_screen(Screen::Import, cx);
         self.status(
             "Preparing normalized preview and duplicate differences…",
             false,
@@ -128,7 +128,7 @@ impl LibraryView {
                             this.call(Lane::Import, Event::Import, |c, done| {
                                 c.import(ImportRequestUi::Parse { path, format }, done)
                             });
-                            this.screen = Screen::Import;
+                            this.go_screen(Screen::Import, cx);
                             this.status("Parsing bounded UTF-8 bibliography on worker…", false, cx);
                         }
                     }
@@ -277,7 +277,7 @@ impl LibraryView {
                 self.set_editor(None, Some(resolution.draft.clone()), cx);
                 self.settings.details_tab = "Info".into();
                 if resolution.manual_add {
-                    self.screen = Screen::Library;
+                    self.go_screen(Screen::Library, cx);
                     self.status("DOI metadata unavailable/incomplete. Fill the manual title, then preview; no records saved",true,cx);
                 } else {
                     let diagnostics = self.diagnostics.clone();
@@ -297,7 +297,7 @@ impl LibraryView {
         let mut content=div().flex_1().min_h_0().flex().flex_col()
             .child(div().p_3().flex().gap_2()
                 .child(line(format!("Import · {} / {} candidates processed · {} committed · {} skipped",self.reviews.active.batch_start,self.reviews.active.total,self.reviews.active.committed,self.reviews.active.skipped)))
-                .child(button("file-diagnostics","File diagnostics / reports",true).on_click(cx.listener(|this,_,_,cx|{this.screen=Screen::Report;cx.notify();})))
+                .child(button("file-diagnostics","File diagnostics / reports",true).on_click(cx.listener(|this,_,_,cx|{this.go_screen(Screen::Report,cx);cx.notify();})))
                 .child(button("cancel-import","Cancel preview / stop file",!busy).on_click(cx.listener(|this,_,_,cx|this.cancel_review(cx)))))
             .child(div().px_3().child("BibTeX/RIS transfer bibliography only; PDFs, notes and organization are not migrated. File and row warnings require review."));
         content = content.child(div().px_3().child(self.review_destination.clone()));

@@ -1,7 +1,10 @@
 use super::*;
 impl LibraryView {
+    /// The details form: the Inspector beside a list (`full` false) or the whole main pane
+    /// (a Paper tab, or the reading layout).
     pub(super) fn details_screen(
         &mut self,
+        full: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -11,10 +14,10 @@ impl LibraryView {
         let tab = self.settings.details_tab.as_str();
         div()
             .id("details-host")
-            .when(!self.settings.reading, |el| {
+            .when(!full, |el| {
                 el.w(px(self.settings.details_width as f32)).flex_shrink_0()
             })
-            .when(self.settings.reading, |el| el.flex_1().min_w_0())
+            .when(full, |el| el.flex_1().min_w_0())
             .min_h_0()
             .flex()
             .flex_col()
@@ -35,28 +38,31 @@ impl LibraryView {
                         }),
                     ))
                     .child(div().flex_1())
-                    .child(
-                        Button::new(
-                            "reading",
-                            if self.settings.reading {
-                                "Exit reading"
+                    // The reading layout belongs to list tabs; a Paper tab is already full.
+                    .when(self.shell.browsing(), |el| {
+                        el.child(
+                            Button::new(
+                                "reading",
+                                if self.settings.reading {
+                                    "Exit reading"
+                                } else {
+                                    "Expand"
+                                },
+                            )
+                            .icon(if self.settings.reading {
+                                Icon::Minimize
                             } else {
-                                "Expand"
-                            },
+                                Icon::Maximize
+                            })
+                            .toggle(self.settings.reading)
+                            .tip(Tip::command(crate::commands::workbench_ids::READING))
+                            .build()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.settings.reading = !this.settings.reading;
+                                this.persist(cx);
+                            })),
                         )
-                        .icon(if self.settings.reading {
-                            Icon::Minimize
-                        } else {
-                            Icon::Maximize
-                        })
-                        .toggle(self.settings.reading)
-                        .tip(Tip::command(crate::commands::workbench_ids::READING))
-                        .build()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.settings.reading = !this.settings.reading;
-                            this.persist(cx);
-                        })),
-                    ),
+                    }),
             )
             .when_some(viewer, |el, viewer| {
                 el.child(

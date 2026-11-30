@@ -355,6 +355,11 @@ impl LibraryView {
         self.ann.pending = Some(id);
         self.ann_resolve_pending(cx);
     }
+    /// #106 select `id` in the Notes list once the paper's annotations are loaded (a Note
+    /// tab's “Show in paper”).
+    pub(super) fn ann_request_selection(&mut self, id: AnnotationId) {
+        self.ann.pending = Some(id);
+    }
     fn ann_resolve_pending(&mut self, cx: &mut Context<Self>) {
         let list = self.ann.loaded.then_some(self.ann.list.as_slice());
         match pending_selection(self.ann.pending, list) {
@@ -654,6 +659,23 @@ impl LibraryView {
                             ))
                         })
                         .child(div().flex_1())
+                        .when_some(self.editor.as_ref().map(|p| p.id), |el, paper| {
+                            // #106 a note or highlight in its own tab (ADR §14.6).
+                            el.child(
+                                Button::icon_only(("ann-tab", i), Icon::Maximize, "Open in tab")
+                                    .ghost()
+                                    .tip(
+                                        Tip::text("Open in tab").describe(
+                                            "Read this note in its own tab beside the paper",
+                                        ),
+                                    )
+                                    .build()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.open_note_tab(paper, id, cx);
+                                    })),
+                            )
+                        })
                         .when(a.source == Source::Ai, |el| {
                             el.child(
                                 div()

@@ -30,7 +30,7 @@ pub fn workbench_commands() -> Vec<Command> {
         (
             ids::VIEW_LIBRARY,
             "Go to Library",
-            "Show the library table",
+            "Show all papers in the active list tab",
             Ui,
         ),
         (
@@ -47,8 +47,8 @@ pub fn workbench_commands() -> Vec<Command> {
         ),
         (
             ids::VIEW_ORGANIZE,
-            "Organize & Export",
-            "Collections, tags, export and layout settings",
+            "Settings: Organize & Export",
+            "Open the Settings tab: collections, tags, export and layout settings",
             Ui,
         ),
         (

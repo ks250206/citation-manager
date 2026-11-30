@@ -146,6 +146,12 @@ impl Library {
         self.selected.push(id);
         self.anchor = Some(id);
     }
+    /// #106 bring back a list's selection (tab switch, Back, restart); the most recently
+    /// selected paper is last and becomes the anchor.
+    pub fn restore_selection(&mut self, selected: Vec<PaperId>) {
+        self.anchor = selected.last().copied();
+        self.selected = selected;
+    }
     pub fn select(&mut self, id: PaperId, multiple: bool) {
         if !multiple {
             self.selected.clear();

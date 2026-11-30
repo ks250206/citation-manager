@@ -18,6 +18,15 @@ pub(super) enum MenuAction {
     Column(ColumnKind),
     /// #88 the PDF filter combobox: any / attached / none.
     HasPdf(Option<bool>),
+    /// #106 shell: show an object (Recents, Favorites, tree menu) …
+    Open(crate::shell::ObjectRef),
+    /// … in a new tab where the kind allows one.
+    OpenInTab(crate::shell::ObjectRef),
+    /// Add or remove a favorite.
+    Favorite(crate::shell::ObjectRef),
+    Pin(crate::shell::TabId, bool),
+    Duplicate(crate::shell::TabId),
+    Close(crate::shell::TabId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +37,12 @@ pub(super) enum MenuKind {
     Columns,
     /// #88 the list of the "PDF" filter combobox.
     HasPdf,
+    /// #106 the global navigation's Recents and Favorites lists.
+    Recents,
+    Favorites,
+    /// #106 a collection's menu in the tree, and a tab's menu in the strip.
+    Collection(CollectionId),
+    Tab(crate::shell::TabId),
 }
 
 pub(super) struct OpenMenu {
@@ -100,6 +115,10 @@ impl LibraryView {
                 })
                 .collect(),
             MenuKind::Row => self.row_entries(),
+            MenuKind::Recents => self.recents_entries(),
+            MenuKind::Favorites => self.favorites_entries(),
+            MenuKind::Collection(id) => self.collection_entries(id),
+            MenuKind::Tab(id) => self.tab_entries(id),
         }
     }
     fn row_entries(&self) -> Vec<Entry<MenuAction>> {
@@ -139,8 +158,25 @@ impl LibraryView {
                 .enabled(false),
             })
             .collect();
+        let focused = self.library.focused().map(crate::shell::ObjectRef::Paper);
+        let starred = focused
+            .as_ref()
+            .is_some_and(|o| self.shell.favorites.contains(o));
         let mut entries = vec![
             self.command_entry("Open", ids::OPEN).enabled(n >= 1),
+            self.command_entry("Open in Tab", crate::commands::shell_ids::OPEN_PAPER_TAB)
+                .enabled(n >= 1),
+            match focused {
+                Some(o) => Entry::item(
+                    if starred {
+                        "Remove from Favorites"
+                    } else {
+                        "Add to Favorites"
+                    },
+                    MenuAction::Favorite(o),
+                ),
+                None => Entry::item("Add to Favorites", MenuAction::Command("")).enabled(false),
+            },
             self.command_entry(
                 many("Copy citation", format!("Copy {n} citations")),
                 ids::COPY,
@@ -266,10 +302,8 @@ impl LibraryView {
         };
         if let Some(previous) = open.restore {
             previous.focus(window, cx);
-        } else if self.screen == Screen::Library {
-            self.list_focus().focus(window, cx);
         } else {
-            self.focus.focus(window, cx);
+            self.main_focus().focus(window, cx);
         }
         cx.notify();
     }
@@ -305,6 +339,12 @@ impl LibraryView {
     fn run_menu_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             MenuAction::Command(id) => self.run_command(id, window, cx),
+            MenuAction::Open(_)
+            | MenuAction::OpenInTab(_)
+            | MenuAction::Favorite(_)
+            | MenuAction::Pin(..)
+            | MenuAction::Duplicate(_)
+            | MenuAction::Close(_) => self.run_shell_menu_action(action, cx),
             MenuAction::HasPdf(choice) => {
                 self.library.query.filter.has_pdf = choice;
                 self.reload(cx);

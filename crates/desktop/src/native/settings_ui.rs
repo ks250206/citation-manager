@@ -4,21 +4,11 @@ impl LibraryView {
     /// the top bar and from the Command Palette).
     pub(super) fn settings_switcher(&self, cx: &mut Context<Self>) -> Div {
         use crate::commands::{api_ids, workbench_ids as wb};
-        let to_library =
-            cx.listener(|this, _: &ClickEvent, w, cx| this.show(Screen::Library, w, cx));
+        // #106 the Settings tab's sections; the shell's breadcrumb says where this is.
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(breadcrumb(
-                "settings-path",
-                vec![
-                    Crumb::new("Library")
-                        .icon(Icon::Library)
-                        .on_click(to_library),
-                    Crumb::new("Settings").icon(Icon::Settings),
-                ],
-            ))
             .child(
                 segmented("settings-switcher", "Settings")
                     .child(
@@ -46,8 +36,9 @@ impl LibraryView {
             )
             .child(div().flex_1())
             .child(hint(format!(
-                "{} returns to the library",
-                keys_of(Bound::Back)
+                "{} goes back · {} closes the tab",
+                keys_for(crate::commands::shell_ids::BACK),
+                keys_for(crate::commands::shell_ids::CLOSE_TAB)
             )))
     }
     pub(super) fn settings_screen(&self, cx: &mut Context<Self>) -> Stateful<Div> {
