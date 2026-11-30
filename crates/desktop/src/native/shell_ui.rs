@@ -106,7 +106,7 @@ pub(super) struct ShellState {
     pub(super) restoring: Option<Restoring>,
     save_due: Option<u64>,
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
-    sync_editor: bool,
+    pub(super) sync_editor: bool,
     /// Which paper load may still replace the details form, and the Paper tab waiting for
     /// unsaved edits to be resolved.
     pub(super) loads: PaperLoads,
