@@ -118,13 +118,18 @@ pub fn classify(text: &str) -> Input {
         .filter(|l| !l.is_empty())
         .collect();
     // A list of DOIs (or DOI / arXiv links), one per line or separated by spaces / commas.
-    let tokens: Vec<&str> = if lines.len() == 1 && doi_item(lines[0]).is_some() {
-        // `doi: 10.1/x` is one DOI even though it has a space.
+    let split: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+        .filter(|t| !t.is_empty())
+        .collect();
+    // Several DOIs (`10.1/a,10.2/b`) win over one DOI whose suffix would swallow the
+    // separators (DOI suffixes may contain `,` and `;`); `doi: 10.1/x` is one DOI even though
+    // it has a space (`doi:` alone is no DOI, so the split fails for it).
+    let listed = split.len() > 1 && split.iter().all(|t| doi_item(t).is_some());
+    let tokens: Vec<&str> = if !listed && lines.len() == 1 && doi_item(lines[0]).is_some() {
         vec![lines[0]]
     } else {
-        text.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-            .filter(|t| !t.is_empty())
-            .collect()
+        split
     };
     let items: Option<Vec<DoiItem>> = tokens.iter().map(|t| doi_item(t)).collect();
     if let Some(items) = items {

@@ -58,7 +58,7 @@ impl LibraryView {
         }
         self.reviews.active.from_file = false;
         self.reviews.active.total = self.reviews.active.batch_start;
-        self.add.review_note = None;
+        let from_add = self.add.review_note.take().is_some();
         self.go_screen(Screen::Library, cx);
         self.status(
             if self.reviews.paused_file.is_some() {
@@ -69,6 +69,9 @@ impl LibraryView {
             false,
             cx,
         );
+        if from_add {
+            self.add_retry_failed(cx);
+        }
     }
     pub(super) fn start_manual_preview(&mut self, draft: PaperDraft, cx: &mut Context<Self>) {
         if self.locked() {
@@ -189,6 +192,10 @@ impl LibraryView {
                     false,
                     cx,
                 );
+                // #92 DOIs of the same paste that could not be fetched: back to Add Papers.
+                if from_add {
+                    self.add_retry_failed(cx);
+                }
                 if !self.reviews.active.from_file {
                     // #89 the new-paper form was saved: it is not an unsaved draft any more.
                     // (#92 not for a paper Add Papers sent to the review: the form was not

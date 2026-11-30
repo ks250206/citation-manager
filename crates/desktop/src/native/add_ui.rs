@@ -495,7 +495,15 @@ impl LibraryView {
                 self.commit_review(cx);
             }
             Settle::Review(reason) => {
-                let text = reason.text();
+                // DOIs of the same paste that could not be fetched stay listed: the dialog
+                // reopens with them once the review is saved or cancelled.
+                let text = match &self.add.partial {
+                    Some((problem, _)) => format!(
+                        "{} {problem}. They stay in Add Papers to retry after this review.",
+                        reason.text()
+                    ),
+                    None => reason.text(),
+                };
                 self.add.review_note = Some(text.clone());
                 self.add.open = false;
                 self.add.stage = Stage::Ready;
@@ -532,26 +540,33 @@ impl LibraryView {
         if let [one] = outcome.created.as_slice() {
             self.load_paper(*one);
         }
-        match self.add.partial.take() {
-            // Some DOIs of the paste had no metadata: keep the dialog open with only them.
-            Some((problem, failed)) => {
-                self.add.block = (failed.len() > 1).then(|| failed.join("\n"));
-                let single = if failed.len() == 1 {
-                    failed[0].clone()
-                } else {
-                    String::new()
-                };
-                self.add.input.update(cx, |i, cx| i.set_text(single, cx));
-                self.add.files.clear();
-                self.add.stage = Stage::Problem(problem);
-                self.status(text, false, cx);
-            }
-            None => {
-                self.add.open = false;
-                self.add.stage = Stage::Ready;
-                self.status(format!("{text}. Saved locally"), false, cx);
-            }
+        if self.add_retry_failed(cx) {
+            self.status(text, false, cx);
+        } else {
+            self.add.open = false;
+            self.add.stage = Stage::Ready;
+            self.status(format!("{text}. Saved locally"), false, cx);
         }
+    }
+
+    /// Some DOIs of the paste had no metadata: (re)open the dialog with only them and why,
+    /// after the rest was saved directly or through the Import review. False if none failed.
+    pub(super) fn add_retry_failed(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((problem, failed)) = self.add.partial.take() else {
+            return false;
+        };
+        self.add.open = true;
+        self.add.block = (failed.len() > 1).then(|| failed.join("\n"));
+        let single = if failed.len() == 1 {
+            failed[0].clone()
+        } else {
+            String::new()
+        };
+        self.add.input.update(cx, |i, cx| i.set_text(single, cx));
+        self.add.files.clear();
+        self.add.stage = Stage::Problem(problem);
+        cx.notify();
+        true
     }
 
     /// An import request of the dialog failed.

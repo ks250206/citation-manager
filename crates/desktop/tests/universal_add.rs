@@ -128,6 +128,18 @@ fn several_dois_are_one_fetch_deduplicated_and_bounded() {
         dois("10.1/a, 10.2/b; arXiv:2101.00001"),
         vec!["10.1/a", "10.2/b", "10.48550/arxiv.2101.00001"]
     );
+    // Separators without spaces still split a list, although a DOI suffix may hold `,`/`;`.
+    assert_eq!(
+        dois("10.1038/nphys1170,10.1145/3290605.3300233"),
+        vec!["10.1038/nphys1170", "10.1145/3290605.3300233"]
+    );
+    assert_eq!(dois("10.1/a;10.2/b"), vec!["10.1/a", "10.2/b"]);
+    assert_eq!(dois("doi: 10.1038/nphys1170"), vec!["10.1038/nphys1170"]);
+    // A single DOI whose suffix has a `;` followed by no DOI stays one DOI.
+    assert_eq!(
+        dois("10.1002/(SICI)1097-4636(199706)35:4<1::AID-JBM1>3.0.CO;2-X"),
+        vec!["10.1002/(sici)1097-4636(199706)35:4<1::aid-jbm1>3.0.co;2-x"]
+    );
     let (kind, label) = primary(&classify("10.1/a 10.2/b")).unwrap();
     assert_eq!((kind, label.as_str()), (Primary::Fetch, "Fetch 2 DOIs"));
     let (kind, label) = primary(&classify("10.1/a")).unwrap();
