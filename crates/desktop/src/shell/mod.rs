@@ -389,12 +389,11 @@ impl Workspace {
         Ok(())
     }
     /// Bring back the most recently closed tab at its old position (clamped). An object
-    /// that is open again in the meantime is focused instead of duplicated.
+    /// that is open again in the meantime is focused instead of duplicated, whatever its
+    /// kind: only an explicit "Duplicate tab" makes a second tab (ADR §6.3).
     pub fn reopen_closed(&mut self) -> Option<TabId> {
         let (index, object, pinned) = self.closed.pop()?;
-        if !object.duplicable()
-            && let Some(id) = self.find(&object)
-        {
+        if let Some(id) = self.find(&object) {
             self.activate_tab(id);
             return Some(id);
         }

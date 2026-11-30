@@ -137,6 +137,15 @@ fn reopening_an_object_that_is_open_again_focuses_it() {
     let again = w.open(ObjectRef::Paper(paper(1)), OpenMode::Reuse).unwrap();
     assert_eq!(w.reopen_closed(), Some(again));
     assert_eq!(w.tabs().len(), 2);
+    // The same holds for kinds that allow an explicit duplicate (PDF, search, split,
+    // extension): reopening never duplicates them either.
+    let doc = w.open(ObjectRef::Pdf(pdf(1, 1)), OpenMode::Reuse).unwrap();
+    w.close(doc).unwrap();
+    let doc_again = w.open(ObjectRef::Pdf(pdf(1, 1)), OpenMode::Reuse).unwrap();
+    let before = w.tabs().len();
+    assert_eq!(w.reopen_closed(), Some(doc_again));
+    assert_eq!(w.tabs().len(), before);
+    assert_eq!(w.active().id, doc_again);
 }
 
 #[test]
