@@ -371,10 +371,10 @@ impl LibraryView {
         verb: String,
         steps: Vec<bulk::Step>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<u64> {
         if steps.is_empty() {
             self.status("Nothing to change", false, cx);
-            return;
+            return None;
         }
         // One bulk run at a time, whatever its lane: runs share the status line and the
         // follow-up reads, and a second run must never replace another run's ticket.
@@ -384,17 +384,18 @@ impl LibraryView {
                 running.verb.trim_end_matches(':')
             );
             self.status(text, true, cx);
-            return;
+            return None;
         }
         if self.locked() || self.busy(lane) {
             self.status("Wait for the current operation", true, cx);
-            return;
+            return None;
         }
         self.call(lane, Event::Bulk, |client, done| {
             bulk::run(client, steps, done);
             Ok(())
         });
-        if let Some(&ticket) = self.pending.get(&lane) {
+        let started = self.pending.get(&lane).copied();
+        if let Some(ticket) = started {
             self.bulk.start(
                 lane,
                 ticket,
@@ -406,6 +407,7 @@ impl LibraryView {
             );
         }
         cx.notify();
+        started
     }
     /// The bulk run still in progress, if any.
     pub(super) fn active_bulk(&self) -> Option<&bulk::BulkRun> {

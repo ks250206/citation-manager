@@ -1138,10 +1138,9 @@ impl LibraryView {
             .iter()
             .map(|&id| crate::bulk::lifecycle_step(id, to_trash))
             .collect();
-        self.run_bulk(Lane::Editor, verb, steps, cx);
-        if let Some(&ticket) = self.pending.get(&Lane::Editor)
-            && self.active_bulk().is_some()
-        {
+        // Only a run this call actually started may carry Undo metadata: a refused request
+        // (another bulk run, a busy lane) must not overwrite the running one's (#88 review).
+        if let Some(ticket) = self.run_bulk(Lane::Editor, verb, steps, cx) {
             self.bulk_undo = Some((Lane::Editor, ticket, papers, to_trash));
         }
     }

@@ -177,6 +177,11 @@ impl LibraryView {
             }
             (AnnOp::RecordMany(paper), Ok(AnnotationReply::Edits(edits))) => {
                 let count = edits.len();
+                // Same rule as a single edit: a delete toast's Undo reverses the newest
+                // edit, so any newly recorded edit makes it stale (#88 review).
+                if count > 0 {
+                    self.toasts.remove_where(|u| *u == Undo::Annotation);
+                }
                 for edit in edits {
                     self.ann.history.record(paper, edit);
                 }
