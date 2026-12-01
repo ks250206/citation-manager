@@ -210,6 +210,27 @@ Then, with A's stored abstract now 76,800 characters, so any edit of A is too la
 | Edit A's year back to 2025 in place | "No unsaved changes: the form matches the stored paper"; the Inspector shows B (no "Loading paper…") | [59](ISSUE_108/59-edited-back-b-shown.png) |
 | Library: C's year → 2022 (kept as a draft), select D, ⌘-click C | C's draft is restored ("Unsaved draft … restored"); the Inspector shows "2 papers selected" with "Unsaved drafts 1", not C alone | [62](ISSUE_108/62-c-has-kept-draft.png) [63](ISSUE_108/63-draft-paper-ctrl-clicked-keeps-summary.png) |
 
+### Older kept draft, and Tab in the full-width Details — PR #120 review
+
+- A paper can have a kept draft and then an edit the store cannot record (too large). The store
+  keeps the older draft, but the banner still said "Unsaved draft — Kept for this paper". The
+  form now counts as kept only when the store holds its values (`DraftStore::keeps_form`, test
+  `drafts::the_form_counts_as_kept_only_when_the_store_holds_its_values`). Otherwise the banner
+  warns and offers Save / Discard. The inline edit's status message uses the same check.
+- In a Paper tab and in the reading layout, ↩ at the end of an inline edit leaves focus on the
+  value row. Tab / ⇧Tab then did nothing, because only the docked Inspector and its drawer were
+  a Tab region. The full-width Details now tracks a focus region of its own: Tab moves on as in
+  the docked Inspector, and stray focus from hidden fields is sent there.
+
+Run with the committed code:
+
+| Step | Result | Screenshot |
+|---|---|---|
+| Library: C, with the year draft kept earlier | "Unsaved draft — Kept for this paper" | [64](ISSUE_108/64-c-kept-draft-banner.png) |
+| Paste a 74,999-character abstract into C, ↩ | "Unsaved edits — Too large to keep: only an older draft of this paper is kept. Save or discard these edits." with Save Ctrl+S / Discard | [65](ISSUE_108/65-c-oversized-edit-not-kept.png) |
+| Paper tab of B: edit the journal, ↩ / Tab / ⇧Tab ⇧Tab | Focus ring on the journal, then Open PDF, then back to the year | [66](ISSUE_108/66-paper-tab-enter-keeps-focus.png) [67](ISSUE_108/67-paper-tab-tab-moves-on.png) [68](ISSUE_108/68-paper-tab-shift-tab-back.png) |
+| Reading layout (Expand) of D: edit the year, ↩, Tab Tab | Focus on the year, then (via the journal) on Open PDF | [69](ISSUE_108/69-reading-layout-enter-keeps-focus.png) [70](ISSUE_108/70-reading-layout-tab-moves-on.png) |
+
 ## Not verified here
 
 - macOS and a real GPU / display: only Linux under Xvfb with lavapipe.

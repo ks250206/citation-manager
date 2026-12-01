@@ -549,3 +549,27 @@ fn an_undone_discard_never_replaces_newer_edits() {
     store.record_new(values).unwrap();
     assert!(!store.can_restore(None));
 }
+
+/// #108 (PR #120 review): after a kept draft, an edit too large to keep leaves the older
+/// draft in the store. The Inspector must not call the form "kept" (its banner offers Save /
+/// Discard instead): only the store's values survive a restart.
+#[test]
+fn the_form_counts_as_kept_only_when_the_store_holds_its_values() {
+    let a = paper(1, "Alpha", T0);
+    let mut store = DraftStore::default();
+    assert!(!store.keeps_form(a.id, &form_values(&a)));
+    let older = edited(&a, &[(TITLE, "Alpha, edited")]);
+    store.record(&a, older.clone()).unwrap();
+    assert!(store.keeps_form(a.id, &older));
+    let huge = "x".repeat(70 * 1024);
+    let form = edited(&a, &[(TITLE, "Alpha, edited"), (1, huge.as_str())]);
+    assert_eq!(store.record(&a, form.clone()), Err(DraftError::TooLarge));
+    assert!(store.contains(a.id), "the older draft is left");
+    assert!(
+        !store.keeps_form(a.id, &form),
+        "the form's edits are not kept"
+    );
+    assert!(store.keeps_form(a.id, &older));
+    // Another paper's draft never counts for this one.
+    assert!(!store.keeps_form(id(2), &older));
+}

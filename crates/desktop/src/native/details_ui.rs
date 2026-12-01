@@ -19,8 +19,10 @@ impl LibraryView {
         let one_paper = matches!(self.inspector_mode(), crate::inspector::Mode::One(_));
         let pdfs = self.host.attachments.len();
         let details = (tab != "PDF").then(|| self.inspector_details(cx));
+        let full_focus = self.inspector.full_focus.clone();
         div()
             .id("details-host")
+            .when(full, |el| el.track_focus(&full_focus))
             .when(!full, |el| {
                 el.w(px(self.settings.details_width as f32)).flex_shrink_0()
             })

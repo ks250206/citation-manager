@@ -1243,6 +1243,7 @@ impl LibraryView {
             // viewer's controls and pages), so both are operable from the keyboard.
             if self.shell.toolbar_focus.contains_focused(window, cx)
                 || self.shell.inspector_focus.contains_focused(window, cx)
+                || self.inspector.full_focus.contains_focused(window, cx)
             {
                 if back {
                     window.focus_prev(cx);

@@ -207,7 +207,7 @@ impl LibraryView {
     // ── The form and the store ────────────────────────────────────────────────────────
 
     /// The form's values as typed.
-    fn form_values(&self, cx: &Context<Self>) -> Vec<String> {
+    pub(super) fn form_values(&self, cx: &App) -> Vec<String> {
         self.fields
             .iter()
             .map(|f| f.read(cx).content.to_string())

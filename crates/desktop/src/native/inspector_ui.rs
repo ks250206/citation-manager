@@ -25,6 +25,9 @@ pub(super) struct InspectorState {
     pub(super) pending_scroll: Option<Section>,
     /// One focus per value (by `Field::index`), so leaving an edit returns to its row.
     value_focus: Vec<FocusHandle>,
+    /// The full-width Details (a Paper tab, the reading layout): Tab / ⇧Tab move between its
+    /// controls as they do in the docked Inspector (`shell.inspector_focus`).
+    pub(super) full_focus: FocusHandle,
 }
 
 impl InspectorState {
@@ -39,6 +42,7 @@ impl InspectorState {
                 .iter()
                 .map(|_| cx.focus_handle().tab_stop(true))
                 .collect(),
+            full_focus: cx.focus_handle(),
         }
     }
 }
@@ -139,7 +143,12 @@ impl LibraryView {
         self.inspector.value_focus[edit.field.index()].focus(window, cx);
         // Only edits the store actually kept are a draft; edits #89 could not keep keep the
         // form's own message (save or discard them).
-        if self.dirty && self.drafts.store.contains(edit.paper) && self.drafts.overflow.is_none() {
+        if self.dirty
+            && self
+                .drafts
+                .store
+                .keeps_form(edit.paper, &self.form_values(cx))
+        {
             self.status(
                 format!(
                     "{} kept as a draft — Review & save shows the change before saving",
@@ -214,7 +223,15 @@ impl LibraryView {
             .enumerate()
             .any(|(i, f)| Some(i) != editing && f.focus_handle(cx).is_focused(window));
         if stray {
-            let target = self.shell.inspector_focus.clone();
+            // The full-width Details (a Paper tab, the reading layout) is not inside the
+            // docked Inspector's focus region.
+            let full = matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_))
+                || (self.settings.reading && self.shell.browsing());
+            let target = if full {
+                self.inspector.full_focus.clone()
+            } else {
+                self.shell.inspector_focus.clone()
+            };
             self.focus_layout = (self.screen, self.settings.details_tab.clone());
             window.defer(cx, move |window, cx| target.focus(window, cx));
         }
@@ -882,7 +899,13 @@ impl LibraryView {
     ) -> Option<Div> {
         // Held beside another selection: the form's own Save / Discard (they act on the
         // shown paper, not on the Action Context), whatever the store holds for it.
-        let kept = self.drafts.store.get(paper).filter(|_| targets_this);
+        // Kept means the store holds the form's values: after an edit the store could not
+        // record (too large), it may still hold an older draft of this paper, and only that
+        // older draft would survive a restart.
+        let stored = self.drafts.store.get(paper);
+        let kept = stored
+            .filter(|_| targets_this)
+            .filter(|_| self.drafts.store.keeps_form(paper, &self.form_values(cx)));
         if targets_this && kept.is_some_and(|d| self.draft_conflict(d)) {
             return None;
         }
@@ -893,6 +916,11 @@ impl LibraryView {
             (
                 "Unsaved draft",
                 "Kept for this paper; nothing is saved until you review it.",
+            )
+        } else if stored.is_some() {
+            (
+                "Unsaved edits",
+                "Too large to keep: only an older draft of this paper is kept. Save or discard these edits.",
             )
         } else {
             (
