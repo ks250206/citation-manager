@@ -99,6 +99,13 @@ fn edits_that_could_not_be_kept_as_a_draft_keep_their_paper_shown() {
         Mode::Several(2)
     );
     assert_eq!(shown(false, &[b], None, true, true), Mode::NewPaper);
+    // A kept draft restored into the form is dirty too, but the selection still includes its
+    // paper: ⌘-clicking A (with a draft) beside B keeps the multi-selection (PR #120 review).
+    assert_eq!(
+        shown(false, &[b, a], Some(a), false, true),
+        Mode::Several(2)
+    );
+    assert_eq!(shown(false, &[a], Some(a), false, true), Mode::One(a));
     // A Paper tab is unchanged (its blocked state is drawn by the tab itself).
     assert_eq!(shown(true, &[], Some(b), false, true), Mode::One(b));
 }

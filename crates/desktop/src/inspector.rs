@@ -393,7 +393,13 @@ pub fn shown(
     if paper_tab {
         return open.map_or(Mode::Loading, Mode::One);
     }
-    if held && let Some(paper) = open {
+    // Only a selection that left the open paper out means its edits were held: a kept
+    // draft applied to the form is dirty too, and a selection that includes the open paper
+    // (one paper, or several with ⌘-click) keeps its own state.
+    if held
+        && let Some(paper) = open
+        && !selected.contains(&paper)
+    {
         return Mode::One(paper);
     }
     mode(selected, open, new_form)
