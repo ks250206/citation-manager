@@ -194,7 +194,7 @@ times, 1.5 s apart (`tab_switch`), while `ps` samples the GUI and the papersd it
 Library: the #30 generator, seed 30, 2,000 papers, 20 PDFs × 20 pages (not the 10,000 / 1,000 scale:
 tab switching does not depend on the number of papers, and the run had to fit this session). Host:
 4 vCPU Xeon 2.1 GHz, 16 GB, Docker, no GPU. GUI binary SHA-256 `debfcb5d…7e7b`, built from 953b7d2 plus
-the two desktop edits committed right after (Tab in the PDF tab, jumps before layout); a no-op
+the two desktop edits committed right after in 96f435c (Tab in the PDF tab, jumps before layout); a no-op
 `cargo build --release` of the final tree produced the same SHA-256. Raw files:
 [ISSUE_94/frame-timing/linux-local-m611-tabs1/](ISSUE_94/frame-timing/linux-local-m611-tabs1/)
 (`CARGO_TARGET_DIR` replaced by `<target>`).
