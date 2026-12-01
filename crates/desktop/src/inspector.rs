@@ -377,9 +377,24 @@ pub fn mode(selected: &[PaperId], open: Option<PaperId>, new_form: bool) -> Mode
 /// paper (loading until it is in the form). Any other Details view, including the
 /// full-width reading layout (Expand) of a List or Search tab, is that tab's Inspector and
 /// follows [`mode`]: the width of the view never turns it into a stored-paper view.
-pub fn shown(paper_tab: bool, selected: &[PaperId], open: Option<PaperId>, new_form: bool) -> Mode {
+///
+/// `held`: the form has unsaved edits that could not be kept as a draft (#89: moving to
+/// another paper refused to replace them). Then the Inspector keeps showing the paper those
+/// edits belong to, whatever the list selection became (a tab switch restores another
+/// paper's selection), so its fields and Save / Discard stay reachable instead of a
+/// "Loading paper…" that nothing would resolve.
+pub fn shown(
+    paper_tab: bool,
+    selected: &[PaperId],
+    open: Option<PaperId>,
+    new_form: bool,
+    held: bool,
+) -> Mode {
     if paper_tab {
         return open.map_or(Mode::Loading, Mode::One);
+    }
+    if held && let Some(paper) = open {
+        return Mode::One(paper);
     }
     mode(selected, open, new_form)
 }

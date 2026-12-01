@@ -71,6 +71,9 @@ impl LibraryView {
             &selected,
             self.editor.as_ref().map(|p| p.id),
             self.inspector.new_form,
+            // Unsaved edits are only still in the form beside another selection when
+            // `park_draft` refused to replace them.
+            self.dirty,
         )
     }
     fn form_value(&self, field: Field, cx: &App) -> String {
@@ -756,6 +759,8 @@ impl LibraryView {
         // that selection is this paper.
         // (A Paper tab is not browsing; the reading layout of a list is, and keeps More.)
         let row_menu = self.shell.browsing() && self.library.selected_in_order().as_slice() == [id];
+        // Open PDF / Copy citation / Edit act on the Action Context's papers.
+        let targets_this = self.action_context().papers.as_slice() == [id];
         let open_pdf = {
             let action = self.action_context();
             let item = crate::commands::item(
@@ -814,7 +819,20 @@ impl LibraryView {
             .child(self.value_row(id, Field::Title, false, cx))
             .child(self.value_row(id, Field::Authors, false, cx))
             .child(self.year_journal_row(id, cx))
-            .child(
+            // Edits #89 could not keep as a draft hold this paper here while the list selects
+            // another (`inspector::shown`): the toolbar actions act on that selection, so they
+            // are not offered for this paper until its edits are saved or discarded.
+            .when(!targets_this, |el| {
+                el.child(
+                    div()
+                        .px_3()
+                        .pt_2()
+                        .text_size(px(12.))
+                        .text_color(rgb(tok().muted))
+                        .child("The list selects another paper: save or discard these edits to act on it."),
+                )
+            })
+            .when(targets_this, |el| el.child(
                 div()
                     .px_3()
                     .pt_2()
@@ -843,7 +861,7 @@ impl LibraryView {
                                 })),
                         )
                     }),
-            )
+            ))
     }
 
     /// #89 a kept draft that does not conflict: say so and offer the preview (the conflict

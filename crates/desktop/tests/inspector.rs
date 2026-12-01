@@ -68,18 +68,39 @@ fn nothing_one_or_several_selected_each_have_their_own_view() {
 fn only_a_paper_tab_forces_its_paper_the_reading_layout_keeps_the_list_states() {
     let (a, b) = (paper(1), paper(2));
     // A Paper tab shows its paper (loading until it is in the form), whatever the list has.
-    assert_eq!(shown(true, &[], Some(a), false), Mode::One(a));
-    assert_eq!(shown(true, &[a, b], Some(a), false), Mode::One(a));
-    assert_eq!(shown(true, &[], None, false), Mode::Loading);
+    assert_eq!(shown(true, &[], Some(a), false, false), Mode::One(a));
+    assert_eq!(shown(true, &[a, b], Some(a), false, false), Mode::One(a));
+    assert_eq!(shown(true, &[], None, false, false), Mode::Loading);
     // The reading layout (Expand) of a List / Search tab is that tab's Inspector, full width:
     // a New paper form is not "Loading paper…" (PR #120 review) …
-    assert_eq!(shown(false, &[], None, true), Mode::NewPaper);
-    assert_eq!(shown(false, &[a], None, true), Mode::NewPaper);
+    assert_eq!(shown(false, &[], None, true, false), Mode::NewPaper);
+    assert_eq!(shown(false, &[a], None, true, false), Mode::NewPaper);
     // … several selected papers keep their summary …
-    assert_eq!(shown(false, &[a, b], Some(b), false), Mode::Several(2));
+    assert_eq!(
+        shown(false, &[a, b], Some(b), false, false),
+        Mode::Several(2)
+    );
     // … one paper is shown, and nothing selected is the empty state.
-    assert_eq!(shown(false, &[a], Some(a), false), Mode::One(a));
-    assert_eq!(shown(false, &[], None, false), Mode::Empty);
+    assert_eq!(shown(false, &[a], Some(a), false, false), Mode::One(a));
+    assert_eq!(shown(false, &[], None, false, false), Mode::Empty);
+}
+
+#[test]
+fn edits_that_could_not_be_kept_as_a_draft_keep_their_paper_shown() {
+    // PR #120 review: A has edits #89 could not keep as a draft; a tab switch restored B's
+    // selection. The Inspector keeps A (its fields, Save / Discard), not "Loading paper…".
+    let (a, b, c) = (paper(1), paper(2), paper(3));
+    assert_eq!(shown(false, &[b], Some(a), false, false), Mode::Loading);
+    assert_eq!(shown(false, &[b], Some(a), false, true), Mode::One(a));
+    assert_eq!(shown(false, &[b, c], Some(a), false, true), Mode::One(a));
+    // Nothing held: the selection decides as before; a held new paper stays the form.
+    assert_eq!(
+        shown(false, &[b, c], Some(a), false, false),
+        Mode::Several(2)
+    );
+    assert_eq!(shown(false, &[b], None, true, true), Mode::NewPaper);
+    // A Paper tab is unchanged (its blocked state is drawn by the tab itself).
+    assert_eq!(shown(true, &[], Some(b), false, true), Mode::One(b));
 }
 
 // ---- sections -----------------------------------------------------------------------------
