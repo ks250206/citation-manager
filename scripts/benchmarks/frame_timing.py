@@ -556,8 +556,8 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), libr
         last = {k: sampler.last(k) for k in ('gui', 'papersd')}
         rss[name] = dict(t_unix=time.time(), **{f'{k}_rss_mib': (v['rss_kib'] / 1024 if v else None)
                                                 for k, v in last.items()})
-        values = [v for v in rss[name].values() if isinstance(v, float)]
-        rss[name]['total_rss_mib'] = sum(values) if len(values) == 2 else None
+        values = [rss[name][f'{k}_rss_mib'] for k in ('gui', 'papersd')]
+        rss[name]['total_rss_mib'] = sum(values) if None not in values else None
 
     @contextmanager
     def phase(name, expect=None, tail_s=1.5):

@@ -1251,9 +1251,11 @@ impl LibraryView {
             // #107 outside the metadata fields, Tab / ⇧Tab move between the controls of
             // the context toolbar (as ←/→ do) and of the Inspector (its tabs, the PDF
             // viewer's controls and pages), so both are operable from the keyboard.
+            // #94 likewise the PDF tab: its toolbar, outline rows, pages and sidebar.
             if self.shell.toolbar_focus.contains_focused(window, cx)
                 || self.shell.inspector_focus.contains_focused(window, cx)
                 || self.inspector.full_focus.contains_focused(window, cx)
+                || self.active_pdf().is_some()
             {
                 if back {
                     window.focus_prev(cx);

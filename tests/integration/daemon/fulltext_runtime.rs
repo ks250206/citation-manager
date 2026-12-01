@@ -202,6 +202,7 @@ fn render_travels_as_a_binary_frame(env: &Env, desktop: &mut Session, paper: Pap
         attachment,
         page: 0,
         zoom: 1.0,
+        outline: false,
     };
     let page: Box<RenderedPage> = match ok(desktop.call(Command::Pdf(render.clone()))) {
         Reply::Pdf(PdfReply::Page(Ok(page))) => page,

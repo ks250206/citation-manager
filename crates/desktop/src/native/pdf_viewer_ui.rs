@@ -236,11 +236,17 @@ impl Viewer {
     /// #94 a jump that Back can undo (outline, page field, first / last page, hits, find,
     /// annotations, links). Paging and scrolling use `jump` / `scroll_by` and are not steps.
     pub(super) fn jump_recorded(&mut self, page: u32) {
-        let target = page.min(self.page_count.unwrap_or(1).saturating_sub(1));
         let from = self
             .restore_page
             .take()
             .unwrap_or_else(|| self.current_page());
+        let Some(count) = self.page_count else {
+            // Not laid out yet (the tab was just shown): go there once the pages are known.
+            self.history.record(from, page);
+            self.restore_page = Some(page);
+            return;
+        };
+        let target = page.min(count.saturating_sub(1));
         self.history.record(from, target);
         self.jump(target);
     }
@@ -256,6 +262,11 @@ impl Viewer {
             self.history.back(current)
         };
         match page {
+            // Not laid out yet: the page is applied with the document, like a restored one.
+            Some(page) if self.page_count.is_none() => {
+                self.restore_page = Some(page);
+                true
+            }
             Some(page) => {
                 self.jump(page);
                 true
