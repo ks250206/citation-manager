@@ -347,6 +347,20 @@ impl TextInput {
         self.last_bounds = None;
         cx.notify();
     }
+    /// #108 put the caret after the value (an inline edit starts there).
+    pub fn caret_to_end(&mut self, cx: &mut Context<Self>) {
+        let end = self.content.len();
+        self.selected_range = end..end;
+        self.selection_reversed = false;
+        cx.notify();
+    }
+    /// #108 replace the value as typing would: the owner hears [`Edited`] (Esc in an inline
+    /// edit puts the earlier value back, and the paper's draft follows).
+    pub fn replace_text(&mut self, text: String, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        self.caret_to_end(cx);
+        cx.emit(Edited);
+    }
 }
 
 impl EntityInputHandler for TextInput {

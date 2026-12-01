@@ -41,6 +41,8 @@ pub mod details;
 /// #89 per-paper editing drafts, conflicts with newer stored versions, and their file.
 pub mod drafts;
 pub mod import_dialogs;
+/// #108 the Inspector: sections, inline editing and the summary of a multiple selection.
+pub mod inspector;
 pub mod library;
 /// #93 list forms (table, compact rows, cards), column layout, pane drag and keyset prefetch.
 pub mod list_layout;

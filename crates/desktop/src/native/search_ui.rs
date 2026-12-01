@@ -341,11 +341,20 @@ impl LibraryView {
         let paper = target.paper;
         self.settings.details_tab = if target.attachment.is_some() {
             "PDF".into()
-        } else if target.annotation.is_some() {
-            "Notes".into()
         } else {
             "Info".into()
         };
+        // #108 a note hit opens the Inspector's Notes section (the old Notes tab).
+        if target.annotation.is_some() && target.attachment.is_none() {
+            if self
+                .inspector
+                .sections
+                .open(crate::inspector::Section::Notes)
+            {
+                self.session_changed();
+            }
+            self.inspector.pending_scroll = Some(crate::inspector::Section::Notes);
+        }
         self.find_search.open = Some(target);
         self.load_paper(paper);
         cx.notify();

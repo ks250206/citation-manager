@@ -403,6 +403,12 @@ impl DraftStore {
             },
         }
     }
+    /// #108 whether the store keeps `values` (the form's) as `paper`'s draft. False when an
+    /// edit could not be recorded (too large, too many drafts) and the store still holds an
+    /// older draft of the paper: only that older draft would survive a restart.
+    pub fn keeps_form(&self, paper: PaperId, values: &[String]) -> bool {
+        self.get(paper).is_some_and(|d| d.values == values)
+    }
     /// Whether the store holds exactly `draft` (the values to save are the kept ones).
     pub fn holds(&self, draft: &Draft) -> bool {
         self.get(draft.paper) == Some(draft)

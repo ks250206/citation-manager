@@ -20,6 +20,7 @@ mod details_ui;
 mod drafts_ui;
 mod frame_probe;
 mod import_ui;
+mod inspector_ui;
 mod library_ui;
 mod list_view_ui;
 mod menu_ui;
@@ -298,6 +299,8 @@ struct LibraryView {
     /// #92 where papers registered from the current PDF inspection go (chosen in Add Papers);
     /// None: the list being viewed when the preview is made.
     pdf_destination: Option<ImportDestination>,
+    /// #108 the Inspector's sections, inline edit and jump.
+    inspector: inspector_ui::InspectorState,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -429,6 +432,7 @@ impl LibraryView {
             lists: Default::default(),
             add: add_ui::AddState::new(cx),
             pdf_destination: None,
+            inspector: inspector_ui::InspectorState::new(cx),
         };
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
@@ -473,10 +477,35 @@ impl LibraryView {
             |this, _, _: &text_input::Submitted, window, cx| this.palette_confirm(window, cx),
         )
         .detach();
-        for field in &view.fields {
+        for (index, field) in view.fields.iter().enumerate() {
             // #89 every edit is kept as the open paper's draft.
             cx.subscribe(field, |this, _, _: &text_input::Edited, cx| {
                 this.form_edited(cx)
+            })
+            .detach();
+            // #108 ↩ ends an inline edit in the Inspector (the value stays, as a draft).
+            cx.subscribe_in(
+                field,
+                window,
+                |this, _, _: &text_input::Submitted, window, cx| {
+                    if this.inspector.inline.is_some() {
+                        this.inspector_commit(window, cx);
+                    }
+                },
+            )
+            .detach();
+            // … and so does leaving it (a click elsewhere); Tab / Esc have moved on already.
+            let handle = field.focus_handle(cx);
+            cx.on_blur(&handle, window, move |this, _, cx| {
+                if this
+                    .inspector
+                    .inline
+                    .as_ref()
+                    .is_some_and(|e| e.field.index() == index)
+                {
+                    this.inspector.inline = None;
+                    cx.notify();
+                }
             })
             .detach();
         }
@@ -817,6 +846,14 @@ impl LibraryView {
                 Ok(loaded) => {
                     self.apply_keymap(loaded.keymap.as_deref(), loaded.keymap_path.as_deref());
                     self.settings = loaded.settings;
+                    // #108 the Notes tab is the Inspector's Notes section now.
+                    if self.settings.details_tab == "Notes" {
+                        self.settings.details_tab = "Info".into();
+                        self.inspector
+                            .sections
+                            .open(crate::inspector::Section::Notes);
+                        self.inspector.pending_scroll = Some(crate::inspector::Section::Notes);
+                    }
                     self.library.query.sort = self.settings.sort;
                     self.reload(cx);
                     if let Some(warning) = loaded.warning {
@@ -1032,6 +1069,12 @@ impl LibraryView {
         }
         self.editor = paper;
         self.dirty = false;
+        // #108 an inline edit belongs to the paper it started on; a New paper form is
+        // explicit (⌘N, a DOI lookup), any stored paper ends it.
+        self.inspector.inline = None;
+        if self.editor.is_some() {
+            self.inspector.new_form = false;
+        }
         self.membership = Organization::default();
         self.membership_for = None;
         self.host = AttachmentHost::default();
@@ -1106,6 +1149,7 @@ impl LibraryView {
         self.go_screen(Screen::Library, cx);
         self.shell.sync_editor = false;
         self.set_editor(None, None, cx);
+        self.inspector.new_form = true;
         self.settings.details_tab = "Info".into();
         self.reveal_inspector(window, cx);
         self.status("New paper — preview before saving", false, cx);
@@ -1173,7 +1217,18 @@ impl LibraryView {
     fn previous_field(&mut self, _: &PreviousField, window: &mut Window, cx: &mut Context<Self>) {
         self.move_field(true, window, cx);
     }
-    fn move_field(&self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn move_field(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // #108 Tab in an inline edit keeps the value and edits the next one.
+        if self.screen != Screen::Pdf
+            && self.inspector.inline.as_ref().is_some_and(|e| {
+                self.fields[e.field.index()]
+                    .focus_handle(cx)
+                    .is_focused(window)
+            })
+            && self.inspector_step(back, window, cx)
+        {
+            return;
+        }
         let fields = if self.screen == Screen::Pdf {
             &self.pdf_fields
         } else {
@@ -1188,6 +1243,7 @@ impl LibraryView {
             // viewer's controls and pages), so both are operable from the keyboard.
             if self.shell.toolbar_focus.contains_focused(window, cx)
                 || self.shell.inspector_focus.contains_focused(window, cx)
+                || self.inspector.full_focus.contains_focused(window, cx)
             {
                 if back {
                     window.focus_prev(cx);
@@ -1399,6 +1455,10 @@ impl LibraryView {
     /// toolbar it returns to the list, tree or PDF the toolbar's actions were for.
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         self.resolver.reset();
+        // #108 Esc in an inline edit puts the value back and stays in the Inspector.
+        if self.inspector_cancel(window, cx) {
+            return;
+        }
         self.shell.inspector_drawer = false;
         self.shell.tree_drawer = false;
         if self.shell.toolbar_focus.contains_focused(window, cx)
@@ -1557,6 +1617,7 @@ impl Render for LibraryView {
         activate_theme(&self.settings, window);
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
+        self.inspector_guard_focus(window, cx);
         self.focus_draft_dialog(window, cx);
         self.focus_add_dialog(window, cx);
         let timing = crate::frame_timing::enabled();

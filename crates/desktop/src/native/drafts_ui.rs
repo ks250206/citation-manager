@@ -207,7 +207,7 @@ impl LibraryView {
     // ── The form and the store ────────────────────────────────────────────────────────
 
     /// The form's values as typed.
-    fn form_values(&self, cx: &Context<Self>) -> Vec<String> {
+    pub(super) fn form_values(&self, cx: &App) -> Vec<String> {
         self.fields
             .iter()
             .map(|f| f.read(cx).content.to_string())
@@ -220,6 +220,14 @@ impl LibraryView {
     /// A field of the details form was edited: keep the values as the open paper's draft.
     pub(super) fn form_edited(&mut self, cx: &mut Context<Self>) {
         self.invalidate_doi();
+        // #108 edits #89 could not keep as a draft hold their paper in the Inspector while the
+        // list selects another (`inspector::shown`).
+        let held = self.dirty
+            && self.shell.browsing()
+            && self
+                .editor
+                .as_ref()
+                .is_some_and(|p| !self.library.selected.contains(&p.id));
         match self.keep_form_draft(cx) {
             Some(Ok(Recorded::Clean)) => {
                 self.dirty = false;
@@ -228,6 +236,11 @@ impl LibraryView {
                     false,
                     cx,
                 );
+                // Edited back to the stored values: nothing holds that paper any more, so the
+                // list's selected paper is shown (as after Save / Discard).
+                if held {
+                    self.resume_blocked_paper(cx);
+                }
             }
             Some(Err(e)) => {
                 self.dirty = true;
@@ -347,7 +360,7 @@ impl LibraryView {
         }
     }
     /// Whether `draft` conflicts with the newest stored version seen.
-    fn draft_conflict(&self, draft: &Draft) -> bool {
+    pub(super) fn draft_conflict(&self, draft: &Draft) -> bool {
         self.known_stored(draft.paper)
             .is_some_and(|p| draft.conflicts_with(p))
     }

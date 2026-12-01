@@ -1,4 +1,5 @@
-//! #19 highlights, comments and notes: requests, undo/redo history and the Notes tab.
+//! #19 highlights, comments and notes: requests, undo/redo history and (#108) the Inspector's
+//! Notes & annotations section.
 use super::*;
 use crate::annotations::{
     PaperHistory, PendingSelection, Step, StepOutcome, pending_selection, place_on_page, placement,
@@ -39,7 +40,7 @@ pub(super) struct AnnotationState {
     /// After an undo/redo, the next list refresh also refreshes the comment box.
     refresh_comment: bool,
     /// The open paper's list has arrived at least once (cleared when the paper changes).
-    loaded: bool,
+    pub(super) loaded: bool,
     /// Annotation a search hit or deep link asked for, selected once the list is loaded.
     pending: Option<AnnotationId>,
 }
@@ -458,7 +459,7 @@ impl LibraryView {
             .map(|a| (a.id, a.attachment_id));
         let Some((id, attachment)) = target else {
             return self.status(
-                "Select an unresolved note first (Notes tab › Place in PDF…)",
+                "Select an unresolved note first (Inspector › Notes & annotations › Place in PDF…)",
                 true,
                 cx,
             );
@@ -531,7 +532,9 @@ impl LibraryView {
         )
         .detach();
     }
-    /// Notes tab: every annotation on the paper's PDFs, in page order, with review actions.
+    /// #108 the Inspector's Notes & annotations section (the Notes tab before): every
+    /// annotation on the paper's PDFs, in page order, with review actions. Selecting one
+    /// opens its PDF at its page (`ann_open`).
     pub(super) fn notes_tab(&self, cx: &mut Context<Self>) -> Div {
         let mut panel = div().flex().flex_col().gap_2();
         panel = panel.child(
@@ -539,7 +542,13 @@ impl LibraryView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().flex_1().child(section_header("ANNOTATIONS")))
+                // #108 inside the Inspector's "Notes & annotations" section (its heading).
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(hint("Select one to open its PDF there.")),
+                )
                 .child(
                     Button::new("ann-undo", "Undo")
                         .icon(Icon::Undo)
@@ -562,7 +571,7 @@ impl LibraryView {
         }
         if self.ann.list.is_empty() {
             panel = panel.child(hint(
-                "No highlights or notes yet. Open the PDF tab, drag across text and choose Highlight, or add a page Note.",
+                "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note.",
             ));
         }
         // PDF replaced: copy annotations from another attachment as unresolved.
@@ -584,20 +593,30 @@ impl LibraryView {
                 .filter(|(_, _, pending)| *pending > 0)
                 .collect();
             for (i, (from, name, pending)) in sources.into_iter().enumerate() {
+                // #108 the button fits the 320 px Inspector: a long file name is shortened
+                // on it and given in full by its tooltip.
+                let short = if name.chars().count() > 22 {
+                    format!("{}…", name.chars().take(21).collect::<String>())
+                } else {
+                    name.clone()
+                };
                 panel = panel.child(
-                    button(
-                        ("ann-carry", i),
-                        format!("Copy {pending} annotation(s) from {name} (unresolved)"),
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, _, _| {
-                        if let Some(paper) = this.ann.history.paper() {
-                            this.ann_send(
-                                AnnotationRequest::CarryOver { from, to: target },
-                                AnnOp::RecordMany(paper),
-                            );
-                        }
-                    })),
+                    Button::new(("ann-carry", i), format!("Copy {pending} from {short}"))
+                        .tip(
+                            Tip::text(format!(
+                                "Copy {pending} annotation(s) from {name} (unresolved)"
+                            ))
+                            .describe("Copied as unresolved: place them in this PDF afterwards"),
+                        )
+                        .build()
+                        .on_click(cx.listener(move |this, _, _, _| {
+                            if let Some(paper) = this.ann.history.paper() {
+                                this.ann_send(
+                                    AnnotationRequest::CarryOver { from, to: target },
+                                    AnnOp::RecordMany(paper),
+                                );
+                            }
+                        })),
                 );
             }
         }
@@ -649,14 +668,17 @@ impl LibraryView {
                             div()
                                 .w(px(10.))
                                 .h(px(10.))
+                                .flex_none()
                                 .rounded_full()
                                 .bg(rgb(crate::annotations::rgb(a.color.as_deref()))),
                         )
-                        .child(hint(location))
+                        .child(hint(location).flex_none())
+                        // #108 the PDF's name wraps (never pushes the row's buttons out).
                         .when(names.len() > 1, |el| {
-                            el.child(hint(
-                                names.get(&a.attachment_id).cloned().unwrap_or_default(),
-                            ))
+                            el.child(
+                                hint(names.get(&a.attachment_id).cloned().unwrap_or_default())
+                                    .min_w_0(),
+                            )
                         })
                         .child(div().flex_1())
                         .when_some(self.editor.as_ref().map(|p| p.id), |el, paper| {

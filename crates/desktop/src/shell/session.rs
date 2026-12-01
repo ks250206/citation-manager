@@ -2,7 +2,8 @@
 //! tabs and back/forward history ([`SessionSnapshot`]), Recents, Favorites, the collapsed
 //! collections of the tree, the selection of each open list and the pane state.
 //!
-//! #93 adds each open list's scroll position (an index).
+//! #93 adds each open list's scroll position (an index), #108 the Inspector's collapsed
+//! sections (their names).
 //!
 //! Private UI state, never library data: IDs only (no titles or paths), written by the
 //! worker under the settings' private-file rules, left out of library backups. The one
@@ -210,6 +211,12 @@ pub struct UiSession {
     /// #93 the scroll position of open lists that are not at the top (omitted while none).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scroll: Vec<SavedScroll>,
+    /// #108 the Inspector's collapsed sections (omitted while they are the default).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::inspector::Sections::is_default"
+    )]
+    pub inspector: crate::inspector::Sections,
 }
 
 impl Default for UiSession {
@@ -224,6 +231,7 @@ impl Default for UiSession {
             panes: SavedPanes::default(),
             search_history: SearchHistory::default(),
             scroll: vec![],
+            inspector: Default::default(),
         }
     }
 }
@@ -376,6 +384,8 @@ pub struct RestoredSession {
     pub search_history: SearchHistory,
     /// #93 scroll positions of the lists that are open again.
     pub scroll: Vec<SavedScroll>,
+    /// #108 the Inspector's collapsed sections (kept as saved).
+    pub inspector: crate::inspector::Sections,
     pub notices: Vec<SessionNotice>,
 }
 
@@ -391,6 +401,7 @@ impl RestoredSession {
             panes: SavedPanes::default(),
             search_history: SearchHistory::default(),
             scroll: vec![],
+            inspector: Default::default(),
             notices: error.map(SessionNotice::Unreadable).into_iter().collect(),
         }
     }
@@ -471,6 +482,7 @@ pub fn restore(
         panes: session.panes,
         search_history: session.search_history.clone(),
         scroll,
+        inspector: session.inspector.clone(),
         notices,
     }
 }

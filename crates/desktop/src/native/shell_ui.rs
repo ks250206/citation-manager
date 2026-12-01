@@ -461,6 +461,18 @@ impl LibraryView {
         let active = self.shell.active().clone();
         if let Some(id) = self.shell.loads.resume(&active, editor) {
             self.show_paper(id, cx);
+            return;
+        }
+        // #108 a list whose selection moved on while those edits held their paper in the
+        // Inspector (`inspector::shown`) shows its selected paper now.
+        if self.shell.browsing()
+            && !self.dirty
+            && !self.inspector.new_form
+            && let [id] = self.library.selected_in_order().as_slice()
+            && editor.is_some_and(|e| e != *id)
+            && let Some(row) = self.library.papers.iter().find(|p| p.id == *id).cloned()
+        {
+            self.set_editor(Some(row), None, cx);
         }
     }
     /// `self.screen` follows the route, else the active tab (Settings sections, else the
@@ -1183,6 +1195,10 @@ impl LibraryView {
         self.shell.recents = recents;
         self.shell.collapsed.extend(restored.collapsed);
         self.shell.panes = restored.panes;
+        // #108 the Inspector's sections, unless the user already changed them.
+        if self.inspector.sections.is_default() {
+            self.inspector.sections = restored.inspector;
+        }
         // Searches run before the restore finished stay newest.
         let mut history = restored.search_history;
         for spec in self.find_search.history.entries().iter().rev() {
@@ -1313,6 +1329,7 @@ impl LibraryView {
             panes: self.shell.panes,
             search_history: self.find_search.history.clone(),
             scroll,
+            inspector: self.inspector.sections.clone(),
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).
@@ -2101,7 +2118,10 @@ impl LibraryView {
         // #93 icon-only actions whenever the main pane is narrow (a drawer Inspector, or
         // panes dragged wide), so the toolbar never clips.
         let narrow = matches!(self.current_layout(window).inspector, Inspector::Overlay(_))
-            || crate::list_layout::compact_toolbar(self.current_layout(window).main);
+            || crate::list_layout::compact_toolbar(
+                self.current_layout(window).main,
+                crate::commands::contextual_actions(self.action_context().group()).len(),
+            );
         let inspector_on = match self.current_layout(window).inspector {
             Inspector::Docked(_) => true,
             Inspector::Overlay(_) => self.shell.inspector_drawer,
@@ -2415,9 +2435,10 @@ impl LibraryView {
                             .icon(Icon::FileText)
                             .tip(Tip::text("Open the paper's page with this note selected"))
                             .build()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.settings.details_tab = "Notes".into();
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 this.shell_open(ObjectRef::Paper(paper), OpenMode::Reuse, cx);
+                                // #108 the Notes section of the paper's Inspector.
+                                this.inspector_show(crate::inspector::Section::Notes, window, cx);
                                 this.ann_request_selection(annotation);
                             })),
                     )

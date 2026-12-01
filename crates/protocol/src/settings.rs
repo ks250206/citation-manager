@@ -134,7 +134,7 @@ impl Default for Settings {
             columns: default_columns(),
             sort: LibrarySort::default(),
             navigation_width: 220,
-            details_width: 380,
+            details_width: 320,
             reading: false,
             details_tab: "Info".into(),
             vim: true,

@@ -271,3 +271,24 @@ the table otherwise, so this adds no binding. A focused splitter takes ←/→ (
 component). The resizing and column commands have no default key (palette and menus only).
 Design: [application-shell §20](application-shell.md); evidence:
 [ISSUE_93](../validation/ISSUE_93.md).
+
+## #108: the Inspector
+
+`commands::inspector` (additive provider) registers `paper.open_pdf` ("Open PDF", `OnePaper`:
+the Inspector's primary action; `verify` refuses it with `TargetChanged` when another paper is
+shown by the time it runs), the section commands `inspector.show_metadata`,
+`inspector.show_abstract`, `inspector.show_attachments`, `inspector.show_collections`,
+`inspector.show_tags`, `inspector.show_notes`, `inspector.show_related` (palette titles
+"Inspector: …"), `inspector.expand_all`, `inspector.collapse_all` and `inspector.sections` (the
+Inspector's "Sections ▾" menu), all `Ui` except Open PDF and all connected through one
+`inspector_command` arm of `dispatch`. Edit (`paper.open`, ↩ in the table) now starts an inline
+edit of the title instead of focusing the first form field; its availability and captured target
+are unchanged.
+
+No binding is added. Inside the Inspector's Details the M6-5 `Tree` context gives ↑/↓ between its
+values, section headings and buttons; ↩ / Space on a value or heading is GPUI's keyboard click.
+In an inline edit the existing bindings get one more meaning each: Tab / ⇧Tab (`NextField` /
+`PreviousField`) keep the value and edit the next / previous one, Esc (`focus.restore`) puts the
+value back and stays in the Inspector, and ↩ is the text field's own Submit. Outside an inline
+edit they behave as before. Design: [application-shell §21](application-shell.md); evidence:
+[ISSUE_108](../validation/ISSUE_108.md).
