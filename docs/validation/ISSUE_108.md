@@ -201,6 +201,15 @@ is open beside Library. Run with the committed code:
 | Esc, then Discard | "Metadata edits discarded"; the Inspector shows B | [55](ISSUE_108/55-discard-then-b-shown.png) |
 | Repeat, then Save | "Saved locally"; the Inspector shows B; `papers show` A has the 76,800-character abstract | [56](ISSUE_108/56-save-then-b-shown.png) |
 
+Then, with A's stored abstract now 76,800 characters, so any edit of A is too large to keep:
+
+| Step | Result | Screenshot |
+|---|---|---|
+| Library: A's year 2025 → 2026, ↩ | "Unsaved edits" banner; the status bar says the changes were not kept as a draft (before this run, the inline edit's status claimed "kept as a draft"; fixed) | [57](ISSUE_108/57-year-edit-not-kept.png) |
+| Switch to the Reading list tab (B selected) | A is held with its banner and the note | [58](ISSUE_108/58-held-again.png) |
+| Edit A's year back to 2025 in place | "No unsaved changes: the form matches the stored paper"; the Inspector shows B (no "Loading paper…") | [59](ISSUE_108/59-edited-back-b-shown.png) |
+| Library: C's year → 2022 (kept as a draft), select D, ⌘-click C | C's draft is restored ("Unsaved draft … restored"); the Inspector shows "2 papers selected" with "Unsaved drafts 1", not C alone | [62](ISSUE_108/62-c-has-kept-draft.png) [63](ISSUE_108/63-draft-paper-ctrl-clicked-keeps-summary.png) |
+
 ## Not verified here
 
 - macOS and a real GPU / display: only Linux under Xvfb with lavapipe.

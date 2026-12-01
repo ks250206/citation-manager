@@ -137,7 +137,9 @@ impl LibraryView {
             return;
         };
         self.inspector.value_focus[edit.field.index()].focus(window, cx);
-        if self.dirty {
+        // Only edits the store actually kept are a draft; edits #89 could not keep keep the
+        // form's own message (save or discard them).
+        if self.dirty && self.drafts.store.contains(edit.paper) && self.drafts.overflow.is_none() {
             self.status(
                 format!(
                     "{} kept as a draft — Review & save shows the change before saving",
