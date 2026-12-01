@@ -186,16 +186,36 @@ the previous page. Reproduced with the build before the fix (lib of the runs abo
 saved `page: 3` (p. 4); after `J J` (the viewer showed 6 / 6) and 3 s, `ui-session.json` still had
 `page: 3`.
 
-Fix: the viewer compares its derived view (page, zoom, rotation, page history) with the last one a
-save was scheduled for (`shell::pdf::SavedViewTracker`) on every drawn frame and schedules the usual
-600 ms debounced save only when it differs (scrolling within a page schedules nothing); the app's quit
-now writes a save still waiting for its delay and waits up to 180 ms for it (as for drafts). Test:
-`each_different_pdf_view_schedules_one_save_and_scrolling_within_a_page_none`.
+Fix (generalised after the second review round, below): every 250 ms the message pump compares a
+hash of the text `ui-session.json` would get now with the last one written or scheduled
+(`shell::session::SessionFingerprint`) and schedules the usual 600 ms debounced save when it differs;
+the app's quit writes a save still waiting for its delay, or a change the check has not seen yet, and
+waits up to 180 ms for it (as for drafts). The first fix (a PDF-only view comparison in the viewer) was
+replaced by this.
 
 With the fixed build (same library): `J J` → saved `page: 5` after 2 s; `+` twice → `Percent: 125`
 (33); then `K` and Ctrl+Q right after (inside the 600 ms delay) → the file had `page: 4`; on restart the
 tab showed 5 / 6 at 125 % (34). Wheel up eight steps → `page: 3`; Rotate → `turns: 1`, each within 2.5 s
 and without a tab switch.
+
+### Search edits and list sorts saved (PR #121 review, second round)
+
+The review found the same gap for Search tabs (typing a query, chips, moving the result cursor only
+repainted) and that a list sort equal to the global default was left out of the file, so after a
+restart such a list took whatever the default had become. Fix: the session fingerprint above covers
+every persisted value at once (tabs, PDF views, history, Recents, Favorites, tree, selections,
+scroll, panes, search history, Inspector sections, list sorts, search state), and each initialised
+list's sort is written as it is. Tests: `the_fingerprint_finds_a_change_to_every_persisted_value_once`
+(one change per persisted value is seen once, the same state not again),
+`a_list_sort_equal_to_the_default_is_still_written`. An idle window did not rewrite the file (mtime
+unchanged over 4 s).
+
+In the running app (same library, fixed build): on the Search tab the header query was replaced by
+"interphase" (35) and Ctrl+Q pressed about 1 s later; the file had `text: "interphase"` and after a
+restart the tab showed it with its results (36). The Library tab was sorted by Year while the Reading
+list (inactive) also had Year, so both equalled the default; the file now listed both sorts. After a
+restart the Library was sorted by Title first (the default became Title), then the Reading list was
+shown: it was still Year (37, top: Library by Title; below: Reading list by Year).
 
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 

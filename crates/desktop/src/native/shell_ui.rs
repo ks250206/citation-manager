@@ -22,6 +22,8 @@ use std::collections::HashSet;
 
 /// How long the session waits after the last change before it is saved.
 const SAVE_DELAY_MS: u64 = 600;
+/// #94 (PR #121 review) how often the session is compared with what was saved.
+const FINGERPRINT_EVERY_MS: u64 = 250;
 /// Extension kinds this build registers (none before M7).
 const EXTENSIONS: &[&str] = &[];
 
@@ -116,6 +118,9 @@ pub(super) struct ShellState {
     save_due: Option<u64>,
     /// #94 (PR #121 review) the last session save was answered (the quit hook waits for it).
     session_flushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// #94 (PR #121 review) what was last written or scheduled, and when to compare next.
+    fingerprint: crate::shell::session::SessionFingerprint,
+    next_fingerprint_ms: u64,
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
     pub(super) sync_editor: bool,
     /// Which paper load may still replace the details form, and the Paper tab waiting for
@@ -150,6 +155,8 @@ impl ShellState {
             restoring: Some(Restoring::default()),
             save_due: None,
             session_flushed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            fingerprint: Default::default(),
+            next_fingerprint_ms: 0,
             sync_editor: false,
             loads: PaperLoads::default(),
             nav_focus: cx.focus_handle(),
@@ -1058,6 +1065,7 @@ impl LibraryView {
             }
             ShellOp::SaveSession => {
                 let text = self.session_snapshot().to_text();
+                self.shell.fingerprint.record(&text);
                 let flushed = self.shell.session_flushed.clone();
                 flushed.store(false, std::sync::atomic::Ordering::Release);
                 client.save_session(
@@ -1326,6 +1334,8 @@ impl LibraryView {
         }
         // Restoring writes nothing: the session is saved only after the next change.
         self.shell.save_due = None;
+        let text = self.session_snapshot().to_text();
+        self.shell.fingerprint.record(&text);
     }
     fn notice_text(&self, notices: &[SessionNotice]) -> String {
         let mut dropped = 0;
@@ -1432,7 +1442,9 @@ impl LibraryView {
             let search = matches!(tab.object, ObjectRef::Search(_));
             let saved = SavedListView {
                 object: tab.object.clone(),
-                sort: view.sort.filter(|s| *s != self.settings.sort),
+                // PR #121 review: the list's own sort even when it equals the current
+                // default, so a later change of the default does not change this list.
+                sort: view.sort,
                 search: (search
                     && (!view.search.spec.is_empty()
                         || view.search.cursor.is_some()
@@ -1487,8 +1499,13 @@ impl LibraryView {
         cx.on_app_quit(|this, cx| {
             let executor = cx.background_executor().clone();
             let flushed = this.shell.session_flushed.clone();
-            if this.shell.save_due.take().is_some() && this.shell.restoring.is_none() {
-                this.shell_call(ShellOp::SaveSession);
+            // A save waiting for its delay, or a change the 250 ms check has not seen yet.
+            if this.shell.restoring.is_none() {
+                let text = this.session_snapshot().to_text();
+                let unseen = this.shell.fingerprint.changed(&text);
+                if this.shell.save_due.take().is_some() || unseen {
+                    this.shell_call(ShellOp::SaveSession);
+                }
             }
             async move {
                 let mut waited = 0;
@@ -1499,6 +1516,27 @@ impl LibraryView {
             }
         })
         .detach();
+    }
+    /// #94 (PR #121 review), from the message pump every 250 ms: if what the session file
+    /// would hold now differs from what was last written or scheduled (a search typed, a chip,
+    /// the result cursor, a PDF page or zoom, a list's scroll — any persisted value), schedule
+    /// the debounced save. Handlers no longer each have to remember to report their change.
+    pub(super) fn session_tick(&mut self) {
+        if self.shell.restoring.is_some() {
+            return;
+        }
+        let now = self.now_ms();
+        if now < self.shell.next_fingerprint_ms {
+            return;
+        }
+        self.shell.next_fingerprint_ms = now + FINGERPRINT_EVERY_MS;
+        let text = self.session_snapshot().to_text();
+        if self.shell.fingerprint.changed(&text) {
+            self.session_changed();
+        } else if self.shell.save_due.is_none() {
+            // The first check after a restore that wrote nothing (no file, unreadable file).
+            self.shell.fingerprint.record(&text);
+        }
     }
     /// Called from the message pump.
     pub(super) fn save_session_if_due(&mut self) {

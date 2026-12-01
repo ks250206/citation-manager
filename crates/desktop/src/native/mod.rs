@@ -580,6 +580,7 @@ impl LibraryView {
                         if view.toasts.expire(view.now_ms()) {
                             cx.notify();
                         }
+                        view.session_tick();
                         view.save_session_if_due();
                         view.search_tick(cx);
                         view.save_drafts_if_due();

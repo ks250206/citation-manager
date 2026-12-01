@@ -260,6 +260,45 @@ impl Default for UiSession {
     }
 }
 
+/// #94 (PR #121 review) what the session file would contain now, as a hash of its text, to
+/// find every change that is not saved yet. Each persisted value (tabs and their PDF views,
+/// history, Recents, Favorites, tree, selections, scroll, panes, search history, Inspector
+/// sections, list sorts and search state) is in [`UiSession::to_text`], so comparing the text
+/// the host would write with the last one written or scheduled catches a change to any of them
+/// without every handler having to report it. Scrolling or typing changes it many times; the
+/// host's debounce turns that into one write.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionFingerprint {
+    last: Option<u64>,
+}
+
+impl SessionFingerprint {
+    fn hash(text: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut h);
+        h.finish()
+    }
+    /// The text that is (or is about to be) on disk: a restored file, or one being written.
+    pub fn record(&mut self, text: &str) {
+        self.last = Some(Self::hash(text));
+    }
+    /// Whether `text` differs from the last recorded or changed text; it is recorded when it
+    /// does (the caller schedules one save for it). Nothing recorded yet counts as unchanged:
+    /// the window is still starting or restoring.
+    pub fn changed(&mut self, text: &str) -> bool {
+        let hash = Self::hash(text);
+        match self.last {
+            Some(last) if last == hash => false,
+            Some(_) => {
+                self.last = Some(hash);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 /// Why a saved session could not be read at all (the window starts at the Library).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {

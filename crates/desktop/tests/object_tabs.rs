@@ -7,7 +7,7 @@ use cm_desktop::shell::{
     Kind, ObjectRef, OpenMode, PdfRef, RestoreNotice, Scope, TabView, Workspace,
     pdf::{
         FocusMode, MAX_PAGE_HISTORY, MAX_SAVED_PAGE, OutlineRow, PageHistory, PdfView, PdfZoom,
-        SavedViewTracker, current_section, renders,
+        current_section, renders,
     },
     session::{SavedListView, UiSession, restore_text},
 };
@@ -445,42 +445,159 @@ fn open_lists_and_searches_save_their_sort_and_query_and_restore_them() {
 }
 
 #[test]
-fn each_different_pdf_view_schedules_one_save_and_scrolling_within_a_page_none() {
-    // PR #121 review: page turns, scrolling to another page, zoom, rotation and page-history
-    // steps must reach the saved session even when the tab is never left.
-    let opened = PdfView {
-        page: 4,
+fn the_fingerprint_finds_a_change_to_every_persisted_value_once() {
+    // PR #121 review: a change to any value the session file holds must schedule a save, also
+    // when its handler does not report it (typing a search, a chip, the result cursor, a PDF
+    // page or zoom, ...). The host compares the text it would write with the last one.
+    use cm_desktop::shell::session::{
+        Favorites, SavedPanes, SavedScroll, SavedSelection, SessionFingerprint,
+    };
+    let mut session = UiSession::default();
+    let mut fp = SessionFingerprint::default();
+    // Nothing recorded yet (still restoring): never a change.
+    assert!(!fp.changed(&session.to_text()));
+    fp.record(&session.to_text());
+    assert!(!fp.changed(&session.to_text()));
+    let mut w = Workspace::default();
+    let pdf_tab = w.open(ObjectRef::Pdf(pdf(1, 1)), OpenMode::Reuse).unwrap();
+    let search = ObjectRef::Search(Scope::Library);
+    type Change = Box<dyn Fn(&mut UiSession)>;
+    let mut steps: Vec<(&str, Change)> = vec![];
+    let snapshot = w.snapshot();
+    steps.push((
+        "tabs and history",
+        Box::new(move |s| s.workspace = snapshot.clone()),
+    ));
+    let mut paged = w.clone();
+    paged.set_view(pdf_tab, at_page(6)).unwrap();
+    let paged = paged.snapshot();
+    steps.push(("PDF page", Box::new(move |s| s.workspace = paged.clone())));
+    let mut zoomed = w.clone();
+    zoomed
+        .set_view(
+            pdf_tab,
+            TabView {
+                pdf: Some(PdfView {
+                    page: 6,
+                    zoom: PdfZoom::Percent(125),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+    let zoomed = zoomed.snapshot();
+    steps.push(("PDF zoom", Box::new(move |s| s.workspace = zoomed.clone())));
+    steps.push((
+        "Recents",
+        Box::new(|s| {
+            s.recents.record(&ObjectRef::Paper(paper(2)));
+        }),
+    ));
+    steps.push((
+        "Favorites",
+        Box::new(|s| {
+            let mut f = Favorites::default();
+            f.add(&ObjectRef::Paper(paper(3))).unwrap();
+            s.favorites = f;
+        }),
+    ));
+    steps.push((
+        "tree",
+        Box::new(|s| s.collapsed = vec![cm_protocol::domain::CollectionId(Uuid::from_u128(9))]),
+    ));
+    steps.push((
+        "selection",
+        Box::new(|s| {
+            s.selections = vec![SavedSelection {
+                object: ObjectRef::List(Scope::Library),
+                papers: vec![paper(4)],
+            }]
+        }),
+    ));
+    steps.push((
+        "list scroll",
+        Box::new(|s| {
+            s.scroll = vec![SavedScroll {
+                object: ObjectRef::List(Scope::Library),
+                row: 40,
+            }]
+        }),
+    ));
+    steps.push((
+        "panes",
+        Box::new(|s| {
+            s.panes = SavedPanes {
+                navigation_open: false,
+                inspector_open: true,
+            }
+        }),
+    ));
+    steps.push((
+        "search history",
+        Box::new(|s| s.search_history.record(&SearchSpec::text("interphase"))),
+    ));
+    steps.push((
+        "Inspector sections",
+        Box::new(|s| {
+            s.inspector.toggle(cm_desktop::inspector::Section::Metadata);
+        }),
+    ));
+    let by_year = LibrarySort {
+        field: SortField::Year,
+        direction: SortDirection::Asc,
+    };
+    let s2 = search.clone();
+    steps.push((
+        "list sort",
+        Box::new(move |s| {
+            s.views = vec![SavedListView {
+                object: s2.clone(),
+                sort: Some(by_year),
+                search: None,
+                confirmed: false,
+            }]
+        }),
+    ));
+    for (text, cursor) in [("i", None), ("im", None), ("imp", Some(1u128))] {
+        let s3 = search.clone();
+        steps.push((
+            "search typed / cursor",
+            Box::new(move |s| {
+                s.views = vec![SavedListView {
+                    object: s3.clone(),
+                    sort: Some(by_year),
+                    search: Some(SearchViewState {
+                        spec: SearchSpec::text(text),
+                        cursor: cursor
+                            .map(|n| cm_desktop::search::unified::RowKey::Paper(paper(n))),
+                        ..Default::default()
+                    }),
+                    confirmed: false,
+                }]
+            }),
+        ));
+    }
+    for (name, change) in &steps {
+        change(&mut session);
+        assert!(fp.changed(&session.to_text()), "{name} was not seen");
+        // Once seen (a save is scheduled), the same state is not a new change.
+        assert!(!fp.changed(&session.to_text()), "{name} seen twice");
+    }
+}
+
+#[test]
+fn a_list_sort_equal_to_the_default_is_still_written() {
+    // PR #121 review: "equal to the global default" is not "unset", or a later change of the
+    // default would change this list after a restart.
+    let session = UiSession {
+        views: vec![SavedListView {
+            object: ObjectRef::List(Scope::Trash),
+            sort: Some(LibrarySort::default()),
+            search: None,
+            confirmed: false,
+        }],
         ..Default::default()
     };
-    let mut tracker = SavedViewTracker::new(opened.clone());
-    // The view it was opened with (restored) is already saved.
-    assert!(!tracker.changed(&opened));
-    // Scrolled to page 6: one save; the frames that follow on the same page: none.
-    let scrolled = PdfView {
-        page: 5,
-        ..opened.clone()
-    };
-    assert!(tracker.changed(&scrolled));
-    assert!(!tracker.changed(&scrolled));
-    assert!(!tracker.changed(&scrolled));
-    let zoomed = PdfView {
-        zoom: PdfZoom::Percent(150),
-        ..scrolled.clone()
-    };
-    assert!(tracker.changed(&zoomed));
-    let fit = PdfView {
-        zoom: PdfZoom::FitPage,
-        ..zoomed.clone()
-    };
-    assert!(tracker.changed(&fit));
-    let rotated = PdfView {
-        turns: 1,
-        ..fit.clone()
-    };
-    assert!(tracker.changed(&rotated));
-    let mut stepped = rotated.clone();
-    stepped.history.record(5, 9);
-    stepped.page = 9;
-    assert!(tracker.changed(&stepped));
-    assert!(!tracker.changed(&stepped));
+    let parsed = UiSession::parse(&session.to_text()).unwrap();
+    assert_eq!(parsed.views[0].sort, Some(LibrarySort::default()));
 }

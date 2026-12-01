@@ -35,8 +35,6 @@ pub(super) struct Viewer {
     /// #94 the render that also asks for the document outline (one per document and session;
     /// asked again if that render is cancelled or fails).
     outline_key: Option<RenderKey>,
-    /// #94 (PR #121 review) the view a session save was last scheduled for.
-    saved: crate::shell::pdf::SavedViewTracker,
     page_count: Option<u32>,
     /// Crop box and the page's own rotation, from the first render of each page.
     geometry: HashMap<u32, (Rect, Rotation)>,
@@ -82,14 +80,12 @@ impl Viewer {
             PdfZoom::FitPage => ZoomMode::FitPage,
             PdfZoom::Percent(_) => ZoomMode::Scale(view.zoom.scale().unwrap_or(1.0)),
         };
-        let saved = crate::shell::pdf::SavedViewTracker::new(view.clone());
         Self {
             attachment,
             tab,
             history: view.history,
             restore_page: (view.page > 0).then_some(view.page),
             outline_key: None,
-            saved,
             page_count: None,
             geometry: HashMap::new(),
             chars: HashMap::new(),
@@ -739,16 +735,6 @@ impl LibraryView {
                 // The page counter and toolbar were computed from the old offset; repaint once.
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
-        }
-        // #94 (PR #121 review) a different page, zoom, rotation or page history (scrolling,
-        // page turns, zoom / fit / rotate, Back / Forward) schedules one debounced session
-        // save, so quitting without leaving the tab keeps where the reader was. A scroll
-        // within the same page changes nothing here.
-        if let Some(v) = &mut self.viewer
-            && v.page_count.is_some()
-        {
-            let now = v.view();
-            jumped |= v.saved.changed(&now);
         }
         if jumped {
             self.session_changed();
