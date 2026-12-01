@@ -114,6 +114,8 @@ pub(super) struct ShellState {
     notes: HashMap<PaperId, Vec<Annotation>>,
     pub(super) restoring: Option<Restoring>,
     save_due: Option<u64>,
+    /// #94 (PR #121 review) the last session save was answered (the quit hook waits for it).
+    session_flushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
     pub(super) sync_editor: bool,
     /// Which paper load may still replace the details form, and the Paper tab waiting for
@@ -147,6 +149,7 @@ impl ShellState {
             notes: HashMap::new(),
             restoring: Some(Restoring::default()),
             save_due: None,
+            session_flushed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
             sync_editor: false,
             loads: PaperLoads::default(),
             nav_focus: cx.focus_handle(),
@@ -1055,7 +1058,16 @@ impl LibraryView {
             }
             ShellOp::SaveSession => {
                 let text = self.session_snapshot().to_text();
-                client.save_session(text, Box::new(move |r| send(ShellReply::Saved(r))))
+                let flushed = self.shell.session_flushed.clone();
+                flushed.store(false, std::sync::atomic::Ordering::Release);
+                client.save_session(
+                    text,
+                    Box::new(move |r| {
+                        // Set on the reply thread: the quit hook cannot wait for the pump.
+                        flushed.store(true, std::sync::atomic::Ordering::Release);
+                        send(ShellReply::Saved(r))
+                    }),
+                )
             }
             ShellOp::Paper(id) => client.submit(
                 LibraryRequest::Get(id),
@@ -1467,6 +1479,26 @@ impl LibraryView {
             return;
         }
         self.shell.save_due = Some(self.now_ms() + SAVE_DELAY_MS);
+    }
+    /// #94 (PR #121 review) a session save still waiting for its delay (a PDF page or zoom
+    /// changed just before) is written when the app quits; the quit waits briefly for it, as
+    /// for drafts. Nothing is written while the restore is still running.
+    pub(super) fn start_session_flush(&mut self, cx: &mut Context<Self>) {
+        cx.on_app_quit(|this, cx| {
+            let executor = cx.background_executor().clone();
+            let flushed = this.shell.session_flushed.clone();
+            if this.shell.save_due.take().is_some() && this.shell.restoring.is_none() {
+                this.shell_call(ShellOp::SaveSession);
+            }
+            async move {
+                let mut waited = 0;
+                while !flushed.load(std::sync::atomic::Ordering::Acquire) && waited < 180 {
+                    executor.timer(Duration::from_millis(10)).await;
+                    waited += 10;
+                }
+            }
+        })
+        .detach();
     }
     /// Called from the message pump.
     pub(super) fn save_session_if_due(&mut self) {

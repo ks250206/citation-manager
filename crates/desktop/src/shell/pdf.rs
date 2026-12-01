@@ -161,6 +161,31 @@ impl PdfView {
     }
 }
 
+/// The last PDF view the session save was scheduled for (PR #121 review): scrolling, page
+/// turns, zoom, rotation and page-history steps change the view while the tab stays shown,
+/// and each *different* view (not each scrolled pixel) schedules one debounced save, so a quit
+/// without a tab switch still restores the page and zoom the reader left.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedViewTracker {
+    last: PdfView,
+}
+
+impl SavedViewTracker {
+    /// Start from the view the tab was restored or opened with (already saved).
+    pub fn new(view: PdfView) -> Self {
+        Self { last: view }
+    }
+    /// Whether `now` differs from the last view a save was scheduled for; it becomes that
+    /// view when it does.
+    pub fn changed(&mut self, now: &PdfView) -> bool {
+        if self.last == *now {
+            return false;
+        }
+        self.last = now.clone();
+        true
+    }
+}
+
 /// Focus mode (ADR §9): while on, a PDF tab hides every pane that is not the PDF (navigation,
 /// outline, annotation sidebar). It belongs to the tab it was turned on in and ends when
 /// another tab becomes active; it is never saved and never changes the saved pane state

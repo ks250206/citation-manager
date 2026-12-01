@@ -178,6 +178,25 @@ shared-cancellation bug fixed in 17b78fb.
 - 09–10, 20, and the harness run (5 PDF tabs): several PDFs open at once, each with its own page.
 - 12–13: the Reading list tab kept "Year, oldest first" while the Library tab was sorted by Title.
 
+### PDF view saved without leaving the tab (PR #121 review)
+
+The review found that scrolling, page turns, zoom and rotation inside a shown PDF tab never scheduled
+a session save (only tab changes and recorded jumps did), so quitting without switching tabs restored
+the previous page. Reproduced with the build before the fix (lib of the runs above, garnet tab):
+saved `page: 3` (p. 4); after `J J` (the viewer showed 6 / 6) and 3 s, `ui-session.json` still had
+`page: 3`.
+
+Fix: the viewer compares its derived view (page, zoom, rotation, page history) with the last one a
+save was scheduled for (`shell::pdf::SavedViewTracker`) on every drawn frame and schedules the usual
+600 ms debounced save only when it differs (scrolling within a page schedules nothing); the app's quit
+now writes a save still waiting for its delay and waits up to 180 ms for it (as for drafts). Test:
+`each_different_pdf_view_schedules_one_save_and_scrolling_within_a_page_none`.
+
+With the fixed build (same library): `J J` → saved `page: 5` after 2 s; `+` twice → `Percent: 125`
+(33); then `K` and Ctrl+Q right after (inside the 600 ms delay) → the file had `page: 4`; on restart the
+tab showed 5 / 6 at 125 % (34). Wheel up eight steps → `page: 3`; Rotate → `turns: 1`, each within 2.5 s
+and without a tab switch.
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI

@@ -551,6 +551,7 @@ impl LibraryView {
         view.shell_call(shell_ui::ShellOp::LoadSession);
         // #89 the unsaved drafts from the private ui-drafts.json (reads only).
         view.start_drafts(cx);
+        view.start_session_flush(cx);
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()

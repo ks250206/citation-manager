@@ -7,7 +7,7 @@ use cm_desktop::shell::{
     Kind, ObjectRef, OpenMode, PdfRef, RestoreNotice, Scope, TabView, Workspace,
     pdf::{
         FocusMode, MAX_PAGE_HISTORY, MAX_SAVED_PAGE, OutlineRow, PageHistory, PdfView, PdfZoom,
-        current_section, renders,
+        SavedViewTracker, current_section, renders,
     },
     session::{SavedListView, UiSession, restore_text},
 };
@@ -442,4 +442,45 @@ fn open_lists_and_searches_save_their_sort_and_query_and_restore_them() {
     assert!(parsed.views[0].search.is_none());
     // Nothing is written while no list has its own sort or query.
     assert!(!UiSession::default().to_text().contains("views"));
+}
+
+#[test]
+fn each_different_pdf_view_schedules_one_save_and_scrolling_within_a_page_none() {
+    // PR #121 review: page turns, scrolling to another page, zoom, rotation and page-history
+    // steps must reach the saved session even when the tab is never left.
+    let opened = PdfView {
+        page: 4,
+        ..Default::default()
+    };
+    let mut tracker = SavedViewTracker::new(opened.clone());
+    // The view it was opened with (restored) is already saved.
+    assert!(!tracker.changed(&opened));
+    // Scrolled to page 6: one save; the frames that follow on the same page: none.
+    let scrolled = PdfView {
+        page: 5,
+        ..opened.clone()
+    };
+    assert!(tracker.changed(&scrolled));
+    assert!(!tracker.changed(&scrolled));
+    assert!(!tracker.changed(&scrolled));
+    let zoomed = PdfView {
+        zoom: PdfZoom::Percent(150),
+        ..scrolled.clone()
+    };
+    assert!(tracker.changed(&zoomed));
+    let fit = PdfView {
+        zoom: PdfZoom::FitPage,
+        ..zoomed.clone()
+    };
+    assert!(tracker.changed(&fit));
+    let rotated = PdfView {
+        turns: 1,
+        ..fit.clone()
+    };
+    assert!(tracker.changed(&rotated));
+    let mut stepped = rotated.clone();
+    stepped.history.record(5, 9);
+    stepped.page = 9;
+    assert!(tracker.changed(&stepped));
+    assert!(!tracker.changed(&stepped));
 }
