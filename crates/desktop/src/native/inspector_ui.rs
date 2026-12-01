@@ -54,18 +54,24 @@ fn section_child(section: Section) -> usize {
 impl LibraryView {
     // ---- state -----------------------------------------------------------------------
 
-    /// What the Details view shows. A Paper tab (`full`) always shows its paper.
-    pub(super) fn inspector_mode(&self, full: bool) -> Mode {
-        let open = self.editor.as_ref().map(|p| p.id);
-        if full {
-            return open.map_or(Mode::Loading, Mode::One);
-        }
+    /// What the Details view shows (`inspector::shown`). A Paper tab always shows its paper;
+    /// the expanded (reading-layout) Inspector of a List or Search tab is still that tab's
+    /// Inspector, whatever its width (a new paper's form, several selected papers and nothing
+    /// selected keep their own states).
+    pub(super) fn inspector_mode(&self) -> Mode {
+        let paper_tab = self.shell.route.is_none()
+            && matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_));
         let selected = if self.shell.browsing() {
             self.library.selected_in_order()
         } else {
             Vec::new()
         };
-        model::mode(&selected, open, self.inspector.new_form)
+        model::shown(
+            paper_tab,
+            &selected,
+            self.editor.as_ref().map(|p| p.id),
+            self.inspector.new_form,
+        )
     }
     fn form_value(&self, field: Field, cx: &App) -> String {
         self.fields[field.index()].read(cx).content.to_string()
@@ -332,8 +338,8 @@ impl LibraryView {
     // ---- drawing -----------------------------------------------------------------------
 
     /// The Details content of the Inspector (or of a Paper tab when `full`).
-    pub(super) fn inspector_details(&mut self, full: bool, cx: &mut Context<Self>) -> AnyElement {
-        match self.inspector_mode(full) {
+    pub(super) fn inspector_details(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        match self.inspector_mode() {
             Mode::Empty => self.inspector_empty().into_any_element(),
             Mode::Loading => div()
                 .flex_1()
@@ -348,7 +354,7 @@ impl LibraryView {
                 .into_any_element(),
             Mode::Several(n) => self.inspector_several(n, cx).into_any_element(),
             Mode::One(paper) => match self.editor.clone().filter(|p| p.id == paper) {
-                Some(paper) => self.inspector_one(&paper, full, cx).into_any_element(),
+                Some(paper) => self.inspector_one(&paper, cx).into_any_element(),
                 None => div()
                     .flex_1()
                     .child(loading_state("inspector-loading", "Loading paper…"))
