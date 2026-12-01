@@ -292,3 +292,31 @@ In an inline edit the existing bindings get one more meaning each: Tab / ⇧Tab 
 value back and stays in the Inspector, and ↩ is the text field's own Submit. Outside an inline
 edit they behave as before. Design: [application-shell §21](application-shell.md); evidence:
 [ISSUE_108](../validation/ISSUE_108.md).
+
+## #94: PDF tabs, page history and Focus mode
+
+`commands::pdf` (the #21 provider) registers four more PDF commands, all `Pdf` (a PDF tab shown,
+its paper loaded) and connected through `dispatch`: `pdf.page_back` ("Previous Location in PDF")
+and `pdf.page_forward` ("Next Location in PDF") — the PDF tab's own page history, which records
+jumps (outline, page field, first / last page, vim `gg` / `G`, search hits, find matches,
+annotations, links) but not paging or scrolling — `pdf.toggle_outline` ("Show / Hide Outline")
+and `pdf.focus_mode` ("Focus Mode": only the PDF; saved panes untouched).
+
+Fixed bindings appended to `ui::shortcuts::FIXED` after the #93 list forms: **⌥← / ⌥→**
+(`Alt+Left` / `Alt+Right`, Alt off macOS too) in the `PdfViewer` context for the page history
+(application-shell §6.4; ⌘[ / ⌘] stay the app-wide history in `Library`), and **⇧⌘↩**
+(`Cmd+Shift+Enter`, Ctrl+Shift+Enter off macOS) in `Library` for Focus mode. None of these keys
+was bound before in any context (⌘↩ in `PaperTable` is Open in Tab; the PDF Vim handler ignores
+keys with Alt). `components::bindings_table_registers_exactly_the_keys_the_host_bound_before`
+checks the new slice.
+
+The PDF commands that used to switch the Inspector to its PDF view (`pdf.next_page` …
+`pdf.find`, `pdf.zoom_*`, `pdf.add_note`) now act on the active PDF tab, or open the open paper's
+chosen PDF in its tab first; `pdf.first_page` / `pdf.last_page` are page-history jumps.
+`pdf.show_annotations` in a PDF tab shows its annotation sidebar instead of going to the list.
+`paper.open_pdf` opens the PDF tab, or the paper's Paper tab saying that no PDF is attached.
+A double click on a list row (no key) does the same as `paper.open_pdf` for that paper. The PDF
+toolbar's Copy button moved to the floating toolbar at a text selection, which shows the
+`Group::PdfText` contextual actions (Highlight / Add note / Copy) and Cite from the registry.
+Design: [application-shell §22](application-shell.md); evidence:
+[ISSUE_94](../validation/ISSUE_94.md).

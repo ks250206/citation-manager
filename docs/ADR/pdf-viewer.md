@@ -15,6 +15,13 @@ Status: accepted for #17. Builds on #11 (PDFium worker), #15 (Details › PDF sl
   `Cancellation` is bridged to the PDF worker's cooperative cancellation.
 - Zoom is bounded (`0.1..=8` px/pt, device scale included) before any work; the PDF worker's
   existing 4 MP/8192 px bitmap limit still applies (`RenderFailure::TooLarge`).
+- #94 (M6-11): the viewer draws in the PDF object tab instead of the Details › PDF slot (one
+  viewer, for the active PDF tab; see application-shell §22). `RenderRequest::outline` (additive,
+  `#[serde(default)]` on the wire) also reads the document's bookmarks with that page:
+  `RenderedPage::outline` carries them flattened (`OutlineItem { title, depth, page }`, at most
+  2,000 entries, depth 16, 300-character titles), read by a separate `cm_pdf` `Operation::Outline`
+  on the same serial worker with its own cancellation token (a ticket cancels its token when it
+  is dropped, so it cannot share the page's).
 
 ## Viewer state (`desktop::pdf_viewer`, framework-free)
 
