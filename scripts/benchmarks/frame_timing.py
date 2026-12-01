@@ -24,6 +24,15 @@ counted as measured). Results go to target/frame-timing-benchmark/<NAME>.
 next page prefetched) and `list_to_end` (vim `G` repeatedly until all papers are loaded), plus
 `list_compact` / `list_cards` (the same wheel scrolling in the other two list forms).
 `--list-only` stops after the list phases (no PDF needed beyond the seeded corpus).
+
+#94 (M6-11) the PDF opens in its own tab (no longer in the Inspector): the reading layout that
+`Expand` gave is Focus mode (Ctrl/⌘+Shift+Return), and the page field moved accordingly. After
+the PDF phases, `pdf_tabs_open` opens `--tabs - 1` more corpus PDFs through their `paper://`
+links (each in its own PDF tab) and `tab_switch` cycles through every tab with Ctrl+Tab
+(`tab_switch` span: input → first frame of the new tab; a PDF tab's pages are rendered again
+when it is shown, `pdf_first_page`). The GUI and its papersd are sampled with `ps` (the #30 /
+M6-2 method) throughout; `rss.json` has the RSS after one PDF, after all PDF tabs, and after
+the switches.
 """
 import argparse
 import ctypes
@@ -60,9 +69,8 @@ LIST_FORMS = {'table': '1', 'compact': '2', 'cards': '3'}
 # #93 continuous scrolling: wheel ticks per burst and `G` presses to reach the end of 10k rows.
 FAR_WHEEL_TICKS = 300
 END_PRESSES = 120
-EXPAND = (-51, 73)
-PDF_PAGE = (500, 520)  # page column after Expand
-PAGE_FIELD = (73, 297)  # the viewer toolbar's page number field after Expand
+PDF_PAGE = (500, 520)  # page column of the PDF tab in Focus mode
+PAGE_FIELD = (72, 123)  # #94 the PDF tab's page number field in Focus mode
 PALETTE_FIRST = (0.5, 147)  # first Command Palette row (centred overlay)
 # Far jumps through the page field: mostly pages outside the render cache and prefetch.
 JUMPS = (10, 20, 5, 15, 1, 12, 18, 3)
@@ -187,6 +195,12 @@ class X11:
     def primary_alt(self, key):
         self.key(f'ctrl+alt+{key}')
 
+    def primary_shift(self, key):
+        self.key(f'ctrl+shift+{key}')
+
+    def next_tab(self):
+        self.key('ctrl+Tab')
+
     def type(self, text):
         subprocess.run(['xdotool', 'type', '--delay', '30', text], check=True)
 
@@ -209,7 +223,7 @@ class Quartz:
                  **{'9': 25, '7': 26, '8': 28, '0': 29, 'o': 31, 'u': 32, 'i': 34, 'p': 35, 'l': 37,
                     'j': 38, 'k': 40, ';': 41, '/': 44, 'n': 45, 'm': 46, '.': 47, ' ': 49})
     SHIFTED = {':': ';'}
-    SHIFT, COMMAND, ALT = 0x20000, 0x100000, 0x80000
+    SHIFT, CONTROL, COMMAND, ALT = 0x20000, 0x40000, 0x100000, 0x80000
 
     class Point(ctypes.Structure):
         _fields_ = [('x', ctypes.c_double), ('y', ctypes.c_double)]
@@ -320,6 +334,8 @@ class Quartz:
         character set explicitly (an event's characters are otherwise fixed at creation)."""
         if char == 'Return':
             code, text = 36, '\r'
+        elif char == 'Tab':
+            code, text = 48, '\t'
         else:
             base = self.SHIFTED.get(char, char.lower())
             code, text = self.CODES[base], char
@@ -344,6 +360,13 @@ class Quartz:
 
     def primary_alt(self, key):
         self._stroke(key, self.COMMAND | self.ALT)
+
+    def primary_shift(self, key):
+        self._stroke(key, self.COMMAND | self.SHIFT)
+
+    def next_tab(self):
+        # ⌃Tab on macOS too (ADR §7), not ⌘Tab (the system app switcher).
+        self._stroke('Tab', self.CONTROL)
 
     def type(self, text):
         for char in text:
@@ -422,6 +445,15 @@ def prepare_library(out, args, env):
     return bin_dir, library
 
 
+def pdf_link(seed, k, papers, pdfs):
+    """`paper://` link to page 1 of corpus PDF `k` (its owner as `representative_seed::pdf_owner`
+    places it; paper IDs are `(1 << 96) | (index + 1)`)."""
+    step = max(1, papers // max(1, pdfs))
+    owner = k * step + k % step
+    paper = uuid.UUID(int=(1 << 96) | (owner + 1))
+    return f"paper://{paper}/attachment/{seed['attachments'][k]}/page/1"
+
+
 def build_gui():
     return rep.build(['-p', 'cm-daemon', '--bin', 'citation-manager', '--features', 'desktop-bootstrap'],
                      'citation-manager')
@@ -453,7 +485,30 @@ class ListOnlyDone(Exception):
     """`--list-only`: the list phases are done; the GUI was asked to quit."""
 
 
-def drive(bin_dir, library, out, link, settle_s, list_only=False):
+def open_link(driver, frames_path, link, entry):
+    """Open a `paper://` link with the palette (Return, else a click on its first row) and
+    wait for the PDF's first page; records the input time and whether the page was seen."""
+    driver.clipboard(link)
+    driver.primary('k')
+    time.sleep(1)
+    driver.type('Open paper:// Link')
+    time.sleep(1)
+    # Return runs the highlighted command. On the macOS runner a posted Return did not
+    # reach the palette, so fall back to clicking the first row; the input time is the
+    # step that actually opened the PDF.
+    for method in ('return', 'click'):
+        entry['input_unix'], entry['input_method'] = time.time(), method
+        if method == 'return':
+            driver.key('Return')
+        else:
+            driver.click(PALETTE_FIRST)
+        entry['first_page_seen'] = wait_span(frames_path, 'pdf_first_page', entry['input_unix'],
+                                             60 if method == 'click' else 15)
+        if entry['first_page_seen']:
+            return
+
+
+def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), library_path=None):
     frames_path = out / 'frames.json'
     runtime = Path(tempfile.mkdtemp(prefix='cmf-', dir='/tmp'))
     env = dict(os.environ, CM_FRAME_TIMING=str(frames_path), ZED_MEASUREMENTS='1', XDG_RUNTIME_DIR=str(runtime))
@@ -480,6 +535,29 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False):
     phases = {}
     notes = []
     driver = None
+    # #94 the GUI and the papersd it starts, sampled with `ps` (the #30 / M6-2 method).
+    daemon_pid = {}
+
+    def pids():
+        found = dict(gui=gui.pid)
+        if 'papersd' not in daemon_pid and library_path is not None:
+            listing = rep.capture(['pgrep', '-f', f'papersd --library {library_path}'])
+            if listing:
+                daemon_pid['papersd'] = int(listing.split()[0])
+        found.update(daemon_pid)
+        return found
+
+    sampler = rep.Sampler(pids, 0.5)
+    sampler.__enter__()
+    rss = {}
+
+    def rss_now(name):
+        time.sleep(3)  # settle: renders and texture uploads of the step are done
+        last = {k: sampler.last(k) for k in ('gui', 'papersd')}
+        rss[name] = dict(t_unix=time.time(), **{f'{k}_rss_mib': (v['rss_kib'] / 1024 if v else None)
+                                                for k, v in last.items()})
+        values = [v for v in rss[name].values() if isinstance(v, float)]
+        rss[name]['total_rss_mib'] = sum(values) if len(values) == 2 else None
 
     @contextmanager
     def phase(name, expect=None, tail_s=1.5):
@@ -542,30 +620,16 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False):
             except subprocess.TimeoutExpired:
                 notes.append('quit shortcut did not end the GUI; terminated')
             raise ListOnlyDone
+        rss_now('list_idle')
         with phase('pdf_open', expect='pdf_first_page', tail_s=1) as entry:
-            driver.clipboard(link)
             driver.click(LIST_CENTER)  # focus the table so the palette shortcut is in scope
             time.sleep(0.5)
-            driver.primary('k')
-            time.sleep(1)
-            driver.type('Open paper:// Link')
-            time.sleep(1)
-            # Return runs the highlighted command. On the macOS runner a posted Return did not
-            # reach the palette, so fall back to clicking the first row; the input time is the
-            # step that actually opened the PDF.
-            for method in ('return', 'click'):
-                entry['input_unix'], entry['input_method'] = time.time(), method
-                if method == 'return':
-                    driver.key('Return')
-                else:
-                    driver.click(PALETTE_FIRST)
-                entry['first_page_seen'] = wait_span(frames_path, 'pdf_first_page', entry['input_unix'],
-                                                     60 if method == 'click' else 15)
-                if entry['first_page_seen']:
-                    break
+            open_link(driver, frames_path, link, entry)
         time.sleep(2)
         driver.screenshot(out / 'shot-pdf-open.png')
-        driver.click(EXPAND)  # the reading layout: a wide page column, larger bitmaps
+        rss_now('one_pdf_tab')
+        # #94 Focus mode: the PDF tab's page column across the window (what Expand did).
+        driver.primary_shift('Return')
         time.sleep(3)
         driver.screenshot(out / 'shot-pdf-expanded.png')
         driver.click(PDF_PAGE)  # focus the page column for the vim J/K/j/k keys
@@ -592,6 +656,25 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False):
             driver.key('j', 60, 50)
             driver.key('k', 60, 50)
         driver.screenshot(out / 'shot-pdf-end.png')
+        rss_now('one_pdf_tab_paged')
+        if links:
+            # #94 more PDF tabs; only the active one renders, the others keep their state.
+            with phase('pdf_tabs_open', expect='pdf_first_page', tail_s=1) as entry:
+                entry['opened'] = []
+                for extra in links:
+                    step = {}
+                    open_link(driver, frames_path, extra, step)
+                    entry['opened'].append(step)
+                    time.sleep(1.5)
+            driver.screenshot(out / 'shot-pdf-tabs.png')
+            rss_now('pdf_tabs_open')
+            with phase('tab_switch', expect='tab_switch', tail_s=2) as entry:
+                entry['switches'] = 2 * (len(links) + 2)
+                for _ in range(entry['switches']):
+                    driver.next_tab()
+                    time.sleep(1.5)
+            driver.screenshot(out / 'shot-tab-switch.png')
+            rss_now('after_tab_switches')
         with phase('idle', tail_s=0):
             time.sleep(5)
         driver.primary('q')  # Quit: the app writes the recorder file once more on exit
@@ -604,6 +687,7 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False):
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         notes.append(f'driver error: {error!r}')
     finally:
+        sampler.__exit__(None, None, None)
         if gui.poll() is None:
             gui.terminate()
             try:
@@ -614,8 +698,11 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False):
         reader.join(10)
         log.close()
         shutil.rmtree(runtime, ignore_errors=True)
+    (out / 'rss.json').write_text(json.dumps(dict(
+        method='ps RSS of the GUI and of the papersd it started, 0.5 s samples, last sample 3 s after '
+               'each step (#30 / M6-2)', steps=rss, samples=sampler.samples), indent=2) + '\n')
     return dict(started_unix=started, phases=phases, notes=notes, exit_code=gui.returncode,
-                driver=getattr(driver, 'name', None)), gpui
+                driver=getattr(driver, 'name', None), rss=rss), gpui
 
 
 def main():
@@ -630,6 +717,8 @@ def main():
     parser.add_argument('--xvfb', action='store_true', help='Linux: run on a private Xvfb 1400x900x24')
     parser.add_argument('--settle', type=float, default=15.0, help='seconds after launch before input')
     parser.add_argument('--list-only', action='store_true', help='#93: stop after the list phases')
+    parser.add_argument('--tabs', type=int, default=5,
+                        help='#94: PDF tabs open for the tab-switch phase (1 = no extra tabs)')
     args = parser.parse_args()
     if args.small:
         args.papers, args.pdfs, args.pages = 200, 20, 4
@@ -657,6 +746,8 @@ def main():
         seed = json.loads((out / 'seed.json').read_text())
     paper = uuid.UUID(int=(1 << 96) | (int(seed.get('first_pdf_owner', 0)) + 1))
     link = f"paper://{paper}/attachment/{seed['attachments'][0]}/page/1"
+    links = [pdf_link(seed, k, env['parameters']['papers'], env['parameters']['pdfs'])
+             for k in range(1, max(1, min(args.tabs, len(seed['attachments']))))]
     if platform.system() == 'Linux':
         env['x_tools'] = {t: shutil.which(t) is not None for t in ('Xvfb', 'xdotool', 'xclip', 'import')}
         env['dev_dri_present'] = Path('/dev/dri').exists()  # no GPU node: software rendering
@@ -666,7 +757,7 @@ def main():
     print('driving the GUI', flush=True)
     with xvfb(args.xvfb):
         env['display'] = os.environ.get('DISPLAY')
-        run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only)
+        run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only, links, library)
     (out / 'environment.json').write_text(json.dumps(env, indent=2) + '\n')
     (out / 'phases.json').write_text(json.dumps(run, indent=2) + '\n')
     (out / 'gpui-frames.json').write_text(json.dumps(dict(

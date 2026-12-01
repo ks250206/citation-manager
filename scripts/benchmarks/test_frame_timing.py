@@ -69,5 +69,18 @@ class Points(unittest.TestCase):
         self.assertEqual((ft.Quartz.CODES['j'], ft.Quartz.CODES['5'], ft.Quartz.CODES[' ']), (38, 23, 49))
 
 
+class TabLinks(unittest.TestCase):
+    def test_pdf_links_point_at_the_seeded_owner_of_each_pdf(self):
+        # #94: representative_seed::pdf_owner (one owner per papers/pdfs block, rotating offset).
+        seed = dict(attachments=['a0', 'a1', 'a2'])
+        self.assertEqual(ft.pdf_link(seed, 0, 10000, 1000),
+                         'paper://00000001-0000-0000-0000-000000000001/attachment/a0/page/1')
+        # step 10: owner 1 * 10 + 1 % 10 = 11 → id 12 (0xc)
+        self.assertTrue(ft.pdf_link(seed, 1, 10000, 1000).startswith(
+            'paper://00000001-0000-0000-0000-00000000000c/attachment/a1/'))
+        # More PDFs than papers per block: step 1, owner k.
+        self.assertIn('-000000000003/attachment/a2/', ft.pdf_link(seed, 2, 20, 20))
+
+
 if __name__ == '__main__':
     unittest.main()
