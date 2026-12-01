@@ -68,7 +68,9 @@ impl Group {
     fn components(self) -> &'static str {
         match self {
             Group::Buttons => "button · icon · checkbox",
-            Group::Navigation => "tabs · tree_item · breadcrumb · section_header · toolbar",
+            Group::Navigation => {
+                "tabs · tree_item · breadcrumb · section_header · disclosure · toolbar"
+            }
             Group::Menus => "menu · context_menu · combobox · popover · tooltip",
             Group::Inputs => "text_input · combobox · filter_chip",
             Group::Feedback => "toast · badge · dialog · empty_state · loading_state",
@@ -513,6 +515,38 @@ impl Gallery {
                             .child(
                                 c::list_item("li-5", "Focus", false)
                                     .shadow(c::ring(tok().accent)),
+                            ),
+                    )
+                    // #108 the Inspector's collapsible section headings.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .w(px(300.))
+                            .child(label("disclosure (open + count, closed, hover, focus)"))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .bg(rgb(tok().surface))
+                                    .rounded(px(theme::RADIUS.md))
+                                    .border_1()
+                                    .border_color(rgb(tok().border))
+                                    .child(c::disclosure("dc-1", "Attachments", true).count("2").build())
+                                    .child(c::disclosure("dc-2", "Abstract", false).build())
+                                    .child(
+                                        c::disclosure("dc-3", "Tags", true)
+                                            .count("3")
+                                            .look(Look::Hover)
+                                            .build(),
+                                    )
+                                    .child(
+                                        c::disclosure("dc-4", "Notes & annotations", false)
+                                            .count("12")
+                                            .look(Look::Focus)
+                                            .build(),
+                                    ),
                             ),
                     ),
             )

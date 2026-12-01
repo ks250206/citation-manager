@@ -657,3 +657,78 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
   フレーム（render → paint）は全フェーズで p95 3.2–14.7 ms と 60 Hz の予算内。末尾への `G` ジャンプは
   新しい 1 画面分の行と Inspector を描くため 1 回ごとに 16.7 ms を超える（p95 26–34 ms）。従来のページ送り
   （Next ›、23–27 ms）と同じ種類の超過で、この変更では最適化していない。
+
+## 21. M6-18（#108）Inspector の再設計
+
+右ペイン⑧を入力フォームから、選択中の文献を読むための Inspector に変えた。純粋なロジック（表示の種類、
+セクションと開閉の保存、値の並びとインライン編集の対象、複数選択の要約）は `cm_desktop::inspector`
+（テスト: `crates/desktop/tests/inspector.rs`）、GPUI 側は `native/inspector_ui.rs`、コマンドは
+`commands::inspector`。daemon / IPC / ストレージ / マイグレーションは変えていない（`cm_protocol::settings`
+は `details_width` の既定値だけを 380 から 320 にした）。
+
+- **構成:** Inspector の上部は「Details | PDF」の 2 つのタブ。旧 Info / Notes / PDF のうち Notes は Details の
+  「Notes & annotations」セクションになった。PDF ビューアは PDF タブ（M6-11 で PDF タブがオブジェクトタブに
+  なるまでの置き場）に残る。`ui-settings.json` に `details_tab: "Notes"` が残っていれば読み込み時に Details と
+  Notes セクションへの移動に読み替える（値の範囲は変えていないので古いアプリも読める）。
+- **表示の種類（`inspector::mode`）:** 未選択は空状態（「No paper selected」と選び方）。以前は未選択でも
+  New paper のフォームが出ていたが、New paper は ⌘N と DOI 取得の手入力フォームから明示的に開いたときだけに
+  した。1 件はヘッダーとセクション、複数は要約と一括操作、選択した文献の読み込み中は「Loading paper…」
+  （フォームにまだ残っている前の文献を表示しない）。Paper タブは常にその文献。
+- **ヘッダー:** タイトル（`font_title`、省略せず折り返す）、著者（3 名まで、以降 et al.）、年 · 誌名。
+  操作は Open PDF（主操作、新しい `paper.open_pdf`）、Copy citation（`citation.copy`）、Edit（`paper.open`）、
+  More（一覧の行メニュー。一覧の選択がこの文献のときだけ出す）。ボタンは §16 と同じく Command Registry の
+  `commands::item` から作り、取り込んだ対象を `run_invocation` で実行する（無効なら理由をツールチップと
+  ステータスバーに出す）。Open PDF は添付が読み込み中・未添付なら理由付きで無効。下書きがあれば上に警告色の
+  帯（Unsaved draft · Review & save… · Discard）、競合なら §17 の赤い帯。
+- **セクション:** Metadata、Abstract、Attachments、Collections、Tags、Notes & annotations、Related papers の順に
+  M6-5 の新しい部品 `disclosure`（見出し行 32 / 24、シェブロン、右に件数、↩ / Space / クリックで開閉、
+  `aria_expanded`）で並べる。既定ではワイヤーフレームどおり Abstract と Notes を畳み、320 px で操作と Metadata・
+  添付が最初に見えるようにした。件数は読み込み中は「…」。
+  - 開閉は `ui-session.json` の `inspector: {"collapsed": [...]}`（セクション名。既定のままなら書かない）に保存
+    する。§4 の表ではペイン幅などは `ui-settings.json` だが、そちらは `cm_protocol::settings::Settings`
+    （`deny_unknown_fields`、daemon が検証）で、項目を足すとプロトコルの型を変えることになる。ツリーの展開状態
+    （§15）と同じ種類の private な UI 状態なので、デスクトップが形式を持つ `ui-session.json` に置いた。知らない
+    名前（新しいアプリが足したセクション）は読み込み時に捨て、ファイル全体を読めなくはしない。
+  - **直接移動:** ツールバーの「Sections ▾」メニュー、Palette の `inspector.show_metadata` … `show_related`
+    （7 つ）と Expand / Collapse all。移動は畳まれていれば開き、Details を表示し、そのセクションの先頭へ
+    スクロールする（`ScrollHandle::scroll_to_top_of_item`）。注釈の検索ヒット・Note タブの「Show in paper」・
+    `pdf.show_annotations` も Notes セクションへの移動になった。既定のキーは付けていない。
+  - **空状態（取得していないものを表示済みにしない）:** Metadata は値のない項目を「—」で示し、選ぶと入力できる。
+    Abstract は「No abstract — select to add one」、Attachments は「No PDF attached.」と Attach PDF… / ドロップ先、
+    Collections は「Not in any collection.」、Tags は「No tags.」。Related papers は「Not available yet.」と、引用
+    データを持たないので何も取得も推測もしないことを示す（関連文献の機能は M7 の Citation Graph 以降）。
+  - **Metadata:** 種類・DOI・日付・巻・号・ページ・URL・言語・引用キー（編集可）と追加日・更新日（読むだけ）。
+    §19 で残した DOI LOOKUP（取得結果は import preview で開く）はこのセクションの末尾に置いた。
+  - **Attachments:** 添付ごとにファイル名（長い名前も省略せず折り返す。PDF タブの一覧も同じ）、大きさ、
+    Open。Open はその添付を PDF タブで開くので、本文 PDF と Supporting information を個別に開ける。ストレージ
+    には添付の種類（本文 / SI）がないため、ファイル名だけを示し、種類を推測して表示しない。
+  - **Collections / Tags:** 文献の所属をパス（「Thesis › Chapter 2」）とタグのバッジで示し、Collections… /
+    Tag のメニューで付け外しする。どちらもメニューを開いた時点の文献 ID に作用し（`MenuAction::Member`、
+    既存の Tags メニュー）、従来のチェックボックスと同じく選んだ時点で保存される（organization 要求、変更なし）。
+    ゴミ箱の文献には出さない。
+  - **Notes & annotations:** 従来の Notes タブの内容（一覧、AI 注釈の確認、未配置の注釈の配置、Undo / Redo、
+    Open in tab）。行を選ぶとその PDF のそのページを PDF タブで開く（`ann_open`、従来どおり）。
+- **インライン編集:** 値の行はタブストップで、クリック・↩・Space でその値だけが入力欄になる。↩ で確定、Esc で
+  編集を始めたときの値に戻す、Tab / ⇧Tab で次 / 前の値（ヘッダー → Metadata → Abstract の順、畳まれた
+  セクションは開く）、フォーカスが外れたら確定。Edit（`paper.open`、一覧での ↩）はタイトルの編集から始める。
+  Details の中では ↑↓ で値・見出し・ボタンの間を移動する（M6-5 の Tree の ↑↓）。
+  - 入力欄は従来の詳細フォームの欄そのもので、打鍵ごとにその文献の下書き（§17）に入る。「確定」は編集を
+    終えるだけで保存しない。保存は帯の Review & save…（`draft.save` の preview）か ⌘S（§17 の競合確認つき）、
+    破棄は Discard（Undo つき）。preview してから保存する原則（§10）は変わらない。
+  - **誤適用の防止（§4 / §16）:** 値の行は描いた時点の文献 ID を持ち、`inspector::begin_edit` が表示中の文献と
+    違えば `TargetChanged`（「The selection changed; nothing was edited」）で何もしない。複数選択中・処理中も
+    始めない。別の文献を表示した時点で編集は終わり、描かれていない入力欄にフォーカスが残っていれば Inspector
+    に移す（見えない欄への打鍵が別の文献の下書きにならない）。ゴミ箱の文献は従来どおり編集できる。
+- **複数選択:** 「N papers selected」、一括操作 Copy N citations（`citation.copy`）、Export…、Tag、More（行メニュー:
+  コレクションへの追加、Favorites、Trash）。共通情報は読み込み済みの行だけから計算する（年の範囲と年のない
+  件数、種類・誌名が同じか何種類か、PDF のある件数、未保存の下書きの件数）。コレクションとタグは比較しない
+  （行に含まれず、文献ごとに要求が要るため。その旨を表示する）。選択の一覧は 50 件まで。単一文献の編集は
+  出さない。
+- **幅（§14.4）:** `Settings::default().details_width` を 320 にした（範囲 300–700 は同じなので移行は不要。
+  保存済みの 380 などはそのまま）。Reset Pane Widths は 320 に戻す。既定の幅で Inspector がドロワーになるのは
+  ウィンドウ幅 1020 未満（§9。§15 の 1080 は終わり）。ヘッダーの操作は折り返し、タイトル・添付名は省略しない
+  ので、ドロワー（680 幅）でも欠けない。
+- **ツールバー（§20 の補足）:** 下書きのある文献ではツールバーの操作が 5 つになり、メインペイン 780（既定の
+  1320 幅）でも右端が切れた。ラベルを消す幅を「720 + 120 × (操作数 − 3)」にした（`list_layout::compact_toolbar`）。
+- **範囲外:** Related papers の中身（M7）、添付の種類（本文 / SI）の保存、複数選択でのコレクション・タグの比較と
+  一括編集、PDF タブのオブジェクトタブ化（M6-11）。

@@ -118,6 +118,18 @@ pub(super) const CONNECTED: &[&str] = &[
     crate::commands::draft_ids::DISCARD,
     crate::commands::draft_ids::RESOLVE,
     crate::commands::draft_ids::LIST,
+    // #108 the Inspector.
+    crate::commands::inspector_ids::OPEN_PDF,
+    crate::commands::inspector_ids::METADATA,
+    crate::commands::inspector_ids::ABSTRACT,
+    crate::commands::inspector_ids::ATTACHMENTS,
+    crate::commands::inspector_ids::COLLECTIONS,
+    crate::commands::inspector_ids::TAGS,
+    crate::commands::inspector_ids::NOTES,
+    crate::commands::inspector_ids::RELATED,
+    crate::commands::inspector_ids::EXPAND_ALL,
+    crate::commands::inspector_ids::COLLAPSE_ALL,
+    crate::commands::inspector_ids::SECTIONS,
     // #93 list forms, columns and panes (`list_view_ui`).
     crate::commands::view_ids::TABLE,
     crate::commands::view_ids::COMPACT,
@@ -273,20 +285,14 @@ impl LibraryView {
             }
             ids::OPEN => {
                 // `verify` checked that the open paper is the one Edit was chosen for. A
-                // Paper tab edits in place; elsewhere the list's Inspector form is used.
+                // Paper tab edits in place; elsewhere the list's Inspector is used. #108: the
+                // title is edited inline (Tab moves on to the next value).
                 if !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_)) {
                     self.show(Screen::Library, window, cx);
-                }
-                if self.settings.details_tab != "Info" {
-                    self.settings.details_tab = "Info".into();
-                    self.persist(cx);
-                }
-                if !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_)) {
                     self.reveal_inspector(window, cx);
                 }
-                self.focus_layout = (self.screen, self.settings.details_tab.clone());
-                if let Some(field) = self.fields.first() {
-                    field.focus_handle(cx).focus(window, cx);
+                if let [paper] = target.papers().as_slice() {
+                    self.inspector_begin_edit(*paper, crate::inspector::Field::Title, window, cx);
                 }
             }
             ids::SEARCH => self.find(&Find, window, cx),
@@ -590,8 +596,7 @@ impl LibraryView {
             pdf::PLACE_NOTE => self.ann_place_selected(window, cx),
             pdf::SHOW_ANNOTATIONS => {
                 self.show(Screen::Library, window, cx);
-                self.settings.details_tab = "Notes".into();
-                self.persist(cx);
+                self.inspector_show(crate::inspector::Section::Notes, window, cx);
             }
             pdf::FULL_TEXT => {
                 // #90 one search box for everything: it searches papers, PDF text and notes.
@@ -620,6 +625,12 @@ impl LibraryView {
             api_ids::NEW_MCP_PROFILE => self.open_api(api_ui::ApiFocus::NewMcpProfile, window, cx),
             pdf_export_ui::SAVE_PDF => self.save_current_pdf(cx),
             id if list_view_ui::handles(id) => self.list_command(id, window, cx),
+            // #108 Open PDF, the Inspector's sections and its section menu.
+            id if id.starts_with("inspector.")
+                || id == crate::commands::inspector_ids::OPEN_PDF =>
+            {
+                self.inspector_command(id, target, window, cx)
+            }
             _ => self.status(format!("{id} is not connected"), true, cx),
         }
         cx.notify();

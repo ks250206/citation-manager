@@ -121,6 +121,7 @@ fn saved() -> UiSession {
         },
         search_history: Default::default(),
         scroll: vec![],
+        inspector: Default::default(),
     }
 }
 

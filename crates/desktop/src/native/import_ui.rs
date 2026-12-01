@@ -350,6 +350,7 @@ impl LibraryView {
                         )
                     }));
                 self.set_editor(None, Some(resolution.draft.clone()), cx);
+                self.inspector.new_form = true;
                 self.settings.details_tab = "Info".into();
                 if resolution.manual_add {
                     self.go_screen(Screen::Library, cx);

@@ -347,7 +347,7 @@ impl LibraryView {
         }
     }
     /// Whether `draft` conflicts with the newest stored version seen.
-    fn draft_conflict(&self, draft: &Draft) -> bool {
+    pub(super) fn draft_conflict(&self, draft: &Draft) -> bool {
         self.known_stored(draft.paper)
             .is_some_and(|p| draft.conflicts_with(p))
     }

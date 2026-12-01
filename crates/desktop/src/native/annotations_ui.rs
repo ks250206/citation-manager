@@ -1,4 +1,5 @@
-//! #19 highlights, comments and notes: requests, undo/redo history and the Notes tab.
+//! #19 highlights, comments and notes: requests, undo/redo history and (#108) the Inspector's
+//! Notes & annotations section.
 use super::*;
 use crate::annotations::{
     PaperHistory, PendingSelection, Step, StepOutcome, pending_selection, place_on_page, placement,
@@ -39,7 +40,7 @@ pub(super) struct AnnotationState {
     /// After an undo/redo, the next list refresh also refreshes the comment box.
     refresh_comment: bool,
     /// The open paper's list has arrived at least once (cleared when the paper changes).
-    loaded: bool,
+    pub(super) loaded: bool,
     /// Annotation a search hit or deep link asked for, selected once the list is loaded.
     pending: Option<AnnotationId>,
 }
@@ -458,7 +459,7 @@ impl LibraryView {
             .map(|a| (a.id, a.attachment_id));
         let Some((id, attachment)) = target else {
             return self.status(
-                "Select an unresolved note first (Notes tab › Place in PDF…)",
+                "Select an unresolved note first (Inspector › Notes & annotations › Place in PDF…)",
                 true,
                 cx,
             );
@@ -531,7 +532,9 @@ impl LibraryView {
         )
         .detach();
     }
-    /// Notes tab: every annotation on the paper's PDFs, in page order, with review actions.
+    /// #108 the Inspector's Notes & annotations section (the Notes tab before): every
+    /// annotation on the paper's PDFs, in page order, with review actions. Selecting one
+    /// opens its PDF at its page (`ann_open`).
     pub(super) fn notes_tab(&self, cx: &mut Context<Self>) -> Div {
         let mut panel = div().flex().flex_col().gap_2();
         panel = panel.child(
@@ -539,7 +542,13 @@ impl LibraryView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().flex_1().child(section_header("ANNOTATIONS")))
+                // #108 inside the Inspector's "Notes & annotations" section (its heading).
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(hint("Select one to open its PDF there.")),
+                )
                 .child(
                     Button::new("ann-undo", "Undo")
                         .icon(Icon::Undo)
@@ -562,7 +571,7 @@ impl LibraryView {
         }
         if self.ann.list.is_empty() {
             panel = panel.child(hint(
-                "No highlights or notes yet. Open the PDF tab, drag across text and choose Highlight, or add a page Note.",
+                "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note.",
             ));
         }
         // PDF replaced: copy annotations from another attachment as unresolved.

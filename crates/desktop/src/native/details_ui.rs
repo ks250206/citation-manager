@@ -1,17 +1,24 @@
 use super::*;
 impl LibraryView {
-    /// The details form: the Inspector beside a list (`full` false) or the whole main pane
-    /// (a Paper tab, or the reading layout).
+    /// The Inspector beside a list (`full` false) or the whole main pane (a Paper tab, or
+    /// the reading layout): #108 Details (header, actions, sections) or the PDF view.
     pub(super) fn details_screen(
         &mut self,
         full: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let enabled = !self.locked();
+        // #108 the old Notes tab is the Details' Notes section.
+        let tab = if self.settings.details_tab == "PDF" {
+            "PDF"
+        } else {
+            "Info"
+        };
         // The viewer owns its own scrolling, so the PDF tab is not inside the details scroll.
-        let viewer = (self.settings.details_tab == "PDF").then(|| self.viewer_panel(window, cx));
-        let tab = self.settings.details_tab.as_str();
+        let viewer = (tab == "PDF").then(|| self.viewer_panel(window, cx));
+        let one_paper = matches!(self.inspector_mode(full), crate::inspector::Mode::One(_));
+        let pdfs = self.host.attachments.len();
+        let details = (tab != "PDF").then(|| self.inspector_details(full, window, cx));
         div()
             .id("details-host")
             .when(!full, |el| {
@@ -27,33 +34,59 @@ impl LibraryView {
             .child(
                 toolbar("details-tabs", "Details", Edge::Top)
                     .px_2()
-                    .child(tab_list("details-tab-list", "Details").children(
-                        ["Info", "Notes", "PDF"].into_iter().map(|name| {
-                            crate::ui::components::tab(name, name, tab == name)
-                                .build()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.settings.details_tab = name.into();
-                                    this.persist(cx);
-                                }))
-                        }),
-                    ))
+                    .child(
+                        tab_list("details-tab-list", "Details").children(
+                            [("Info", "Details"), ("PDF", "PDF")].into_iter().map(
+                                |(name, label)| {
+                                    let label = match name {
+                                        "PDF" if pdfs > 1 => format!("PDF ({pdfs})"),
+                                        _ => label.to_string(),
+                                    };
+                                    crate::ui::components::tab(name, label, tab == name)
+                                        .build()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.settings.details_tab = name.into();
+                                            this.persist(cx);
+                                        }))
+                                },
+                            ),
+                        ),
+                    )
                     .child(div().flex_1())
+                    // #108 go straight to a section (also the palette's Inspector: … commands).
+                    .when(tab == "Info" && one_paper, |el| {
+                        el.child(
+                            Button::new("inspector-sections", "Sections")
+                                .trailing(Icon::ChevronDown)
+                                .tip(Tip::command(crate::commands::inspector_ids::SECTIONS))
+                                .build()
+                                .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                                    this.action_anchor = Some(event.position());
+                                    this.run_command(
+                                        crate::commands::inspector_ids::SECTIONS,
+                                        window,
+                                        cx,
+                                    );
+                                    this.action_anchor = None;
+                                })),
+                        )
+                    })
                     // The reading layout belongs to list tabs; a Paper tab is already full.
                     .when(self.shell.browsing(), |el| {
                         el.child(
-                            Button::new(
+                            Button::icon_only(
                                 "reading",
+                                if self.settings.reading {
+                                    Icon::Minimize
+                                } else {
+                                    Icon::Maximize
+                                },
                                 if self.settings.reading {
                                     "Exit reading"
                                 } else {
                                     "Expand"
                                 },
                             )
-                            .icon(if self.settings.reading {
-                                Icon::Minimize
-                            } else {
-                                Icon::Maximize
-                            })
                             .toggle(self.settings.reading)
                             .tip(Tip::command(crate::commands::workbench_ids::READING))
                             .build()
@@ -76,148 +109,7 @@ impl LibraryView {
                 )
                 .child(viewer)
             })
-            .when(tab != "PDF", |el| {
-                el.child(
-                    div()
-                        .id("details-content")
-                        .flex_1()
-                        .overflow_y_scroll()
-                        .p_3()
-                        .child(match tab {
-                            "Notes" => self.notes_tab(cx).into_any_element(),
-                            _ => self.info_tab(enabled, cx).into_any_element(),
-                        }),
-                )
-            })
-    }
-    fn info_tab(&self, enabled: bool, cx: &mut Context<Self>) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(dims().font_title))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(match &self.editor {
-                                Some(p) if p.deleted_at.is_some() => "Paper (in Trash)",
-                                Some(_) => "Paper metadata",
-                                None => "New paper",
-                            }),
-                    )
-                    // #89 the open paper's edits are its kept draft (or a conflict).
-                    .children(self.open_draft_badge())
-                    .child(
-                        Button::new(
-                            "save",
-                            format!(
-                                "{}  {}",
-                                if self.editor.is_some() {
-                                    "Save"
-                                } else {
-                                    "Preview"
-                                },
-                                keys_for(crate::commands::ids::SAVE)
-                            ),
-                        )
-                        .primary()
-                        .enabled(enabled && (self.dirty || self.editor.is_none()))
-                        .tip(Tip::command(crate::commands::ids::SAVE))
-                        .build()
-                        .on_click(cx.listener(|this, _, w, cx| this.save(&Save, w, cx))),
-                    ),
-            )
-            .children(self.open_draft_banner(cx))
-            .when(self.editor.is_none(), |el| {
-                el.child(hint(
-                    "Fill in the fields, then preview. Nothing is saved until you confirm the preview.",
-                ))
-            })
-            .when_some(self.editor.as_ref(), |el, p| {
-                let deleted = p.deleted_at.is_some();
-                el.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            hint(format!(
-                                "Citation key: {}",
-                                p.bibliography.citation_key.as_deref().unwrap_or("—")
-                            ))
-                            .flex_1(),
-                        )
-                        .child(
-                            Button::new(
-                                "delete-restore",
-                                if deleted {
-                                    "Restore paper"
-                                } else {
-                                    "Move to Trash"
-                                },
-                            )
-                            .enabled(enabled)
-                            .variant(if deleted { Variant::Secondary } else { Variant::Danger })
-                            .tip(
-                                Tip::command(crate::commands::workbench_ids::TRASH)
-                                    .titled(if deleted { "Restore from Trash" } else { "Move to Trash" }),
-                            )
-                            .build()
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_trash(cx))),
-                        ),
-                )
-            })
-            .children(
-                crate::details::FIELDS
-                    .iter()
-                    .zip(self.fields.iter())
-                    .map(|(name, field)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .child(hint(*name))
-                            .child(field.clone())
-                    }),
-            )
-            .child(hint(
-                "Unedited contributor roles, identifiers and extra metadata are preserved.",
-            ))
-            .when(
-                self.editor.as_ref().is_some_and(|p| p.deleted_at.is_none()),
-                |el| el.child(self.memberships(cx)),
-            )
-            .child(section_header("DOI LOOKUP"))
-            .child(hint(
-                "Read-only lookup. The result opens as an import preview for review before saving.",
-            ))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .child(div().flex_1().child(self.doi.clone()))
-                    .when(!self.busy(Lane::Doi), |el| {
-                        el.child(
-                            button("resolve", "Look up", enabled)
-                                .on_click(cx.listener(|this, _, _, cx| this.lookup_doi(cx))),
-                        )
-                    })
-                    .when(self.busy(Lane::Doi), |el| {
-                        el.child(button("cancel-doi", "Cancel lookup", true).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.invalidate_doi();
-                                this.status("Lookup cancelled. Manual draft retained", false, cx);
-                            }),
-                        ))
-                    }),
-            )
+            .children(details)
     }
     /// Move the open paper to Trash, or restore it when it is already there.
     pub(super) fn toggle_trash(&mut self, cx: &mut Context<Self>) {
@@ -237,60 +129,6 @@ impl LibraryView {
             )
         });
         cx.notify();
-    }
-    fn memberships(&self, cx: &mut Context<Self>) -> Div {
-        let Some(p) = &self.editor else {
-            return div();
-        };
-        let paper = p.id;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .child(section_header("COLLECTIONS & TAGS"))
-            .when(
-                self.organization.collections.is_empty() && self.organization.tags.is_empty(),
-                |el| {
-                    el.child(hint(
-                        "Create collections or tags in Settings › Organize & export.",
-                    ))
-                },
-            )
-            .children(
-                self.organization
-                    .collections
-                    .iter()
-                    .enumerate()
-                    .map(|(index, c)| {
-                        let id = c.id;
-                        let present = self.membership.collections.iter().any(|v| v.id == id);
-                        list_icon_item(
-                            ("member-collection", index),
-                            crate::ui::icons::checkbox(present),
-                            c.name.clone(),
-                            present,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.organize(
-                                OrganizationRequest::CollectionMember(paper, id, !present),
-                                cx,
-                            )
-                        }))
-                    }),
-            )
-            .children(self.organization.tags.iter().enumerate().map(|(index, t)| {
-                let id = t.id;
-                let present = self.membership.tags.iter().any(|v| v.id == id);
-                list_icon_item(
-                    ("member-tag", index),
-                    crate::ui::icons::checkbox(present),
-                    format!("#{}", t.name),
-                    present,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.organize(OrganizationRequest::TagMember(paper, id, !present), cx)
-                }))
-            }))
     }
     /// Attachment list above the viewer. The rows come first and have their own bounded
     /// scroll area, so every attachment stays reachable above the viewer toolbar (#84);
@@ -366,6 +204,8 @@ impl LibraryView {
                                 )
                                 .flex_shrink_0()
                                 .w_full()
+                                // #108 long file names wrap instead of being cut off.
+                                .whitespace_normal()
                                 .on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.host.selected = Some(id);

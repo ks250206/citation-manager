@@ -9,6 +9,7 @@ mod api;
 pub mod context;
 mod deferred;
 mod drafts;
+mod inspector;
 mod library;
 mod pdf;
 mod pdf_export;
@@ -26,6 +27,7 @@ pub use context::{
 };
 pub use deferred::{deferred_commands, ids as deferred_ids};
 pub use drafts::{draft_commands, ids as draft_ids};
+pub use inspector::{ids as inspector_ids, inspector_commands};
 pub use library::{ids, library_commands};
 pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
@@ -316,6 +318,7 @@ impl CommandRegistry {
             .chain(api_commands())
             .chain(draft_commands())
             .chain(view_commands())
+            .chain(inspector_commands())
             .chain(deferred_commands())
         {
             registry

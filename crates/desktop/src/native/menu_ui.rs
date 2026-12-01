@@ -54,6 +54,12 @@ pub(super) enum MenuAction {
     AddCollection(Option<CollectionId>),
     /// … and a tag added to / removed from the tags they get.
     AddTag(TagId),
+    /// #108 the Inspector's Collections… menu: add (or remove) exactly this paper.
+    Member {
+        paper: PaperId,
+        collection: CollectionId,
+        add: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +89,9 @@ pub(super) enum MenuKind {
     /// #92 Add Papers' Collection list and Tag list.
     AddCollection,
     AddTags,
+    /// #108 the Inspector's section menu and one paper's collection memberships.
+    InspectorSections,
+    Memberships(PaperId),
 }
 
 pub(super) struct OpenMenu {
@@ -247,6 +256,8 @@ impl LibraryView {
             MenuKind::Drafts => self.drafts_menu_entries(),
             MenuKind::AddCollection => self.add_collection_entries(),
             MenuKind::AddTags => self.add_tag_entries(),
+            MenuKind::InspectorSections => self.inspector_section_entries(),
+            MenuKind::Memberships(paper) => self.membership_entries(paper),
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
@@ -551,6 +562,15 @@ impl LibraryView {
                 }
             }
             MenuAction::AddTag(tag) => self.add_toggle_tag(tag, cx),
+            // The paper captured when the menu was built, whatever is shown now.
+            MenuAction::Member {
+                paper,
+                collection,
+                add,
+            } => self.organize(
+                OrganizationRequest::CollectionMember(paper, collection, add),
+                cx,
+            ),
             MenuAction::HasPdf(choice) => {
                 self.library.query.filter.has_pdf = choice;
                 self.reload(cx);

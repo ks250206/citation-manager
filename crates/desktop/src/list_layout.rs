@@ -386,9 +386,13 @@ pub fn setting(width: f32) -> u16 {
 /// Below this main-pane width the context toolbar shows its actions as icons (with their
 /// names as tooltips and accessible labels) so nothing is clipped (ADR §9).
 pub const TOOLBAR_LABELS_MIN: f32 = 720.;
+/// #108 what each labelled action beyond the usual three (Open / Cite / Edit) needs: a
+/// paper with a draft shows five (Save draft… and Discard draft are the widest labels).
+pub const TOOLBAR_EXTRA_ACTION: f32 = 120.;
 
-pub fn compact_toolbar(main: f32) -> bool {
-    main < TOOLBAR_LABELS_MIN
+/// Whether the context toolbar draws its `actions` as icons in a main pane of `main` px.
+pub fn compact_toolbar(main: f32, actions: usize) -> bool {
+    main < TOOLBAR_LABELS_MIN + TOOLBAR_EXTRA_ACTION * actions.saturating_sub(3) as f32
 }
 
 // ---- continuous scrolling -----------------------------------------------------------------
