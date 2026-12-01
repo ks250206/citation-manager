@@ -89,12 +89,11 @@ impl LibraryView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let selected = if self.shell.browsing()
-            && !matches!(self.shell.active(), crate::shell::ObjectRef::Paper(_))
-        {
-            self.library.selected.len()
-        } else {
-            0
+        // Single-paper editing is refused only while the Inspector shows several papers (a
+        // paper held for its unsaved edits beside another selection stays editable).
+        let selected = match self.inspector_mode() {
+            Mode::Several(n) => n,
+            _ => 0,
         };
         let check = model::EditCheck {
             open: self.editor.as_ref().map(|p| p.id),
@@ -802,12 +801,18 @@ impl LibraryView {
             .pt_3()
             .pb_3()
             .px_1()
+            // The conflict banner's Resolve and the draft banner's Review & save / Discard are
+            // registry actions on the Action Context: while this paper is held beside another
+            // selection they would act on that paper, so the held form gets the form's own
+            // Save (⌘S) / Discard edits instead.
             .children(
-                self.open_draft_banner(cx)
+                targets_this
+                    .then(|| self.open_draft_banner(cx))
+                    .flatten()
                     .map(|b| div().px_2().pb_1().child(b)),
             )
             .children(
-                self.draft_banner(id, cx)
+                self.draft_banner(id, targets_this, cx)
                     .map(|b| div().px_2().pb_1().child(b)),
             )
             .when(deleted, |el| {
@@ -827,7 +832,7 @@ impl LibraryView {
                     div()
                         .px_3()
                         .pt_2()
-                        .text_size(px(12.))
+                        .text_size(px(dims().font_small))
                         .text_color(rgb(tok().muted))
                         .child("The list selects another paper: save or discard these edits to act on it."),
                 )
@@ -867,9 +872,16 @@ impl LibraryView {
     /// #89 a kept draft that does not conflict: say so and offer the preview (the conflict
     /// banner, `open_draft_banner`, covers the other case). Edits that could not be kept as
     /// a draft get Save (⌘S) and Discard instead.
-    fn draft_banner(&self, paper: PaperId, cx: &mut Context<Self>) -> Option<Div> {
-        let kept = self.drafts.store.get(paper);
-        if kept.is_some_and(|d| self.draft_conflict(d)) {
+    fn draft_banner(
+        &self,
+        paper: PaperId,
+        targets_this: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        // Held beside another selection: the form's own Save / Discard (they act on the
+        // shown paper, not on the Action Context), whatever the store holds for it.
+        let kept = self.drafts.store.get(paper).filter(|_| targets_this);
+        if targets_this && kept.is_some_and(|d| self.draft_conflict(d)) {
             return None;
         }
         if kept.is_none() && !self.dirty {

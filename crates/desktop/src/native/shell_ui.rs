@@ -461,6 +461,18 @@ impl LibraryView {
         let active = self.shell.active().clone();
         if let Some(id) = self.shell.loads.resume(&active, editor) {
             self.show_paper(id, cx);
+            return;
+        }
+        // #108 a list whose selection moved on while those edits held their paper in the
+        // Inspector (`inspector::shown`) shows its selected paper now.
+        if self.shell.browsing()
+            && !self.dirty
+            && !self.inspector.new_form
+            && let [id] = self.library.selected_in_order().as_slice()
+            && editor.is_some_and(|e| e != *id)
+            && let Some(row) = self.library.papers.iter().find(|p| p.id == *id).cloned()
+        {
+            self.set_editor(Some(row), None, cx);
         }
     }
     /// `self.screen` follows the route, else the active tab (Settings sections, else the

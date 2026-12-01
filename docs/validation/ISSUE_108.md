@@ -164,7 +164,7 @@ afterwards aside). The steps each shot proves do not touch those differences.
 | Open (Paper tab) | The same Details full width | [39](ISSUE_108/39-paper-tab.png) |
 | ⌘N (Ctrl+N) with A selected | The New paper form with Preview | [40](ISSUE_108/40-new-paper-form.png) |
 | Dark theme; edit the year | Header, sections and the draft banner in Dark | [41](ISSUE_108/41-dark-one-paper.png) [42](ISSUE_108/42-dark-draft-banner.png) |
-| Component Gallery, Navigation | `disclosure`: open with count, closed, hover, focus (Light / Dark, Comfortable) | [50](ISSUE_108/50-gallery-disclosure-light.png) [51](ISSUE_108/51-gallery-disclosure-dark.png) |
+| Component Gallery, Navigation | `disclosure`: open with count, closed, hover, focus (Light / Dark, Comfortable) | [60](ISSUE_108/60-gallery-disclosure-light.png) [61](ISSUE_108/61-gallery-disclosure-dark.png) |
 
 ### Reading layout (Expand) of a list — PR #120 review
 
@@ -180,6 +180,26 @@ also keeps the header's More (it is still the list's Inspector). Run with the co
 | Three selected, Expand | "3 papers selected", summary and bulk actions | [49](ISSUE_108/49-reading-layout-three-selected.png) |
 | ⌘N (Ctrl+N), Expand | The New paper form, not "Loading paper…" | [50](ISSUE_108/50-reading-layout-new-paper.png) |
 | Open a paper in a Paper tab | The Paper tab shows its paper (no More) | [51](ISSUE_108/51-paper-tab-shows-its-paper.png) |
+
+### Edits that could not be kept as a draft — PR #120 review
+
+When A's edits cannot be kept as a draft (#89: over 64 KiB, or 100 drafts), moving to another
+paper is refused. A tab switch that restored another paper's selection then left the Inspector at
+"Loading paper…" with A's fields and Save / Discard out of reach. Now the Inspector keeps showing A
+(`inspector::shown(.., held)`, test `edits_that_could_not_be_kept_as_a_draft_keep_their_paper_shown`).
+Its fields stay editable. Its header actions are replaced by a note, because those actions act on
+the list selection. The banner offers the form's own Save (⌘S) and Discard: the draft actions
+would act on the selection, so they are not offered. Once the edits are saved or discarded, the
+list's selected paper is shown. Setup: B was added to "Reading list"; that tab, with B selected,
+is open beside Library. Run with the committed code:
+
+| Step | Result | Screenshot |
+|---|---|---|
+| Library: select A, paste a 76,800-character abstract into its inline field | "Unsaved edits — not kept as a draft (too large …)", Save Ctrl+S / Discard | [52](ISSUE_108/52-oversized-abstract-not-kept.png) |
+| Switch to the Reading list tab (B selected) | B is selected in the list; the Inspector still shows A with its banner and the note "The list selects another paper: save or discard these edits to act on it." instead of Open PDF / Copy citation / Edit / More | [53](ISSUE_108/53-other-tab-selects-b-a-held.png) |
+| Click A's year | Still editable in place | [54](ISSUE_108/54-held-paper-still-editable.png) |
+| Esc, then Discard | "Metadata edits discarded"; the Inspector shows B | [55](ISSUE_108/55-discard-then-b-shown.png) |
+| Repeat, then Save | "Saved locally"; the Inspector shows B; `papers show` A has the 76,800-character abstract | [56](ISSUE_108/56-save-then-b-shown.png) |
 
 ## Not verified here
 
