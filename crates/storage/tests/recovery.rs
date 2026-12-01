@@ -121,6 +121,7 @@ fn wal_backup_roundtrip_retains_full_metadata_relations_annotations_and_immutabl
         .unwrap();
     // Keep a real WAL writer open with autocheckpoint disabled. These records have not been checkpointed.
     let raw = Connection::open(fixture.directory.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     raw.execute_batch("PRAGMA foreign_keys=ON; PRAGMA wal_autocheckpoint=0;")
         .unwrap();
     let annotation = Uuid::now_v7().to_string();
@@ -161,6 +162,7 @@ fn wal_backup_roundtrip_retains_full_metadata_relations_annotations_and_immutabl
     );
     assert!(reopened.check_integrity(&restored).unwrap().is_clean());
     let result = Connection::open(restored.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&result).unwrap();
     assert_eq!(
         result
             .query_row("SELECT count(*) FROM annotations", [], |r| r
@@ -386,6 +388,7 @@ fn missing_corrupt_and_linked_bundle_files_and_schema_mismatches_are_rejected() 
             }
             _ => {
                 let db = Connection::open(bundle.join("library.sqlite")).unwrap();
+                cm_storage::fts::register_search_functions(&db).unwrap();
                 db.pragma_update(None, "foreign_keys", false).unwrap();
                 match variant {
                     "future-history" => {
@@ -491,6 +494,7 @@ fn baseline_is_real_valid_idempotent_and_never_overwritten() {
     let baseline = fixture.directory.path().join("backups/initial.sqlite");
     let before = digest(&baseline);
     let db = Connection::open(&baseline).unwrap();
+    cm_storage::fts::register_search_functions(&db).unwrap();
     assert_eq!(
         db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
             .unwrap(),
@@ -575,6 +579,7 @@ fn bundle_ddl_changes_are_rejected_even_after_rehashing_the_database() {
     {
         let bundle = fixture.backup(&format!("ddl-{index}"));
         let connection = Connection::open(bundle.join("library.sqlite")).unwrap();
+        cm_storage::fts::register_search_functions(&connection).unwrap();
         connection.execute_batch(sql).unwrap();
         drop(connection);
         refresh_database_manifest(&bundle);
@@ -641,6 +646,7 @@ fn real_pre_migration_hook_snapshots_old_wal_state_before_upgrading() {
         .open(directory.database_path())
         .unwrap();
     let raw = Connection::open(directory.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     raw.execute_batch(
         "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; PRAGMA foreign_keys=ON",
     )
@@ -677,6 +683,7 @@ fn real_pre_migration_hook_snapshots_old_wal_state_before_upgrading() {
         .collect();
     assert_eq!(snapshots.len(), 1);
     let old = Connection::open(&snapshots[0]).unwrap();
+    cm_storage::fts::register_search_functions(&old).unwrap();
     assert_eq!(
         old.query_row("SELECT count(*) FROM schema_migrations", [], |r| r
             .get::<_, u32>(0))
@@ -713,6 +720,7 @@ fn refused_migration_snapshot_never_changes_existing_data_or_history() {
     use cm_storage::{backup::SqliteMigrationBackup, migrations::MigrationBackup};
     let fixture = Fixture::new();
     let raw = Connection::open(fixture.directory.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     let foreign = LibraryDirectory::prepare(fixture.root.join("backup-target")).unwrap();
     let mut hook = SqliteMigrationBackup::new(&foreign).unwrap();
     // Hook errors fail closed, and the trusted source is treated read-only.

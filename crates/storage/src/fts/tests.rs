@@ -20,7 +20,7 @@ use cm_domain::{AttachmentId, Contributor, PaperId};
 use rusqlite::params;
 use uuid::Uuid;
 
-fn author(name: &str) -> Contributor {
+pub(super) fn author(name: &str) -> Contributor {
     Contributor {
         given_name: None,
         family_name: None,
@@ -29,14 +29,14 @@ fn author(name: &str) -> Contributor {
         role: "author".into(),
     }
 }
-fn paper(db: &mut LibraryDb, title: &str, year: i32, abstract_text: &str) -> PaperId {
+pub(super) fn paper(db: &mut LibraryDb, title: &str, year: i32, abstract_text: &str) -> PaperId {
     let mut input = NewPaper::titled(title);
     input.bibliography.year = Some(year);
     input.bibliography.abstract_text = Some(abstract_text.into());
     input.bibliography.authors = vec![author("Aiko Tanaka")];
     db.papers().create(input).unwrap().id
 }
-fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
+pub(super) fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
     let id = Uuid::now_v7();
     let hash = [seed; 32];
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
@@ -54,7 +54,7 @@ fn attachment(db: &LibraryDb, paper: PaperId, seed: u8) -> AttachmentId {
         .unwrap();
     AttachmentId(id)
 }
-fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text: &str) {
+pub(super) fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text: &str) {
     db.connection
         .execute(
             "INSERT INTO fulltext_pages(attachment_id,page_index,page_label,text,extraction_status,updated_at)
@@ -63,7 +63,12 @@ fn page(db: &LibraryDb, attachment: AttachmentId, index: u32, label: &str, text:
         )
         .unwrap();
 }
-fn annotate(db: &LibraryDb, attachment: AttachmentId, quote: &str, comment: &str) -> String {
+pub(super) fn annotate(
+    db: &LibraryDb,
+    attachment: AttachmentId,
+    quote: &str,
+    comment: &str,
+) -> String {
     let id = Uuid::now_v7().to_string();
     db.connection
         .execute(
@@ -92,20 +97,20 @@ fn projection(db: &LibraryDb) -> Vec<Row> {
         .unwrap()
 }
 #[track_caller]
-fn assert_synced(db: &LibraryDb) {
+pub(super) fn assert_synced(db: &LibraryDb) {
     let health = db.search_index().verify().unwrap();
     assert!(health.ok(), "{health:?}");
 }
-fn results(db: &LibraryDb, request: &SearchRequest) -> SearchPage {
+pub(super) fn results(db: &LibraryDb, request: &SearchRequest) -> SearchPage {
     match search(&db.search_index(), request).unwrap() {
         SearchReply::Results(page) => *page,
         SearchReply::Invalid(e) => panic!("{e:?}"),
     }
 }
-fn query(db: &LibraryDb, q: &str) -> SearchPage {
+pub(super) fn query(db: &LibraryDb, q: &str) -> SearchPage {
     results(db, &SearchRequest::new(q))
 }
-fn papers_of(page: &SearchPage) -> Vec<PaperId> {
+pub(super) fn papers_of(page: &SearchPage) -> Vec<PaperId> {
     let mut v: Vec<PaperId> = page.hits.iter().map(|h| h.paper_id).collect();
     v.dedup();
     v
@@ -132,7 +137,7 @@ fn fts_ids(db: &LibraryDb, tokenizer: Tokenizer, text: &str) -> Vec<i64> {
     ids.sort();
     ids
 }
-fn doc_id(db: &LibraryDb, source: &str, key: &str) -> i64 {
+pub(super) fn doc_id(db: &LibraryDb, source: &str, key: &str) -> i64 {
     db.connection
         .query_row(
             "SELECT id FROM search_documents WHERE source=?1 AND source_key=?2",
@@ -255,15 +260,18 @@ fn measured_tokenizer_behaviour_and_short_term_fallback() {
     // trigram finds 3+ scalar substrings but nothing for shorter terms.
     assert_eq!(fts_ids(&db, Tokenizer::Trigram, "固体電"), vec![pa]);
     assert!(fts_ids(&db, Tokenizer::Trigram, "電池").is_empty());
-    // No NFC folding in either index (decomposed dakuten stays distinct for trigram).
+    // #91: both kana forms are indexed in NFKC (composed); the port receives normalized
+    // query text, so the composed form finds both and the raw decomposed form none.
     assert_eq!(
         fts_ids(&db, Tokenizer::Trigram, "\u{30AC}\u{30E9}\u{30B9}"),
-        vec![pc]
+        vec![pc, pd]
     );
-    assert_eq!(
-        fts_ids(&db, Tokenizer::Trigram, "\u{30AB}\u{3099}\u{30E9}\u{30B9}"),
-        vec![pd]
-    );
+    assert!(fts_ids(&db, Tokenizer::Trigram, "\u{30AB}\u{3099}\u{30E9}\u{30B9}").is_empty());
+    let mut kana = papers_of(&query(&db, "\u{30AB}\u{3099}\u{30E9}\u{30B9}"));
+    kana.sort_by_key(|p| p.0);
+    let mut both = vec![c, d];
+    both.sort_by_key(|p| p.0);
+    assert_eq!(kana, both);
     // Service: 2-scalar term uses the bounded literal scan and finds both papers.
     let page = query(&db, "電池");
     assert_eq!(page.coverage.short_terms, vec!["電池".to_string()]);
@@ -419,7 +427,7 @@ fn ranking_filters_snippets_pages_and_errors() {
 }
 
 #[test]
-fn short_term_scan_stops_at_the_deadline_between_chunks() {
+fn short_term_scan_stops_at_the_deadline_between_rows() {
     let mut db = LibraryDb::in_memory().unwrap();
     for i in 0..300 {
         paper(&mut db, &format!("電池 {i}"), 2020, "x");
@@ -439,8 +447,8 @@ fn short_term_scan_stops_at_the_deadline_between_chunks() {
         .unwrap();
     assert!(window.timed_out && !window.exhausted);
     assert_eq!(
-        window.examined, 256,
-        "one chunk, then the deadline is checked"
+        window.examined, 1,
+        "one row (progress), then the deadline is checked"
     );
     let rest = index
         .scan(
@@ -720,7 +728,7 @@ fn corrupted_fts_index_is_detected_and_rebuilt_without_touching_sources() {
     };
     let original = sources(&db);
     db.connection
-        .execute_batch("DELETE FROM search_fts_words_data WHERE id > 10; UPDATE search_fts_trigram_data SET block = x'00' WHERE id > 10;")
+        .execute_batch("DELETE FROM search_fts_words_v1_data WHERE id > 10; UPDATE search_fts_trigram_v1_data SET block = x'00' WHERE id > 10;")
         .unwrap();
     let health = db.search_index().verify().unwrap();
     assert!(!health.fts_ok);
@@ -1218,4 +1226,53 @@ fn deferred_attachment_stays_unfinished_with_attempt_count() {
     drop(store);
     let after = db.fulltext_reader().unfinished().unwrap().key();
     assert_ne!(after, before, "progress changes the automatic job key");
+}
+
+/// Codex P2 (#117): folding large non-ASCII rows can outlast the request deadline. The scan
+/// streams rows, so an interrupted chunk keeps the rows examined before the interrupt and its
+/// continuation moves past them: request by request the scan still reaches the end.
+#[test]
+fn an_interrupted_scan_chunk_keeps_its_examined_rows() {
+    use std::time::{Duration, Instant};
+    let (_temp, directory, mut db) = file_library();
+    // U+FDFA expands to 33 bytes: each abstract normalizes up to the indexed bound.
+    let heavy = "\u{FDFA}".repeat(3_000);
+    let rows = 12;
+    for i in 0..rows {
+        paper(&mut db, &format!("Paper {i}"), 2020, &format!("x{heavy}"));
+    }
+    let reader = super::SearchReader::open(&directory).unwrap();
+    let index = reader.search_index();
+    let needles = ["x".to_string()];
+    let (mut after, mut examined, mut matched, mut requests) = (0, 0, 0, 0);
+    loop {
+        requests += 1;
+        assert!(requests <= rows + 1, "the scan stopped making progress");
+        let deadline = Instant::now() + Duration::from_millis(5);
+        index.set_deadline(Some(deadline));
+        let window = index
+            .scan(
+                &needles,
+                &Default::default(),
+                &[DocumentSource::Paper],
+                after,
+                1000,
+                deadline,
+            )
+            .unwrap();
+        index.set_deadline(None);
+        examined += window.examined;
+        matched += window.rows.len() as u32;
+        if requests == 1 {
+            assert!(window.timed_out, "the heavy rows take longer than 5 ms");
+        }
+        if window.exhausted {
+            break;
+        }
+        if let Some(last) = window.last_id {
+            after = last;
+        }
+    }
+    assert_eq!((examined, matched), (rows, rows));
+    assert!(requests > 1);
 }

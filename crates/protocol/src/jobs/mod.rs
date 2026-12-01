@@ -157,7 +157,11 @@ pub mod kinds {
         pub force: bool,
     }
     /// #18: rebuild the search projection and both FTS indexes from source tables.
-    /// papersd submits it itself when a search finds the index damaged.
+    /// papersd submits it itself when a search finds the index damaged. #91: on a library
+    /// indexed before the current search normalization it is the resumable migration
+    /// (progress = documents done/total, cancellable, resumes after committed steps);
+    /// papersd submits it at start (`normalize:v<version>`). The result reports
+    /// `documents`, `generation` and `normalization`.
     pub const SEARCH_REBUILD: &str = "search.rebuild";
     #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
     #[serde(deny_unknown_fields)]

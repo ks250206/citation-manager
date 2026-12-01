@@ -251,6 +251,7 @@ fn concurrent_changes_invalidate_preview_including_aba_and_destination_deletion(
             })
             .unwrap();
         let raw = Connection::open(dir.database_path()).unwrap();
+        cm_storage::fts::register_search_functions(&raw).unwrap();
         raw.pragma_update(None, "foreign_keys", true).unwrap();
         match mutation {
             "paper" => {
@@ -320,6 +321,7 @@ fn midbatch_paper_author_and_membership_failures_roll_back_every_write_and_retry
             .create(CollectionInput::named("Target"))
             .unwrap();
         let raw = Connection::open(dir.database_path()).unwrap();
+        cm_storage::fts::register_search_functions(&raw).unwrap();
         let trigger = match failure {
             "paper" => {
                 "CREATE TRIGGER fail_import BEFORE INSERT ON papers WHEN NEW.title='fail' BEGIN SELECT RAISE(ABORT,'injected paper failure'); END"
@@ -418,6 +420,7 @@ fn explicit_merge_preserves_ids_contributors_metadata_relationships_and_original
     let blob_hash = hash(&blob);
     let source_hash = hash(&source);
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     let person: String = raw
         .query_row("SELECT person_id FROM paper_people", [], |r| r.get(0))
         .unwrap();
@@ -531,6 +534,7 @@ fn stale_merge_target_and_mixed_merge_create_rollback_preserve_reviewed_paper() 
     input.bibliography.doi = Some("10.99/target".into());
     let old = db.papers().create(input).unwrap();
     let raw = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&raw).unwrap();
     raw.execute_batch("CREATE TRIGGER fail_mixed BEFORE INSERT ON papers WHEN NEW.title='fail' BEGIN SELECT RAISE(ABORT,'injected failure'); END").unwrap();
     let mut s = ImportCoordinator::new(db.imports());
     let p = s

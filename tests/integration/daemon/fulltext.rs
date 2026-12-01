@@ -537,3 +537,76 @@ fn search_commands_are_authorized_by_capability() {
         Err(WireError::Service(_))
     ));
 }
+
+/// #91: a library whose search index predates the normalization is migrated by the
+/// `search.rebuild` job papersd submits at start (progress in documents, result with the
+/// new version); afterwards notation variants find each other over IPC and an explicit
+/// rebuild keeps the normalized index.
+#[test]
+fn pre_normalization_index_is_migrated_by_a_job_at_start() {
+    use cm_core::papers::PaperLibrary;
+    let env = Env::new();
+    let titles = ["Li₆PS₅Cl argyrodite", "Li6PS5Cl films", "Li–Mg anodes"];
+    {
+        // Written while no daemon runs, then put into the state the #91 migration leaves
+        // an index built before it.
+        let directory = cm_storage::LibraryDirectory::prepare(&env.library).unwrap();
+        let mut db = cm_storage::LibraryDb::open(&directory).unwrap();
+        for title in titles {
+            db.papers()
+                .create(cm_core::papers::NewPaper::titled(title))
+                .unwrap();
+        }
+        db.search_index()
+            .simulate_pre_normalization_index()
+            .unwrap();
+        let progress = db.search_index().normalization_progress().unwrap();
+        assert_eq!((progress.active, progress.done, progress.total), (0, 0, 3));
+    }
+    let _daemon = start(env.config()).unwrap();
+    let mut desktop = env.desktop();
+    let rebuilds = |session: &mut Session| -> Vec<JobStatus> {
+        match ok(session.call(Command::Jobs(JobCommand::List { active_only: false }))) {
+            Reply::Jobs(JobReply::Jobs(jobs)) => jobs
+                .into_iter()
+                .filter(|j| j.kind == kinds::SEARCH_REBUILD)
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(wait_until(Duration::from_secs(30), || {
+        let jobs = rebuilds(&mut desktop);
+        !jobs.is_empty() && jobs.iter().all(|j| !j.state.is_active())
+    }));
+    let jobs = rebuilds(&mut desktop);
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    let job = &jobs[0];
+    assert_eq!(job.state, JobState::Succeeded, "{job:?}");
+    let result = job.result.as_ref().unwrap();
+    assert_eq!(result["normalization"], 1);
+    assert_eq!(result["documents"], 3);
+    let formula = search(&mut desktop, SearchRequest::new("Li6PS5Cl"));
+    assert_eq!(formula.total_hits, 2, "{formula:?}");
+    assert_eq!(
+        search(&mut desktop, SearchRequest::new("Li-Mg")).total_hits,
+        1
+    );
+    // An explicit rebuild of a normalized index stays normalized.
+    let rebuild = match ok(desktop.call(Command::Jobs(JobCommand::Submit(JobSubmit {
+        kind: kinds::SEARCH_REBUILD.into(),
+        idempotency_key: "rebuild-after-91".into(),
+        payload: json!({}),
+        max_attempts: None,
+        deadline_at_ms: None,
+    })))) {
+        Reply::Jobs(JobReply::Job(job)) => job.id,
+        other => panic!("{other:?}"),
+    };
+    let rebuilt = settle(&mut desktop, rebuild);
+    assert_eq!(rebuilt.state, JobState::Succeeded, "{rebuilt:?}");
+    assert_eq!(rebuilt.result.as_ref().unwrap()["normalization"], 1);
+    assert_eq!(
+        search(&mut desktop, SearchRequest::new("Li₆PS₅Cl")).total_hits,
+        2
+    );
+}

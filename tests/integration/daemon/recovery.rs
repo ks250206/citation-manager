@@ -376,7 +376,8 @@ fn damaged_search_index_found_over_ipc_is_rebuilt_by_a_daemon_job() {
     checkpoint(&env.library);
     let db_path = env.library.join("library.sqlite");
     let mut bytes = std::fs::read(&db_path).unwrap();
-    for table in ["search_fts_words_data", "search_fts_trigram_data"] {
+    // #91: the active (version-1) indexes.
+    for table in ["search_fts_words_v1_data", "search_fts_trigram_v1_data"] {
         let blob = sqlite_file::blob_of_row(&bytes, table, 10).expect(table);
         bytes[blob].fill(0xff);
     }

@@ -173,10 +173,17 @@ fn resolver_keeps_witnessed_legacy_values_and_reports_unwitnessed_ambiguity() {
     // Load the existing actual old-API-produced synthetic fixture without adding a
     // forbidden metadata/storage driver dependency or changing production migrations.
     let sql = include_str!("../../crates/storage/tests/fixtures/legacy_doi/old_api.sql");
-    let setup=std::process::Command::new("python3").args(["-c","import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.close()"])
+    // #91: the search triggers name cm_search_normalize_v1, which Python's sqlite3 lacks. A
+    // placeholder satisfies statement preparation; the triggers are suspended so it never
+    // runs, and the index is rebuilt with the real function afterwards.
+    let sql = format!(
+        "UPDATE search_index_state SET suspended=1;\n{sql}\nUPDATE search_index_state SET suspended=0;"
+    );
+    let setup=std::process::Command::new("python3").args(["-c","import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.create_function('cm_search_normalize_v1',1,lambda v: v,deterministic=True); c.executescript(sys.argv[2]); c.close()"])
         .arg(dir.database_path()).arg(sql).output().unwrap();
     assert!(setup.status.success(), "fixture setup failed");
     let mut db = LibraryDb::open(&dir).unwrap();
+    db.search_index().rebuild().unwrap();
     let old = db.papers().list(&PaperList::default()).unwrap().remove(0);
     let initial = bytes(&dir);
     let r = resolution(&old.external_ids[0].value);

@@ -18,6 +18,12 @@ serde.workspace = true
 sha2.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 
+[features]
+default = []
+# Test-only (#91): `SqliteSearch::simulate_pre_normalization_index`. Enabled only through
+# dev-dependencies (scripts/check_architecture.py TEST_ONLY_FEATURES).
+test-support = []
+
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
 

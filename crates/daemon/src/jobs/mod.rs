@@ -450,6 +450,24 @@ impl JobEngine {
             let _ = self.wake.send(());
         }
     }
+    /// #91: a library whose search index predates the current normalization gets one
+    /// ownerless `search.rebuild` job (the resumable migration). Idempotent on the version:
+    /// a crashed run is resumed by lease recovery; a cancelled one stays cancelled until it
+    /// is retried explicitly (searches keep the previous behaviour meanwhile).
+    pub fn ensure_search_normalization(&self) {
+        let pending = self
+            .db()
+            .search_index()
+            .normalization_progress()
+            .is_ok_and(|p| !p.complete());
+        if pending {
+            let _ = self.submit_system(
+                cm_protocol::jobs::kinds::SEARCH_REBUILD,
+                &format!("normalize:v{}", cm_core::search::normalize::VERSION),
+                serde_json::json!({}),
+            );
+        }
+    }
     /// Daemon-initiated (ownerless) job, e.g. `search.rebuild` after detected index damage.
     /// Visible to GrantAdmin sessions; idempotent on `(kind, key)`.
     pub fn submit_system(
