@@ -9,7 +9,7 @@ use cm_desktop::commands::{
 use cm_desktop::details::{self, FIELDS};
 use cm_desktop::inspector::{
     COLLAPSED_BY_DEFAULT, Common, EDIT_ORDER, EditCheck, EditRefusal, Field, Mode, Section,
-    Sections, authors_line, begin_edit, collection_path, metadata_fields, mode, next_field,
+    Sections, authors_line, begin_edit, collection_path, metadata_fields, mode, next_field, shown,
     summary, year_journal,
 };
 use cm_desktop::list_layout::compact_toolbar;
@@ -62,6 +62,24 @@ fn nothing_one_or_several_selected_each_have_their_own_view() {
     assert_eq!(mode(&[a, b], None, true), Mode::NewPaper);
     // A stored paper shown again ends the New paper form (the host clears the flag too).
     assert_eq!(mode(&[a], Some(a), true), Mode::One(a));
+}
+
+#[test]
+fn only_a_paper_tab_forces_its_paper_the_reading_layout_keeps_the_list_states() {
+    let (a, b) = (paper(1), paper(2));
+    // A Paper tab shows its paper (loading until it is in the form), whatever the list has.
+    assert_eq!(shown(true, &[], Some(a), false), Mode::One(a));
+    assert_eq!(shown(true, &[a, b], Some(a), false), Mode::One(a));
+    assert_eq!(shown(true, &[], None, false), Mode::Loading);
+    // The reading layout (Expand) of a List / Search tab is that tab's Inspector, full width:
+    // a New paper form is not "Loading paper…" (PR #120 review) …
+    assert_eq!(shown(false, &[], None, true), Mode::NewPaper);
+    assert_eq!(shown(false, &[a], None, true), Mode::NewPaper);
+    // … several selected papers keep their summary …
+    assert_eq!(shown(false, &[a, b], Some(b), false), Mode::Several(2));
+    // … one paper is shown, and nothing selected is the empty state.
+    assert_eq!(shown(false, &[a], Some(a), false), Mode::One(a));
+    assert_eq!(shown(false, &[], None, false), Mode::Empty);
 }
 
 // ---- sections -----------------------------------------------------------------------------

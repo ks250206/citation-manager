@@ -337,7 +337,8 @@ impl LibraryView {
 
     // ---- drawing -----------------------------------------------------------------------
 
-    /// The Details content of the Inspector (or of a Paper tab when `full`).
+    /// The Details content of the Inspector, docked, as a drawer, in the reading layout or in
+    /// a Paper tab (`inspector_mode` decides what it shows).
     pub(super) fn inspector_details(&mut self, cx: &mut Context<Self>) -> AnyElement {
         match self.inspector_mode() {
             Mode::Empty => self.inspector_empty().into_any_element(),
@@ -599,12 +600,7 @@ impl LibraryView {
             .when(open, |el| el.child(div().pb_2().child(body(self, cx))))
     }
 
-    fn inspector_one(
-        &mut self,
-        paper: &Paper,
-        full: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn inspector_one(&mut self, paper: &Paper, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = paper.id;
         if let Some(section) = self.inspector.pending_scroll.take() {
             self.inspector
@@ -633,7 +629,7 @@ impl LibraryView {
             .flex()
             .flex_col()
             // 0: the header (draft / conflict banner, title, authors, year · journal, actions).
-            .child(self.inspector_header(paper, full, attachments, cx))
+            .child(self.inspector_header(paper, attachments, cx))
             // 1..=7: the sections, in `Section::ALL` order (`section_child`).
             .child(self.inspector_section(
                 Section::Metadata,
@@ -746,7 +742,6 @@ impl LibraryView {
     fn inspector_header(
         &self,
         paper: &Paper,
-        full: bool,
         attachments: Option<usize>,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -759,8 +754,8 @@ impl LibraryView {
         };
         // ⋯ opens the list's row menu, which acts on the list selection: only offered when
         // that selection is this paper.
-        let row_menu =
-            !full && self.shell.browsing() && self.library.selected_in_order().as_slice() == [id];
+        // (A Paper tab is not browsing; the reading layout of a list is, and keeps More.)
+        let row_menu = self.shell.browsing() && self.library.selected_in_order().as_slice() == [id];
         let open_pdf = {
             let action = self.action_context();
             let item = crate::commands::item(

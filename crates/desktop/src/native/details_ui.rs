@@ -16,9 +16,9 @@ impl LibraryView {
         };
         // The viewer owns its own scrolling, so the PDF tab is not inside the details scroll.
         let viewer = (tab == "PDF").then(|| self.viewer_panel(window, cx));
-        let one_paper = matches!(self.inspector_mode(full), crate::inspector::Mode::One(_));
+        let one_paper = matches!(self.inspector_mode(), crate::inspector::Mode::One(_));
         let pdfs = self.host.attachments.len();
-        let details = (tab != "PDF").then(|| self.inspector_details(full, cx));
+        let details = (tab != "PDF").then(|| self.inspector_details(cx));
         div()
             .id("details-host")
             .when(!full, |el| {

@@ -373,6 +373,17 @@ pub fn mode(selected: &[PaperId], open: Option<PaperId>, new_form: bool) -> Mode
     }
 }
 
+/// What the Details view of the active tab shows. A Paper tab (`paper_tab`) always shows its
+/// paper (loading until it is in the form). Any other Details view, including the
+/// full-width reading layout (Expand) of a List or Search tab, is that tab's Inspector and
+/// follows [`mode`]: the width of the view never turns it into a stored-paper view.
+pub fn shown(paper_tab: bool, selected: &[PaperId], open: Option<PaperId>, new_form: bool) -> Mode {
+    if paper_tab {
+        return open.map_or(Mode::Loading, Mode::One);
+    }
+    mode(selected, open, new_form)
+}
+
 /// A value several papers share, or how many different ones they have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Common {

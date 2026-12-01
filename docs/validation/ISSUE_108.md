@@ -166,6 +166,21 @@ afterwards aside). The steps each shot proves do not touch those differences.
 | Dark theme; edit the year | Header, sections and the draft banner in Dark | [41](ISSUE_108/41-dark-one-paper.png) [42](ISSUE_108/42-dark-draft-banner.png) |
 | Component Gallery, Navigation | `disclosure`: open with count, closed, hover, focus (Light / Dark, Comfortable) | [50](ISSUE_108/50-gallery-disclosure-light.png) [51](ISSUE_108/51-gallery-disclosure-dark.png) |
 
+### Reading layout (Expand) of a list — PR #120 review
+
+`inspector_mode` treated every full-width Details view as a Paper tab, so the reading layout of a
+List / Search tab showed "Loading paper…" for a New paper form and skipped the multiple-selection
+summary. Now only a Paper tab forces its paper (`inspector::shown`, test
+`only_a_paper_tab_forces_its_paper_the_reading_layout_keeps_the_list_states`); the reading layout
+also keeps the header's More (it is still the list's Inspector). Run with the committed code:
+
+| Step | Result | Screenshot |
+|---|---|---|
+| One paper selected, Expand | The paper full width, with More | [48](ISSUE_108/48-reading-layout-one-paper.png) |
+| Three selected, Expand | "3 papers selected", summary and bulk actions | [49](ISSUE_108/49-reading-layout-three-selected.png) |
+| ⌘N (Ctrl+N), Expand | The New paper form, not "Loading paper…" | [50](ISSUE_108/50-reading-layout-new-paper.png) |
+| Open a paper in a Paper tab | The Paper tab shows its paper (no More) | [51](ISSUE_108/51-paper-tab-shows-its-paper.png) |
+
 ## Not verified here
 
 - macOS and a real GPU / display: only Linux under Xvfb with lavapipe.
