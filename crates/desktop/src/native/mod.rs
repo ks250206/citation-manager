@@ -26,6 +26,7 @@ mod list_view_ui;
 mod menu_ui;
 mod palette_ui;
 mod pdf_export_ui;
+mod pdf_tab_ui;
 mod pdf_ui;
 mod pdf_viewer_ui;
 mod search_ui;
@@ -118,6 +119,9 @@ actions!(
         ShowCompact,
         ShowCards,
         AddPapers,
+        PdfPageBack,
+        PdfPageForward,
+        PdfFocusMode,
     ]
 );
 enum Event {
@@ -854,6 +858,10 @@ impl LibraryView {
                             .open(crate::inspector::Section::Notes);
                         self.inspector.pending_scroll = Some(crate::inspector::Section::Notes);
                     }
+                    // #94 the Inspector's PDF view is the PDF tab now.
+                    if self.settings.details_tab == "PDF" {
+                        self.settings.details_tab = "Info".into();
+                    }
                     self.library.query.sort = self.settings.sort;
                     self.reload(cx);
                     if let Some(warning) = loaded.warning {
@@ -888,6 +896,8 @@ impl LibraryView {
                     if let Some(p) = &self.editor {
                         self.host.set(p.id, a);
                     }
+                    // #94 the PDF tab's document is the chosen attachment; a pending Open PDF.
+                    self.pdf_attachments_loaded(cx);
                     self.continue_open(cx);
                 }
                 Ok(_) => (),
@@ -1617,6 +1627,7 @@ impl Render for LibraryView {
         activate_theme(&self.settings, window);
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
+        self.focus_opened_pdf(window, cx);
         self.inspector_guard_focus(window, cx);
         self.focus_draft_dialog(window, cx);
         self.focus_add_dialog(window, cx);
@@ -1732,6 +1743,16 @@ impl Render for LibraryView {
             }))
             .on_action(cx.listener(|this, _: &ShowCards, w, cx| {
                 this.run_command(crate::commands::view_ids::CARDS, w, cx)
+            }))
+            // #94 the PDF tab (⌥← / ⌥→ are bound in the pages' context and bubble here).
+            .on_action(cx.listener(|this, _: &PdfPageBack, w, cx| {
+                this.run_command(crate::commands::pdf_ids::PAGE_BACK, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PdfPageForward, w, cx| {
+                this.run_command(crate::commands::pdf_ids::PAGE_FORWARD, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PdfFocusMode, w, cx| {
+                this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
             }))
             .child(self.header(window, cx))
             .child(body)
@@ -1863,6 +1884,9 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::ShowCompact => KeyBinding::new(k, ShowCompact, c),
                 Bound::ShowCards => KeyBinding::new(k, ShowCards, c),
                 Bound::AddPapers => KeyBinding::new(k, AddPapers, c),
+                Bound::PdfPageBack => KeyBinding::new(k, PdfPageBack, c),
+                Bound::PdfPageForward => KeyBinding::new(k, PdfPageForward, c),
+                Bound::PdfFocusMode => KeyBinding::new(k, PdfFocusMode, c),
             }
         })
         .collect()

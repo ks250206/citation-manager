@@ -530,6 +530,12 @@ impl LibraryView {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 focus.focus(window, cx);
                 let modifiers = event.modifiers();
+                // #94 (ADR §3.2) a double click opens the paper's PDF in its tab, or its
+                // Paper tab saying that no PDF is attached. The first click selected it.
+                if event.click_count() == 2 && !modifiers.shift && !modifiers.secondary(cx) {
+                    this.open_paper_pdf(id, None, cx);
+                    return;
+                }
                 this.select(
                     id,
                     crate::library::ClickKind {

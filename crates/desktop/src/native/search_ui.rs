@@ -339,11 +339,46 @@ impl LibraryView {
             return;
         }
         let paper = target.paper;
-        self.settings.details_tab = if target.attachment.is_some() {
-            "PDF".into()
-        } else {
-            "Info".into()
-        };
+        // #94 a hit in a PDF (or a link to one) opens that PDF's tab; the page jump waits for
+        // the paper's attachment list (`continue_open`) and is a step of the tab's page
+        // history.
+        if let Some(attachment) = target.attachment {
+            self.open_pdf(
+                crate::shell::PdfRef { paper, attachment },
+                None,
+                crate::shell::OpenMode::Reuse,
+                cx,
+            );
+            // Opening the tab ends earlier opens; this one continues when the list arrives.
+            self.find_search.open = Some(target);
+            if self.editor.as_ref().map(|p| p.id) == Some(paper)
+                && self.host.paper == Some(paper)
+                && !self.busy(Lane::Attachments)
+            {
+                self.continue_open(cx);
+            }
+            cx.notify();
+            return;
+        }
+        // #94 a PDF or Paper tab shows its own paper: the paper of a hit or link goes to its
+        // Paper tab there instead of replacing what that tab shows.
+        if !self.shell.browsing() && self.shell.route.is_none() {
+            self.open_paper_tab_for(paper, cx);
+            if target.annotation.is_some()
+                && self
+                    .inspector
+                    .sections
+                    .open(crate::inspector::Section::Notes)
+            {
+                self.session_changed();
+            }
+            self.find_search.open = Some(target);
+            if self.editor.as_ref().map(|p| p.id) == Some(paper) {
+                self.continue_open(cx);
+            }
+            cx.notify();
+            return;
+        }
         // #108 a note hit opens the Inspector's Notes section (the old Notes tab).
         if target.annotation.is_some() && target.attachment.is_none() {
             if self
@@ -444,8 +479,8 @@ impl LibraryView {
             self.status("Select a paper first", true, cx);
             return;
         };
-        let target = match (&self.viewer, self.settings.details_tab.as_str()) {
-            (Some(v), "PDF") => Target::Page(v.attachment_id(), v.current_page()),
+        let target = match &self.viewer {
+            Some(v) if self.pdf_shown() => Target::Page(v.attachment_id(), v.current_page()),
             _ => Target::Paper,
         };
         let link = DeepLink { paper, target }.to_string();
@@ -582,7 +617,8 @@ impl LibraryView {
         let Some(attachment) = self.find.attachment else {
             return;
         };
-        if self.host.selected != Some(attachment) {
+        // #94 the matches belong to the PDF tab shown.
+        if self.active_pdf().map(|(_, p)| p.attachment) != Some(attachment) {
             return;
         }
         if self.find.pages.is_empty() {
@@ -627,8 +663,8 @@ impl LibraryView {
                 let query = this.find.input.read(cx).content.to_string();
                 if this.find.query == query.trim() && !this.find.pages.is_empty() {
                     this.find_step(true, cx);
-                } else if let Some(attachment) = this.host.selected {
-                    this.start_find(attachment, query, None, cx);
+                } else if let Some((_, pdf)) = this.active_pdf() {
+                    this.start_find(pdf.attachment, query, None, cx);
                 }
             },
         )
@@ -681,10 +717,12 @@ impl LibraryView {
                 }
                 true
             }
+            // #94 gg / G jump (Back returns); j / k / J / K only page through.
             ("g", _) if gg => {
                 if let Some(v) = &mut self.viewer {
-                    v.jump(0);
+                    v.jump_recorded(0);
                 }
+                self.session_changed();
                 true
             }
             ("g", _) => {
@@ -693,8 +731,9 @@ impl LibraryView {
             }
             ("G", _) => {
                 if let Some(v) = &mut self.viewer {
-                    v.jump(u32::MAX);
+                    v.jump_recorded(u32::MAX);
                 }
+                self.session_changed();
                 true
             }
             (_, Some(id @ (pdf::HIGHLIGHT | pdf::SHOW_ANNOTATIONS | pdf::FIND))) => {

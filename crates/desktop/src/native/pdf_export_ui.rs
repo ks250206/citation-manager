@@ -10,9 +10,12 @@ pub(super) const SAVE_PDF: &str = crate::commands::pdf_export_ids::SAVE;
 pub(super) type PdfExportState = ExportState;
 
 impl LibraryView {
-    /// The open PDF, if the PDF tab shows one.
+    /// The open PDF, if a PDF tab shows one (#94: the tab's document).
     fn exportable_attachment(&self) -> Option<AttachmentId> {
-        self.viewer.as_ref().and(self.host.selected)
+        self.viewer
+            .as_ref()
+            .filter(|_| self.pdf_shown())
+            .map(|v| v.attachment_id())
     }
     /// `pdf.save` and the toolbar button. A second press while saving cancels.
     pub(super) fn save_current_pdf(&mut self, cx: &mut Context<Self>) {
@@ -21,11 +24,7 @@ impl LibraryView {
             return;
         }
         let Some(attachment) = self.exportable_attachment() else {
-            self.status(
-                "Open a PDF in the paper's PDF tab, then Save Current PDF…",
-                true,
-                cx,
-            );
+            self.status("Open a PDF in its tab, then Save Current PDF…", true, cx);
             return;
         };
         if let Some(request) = self.pdf_export.take_replace(attachment) {

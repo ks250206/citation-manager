@@ -82,6 +82,10 @@ pub enum Bound {
     ShowTable,
     ShowCompact,
     ShowCards,
+    // #94 the PDF tab: its page history and Focus mode.
+    PdfPageBack,
+    PdfPageForward,
+    PdfFocusMode,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -392,6 +396,26 @@ pub const FIXED: &[Fixed] = &[
         cx::LIBRARY,
         Bound::ShowCards,
         Some(view::CARDS),
+    ),
+    // #94 (M6-11) the PDF tab's page history (ADR §6.4: ⌥← / ⌥→ while the pages have focus;
+    // ⌘[ / ⌘] stay the app-wide history) and Focus mode (⇧⌘↩, unused before).
+    bind(
+        "Alt+Left",
+        cx::PDF_VIEWER,
+        Bound::PdfPageBack,
+        Some(pdf::PAGE_BACK),
+    ),
+    bind(
+        "Alt+Right",
+        cx::PDF_VIEWER,
+        Bound::PdfPageForward,
+        Some(pdf::PAGE_FORWARD),
+    ),
+    bind(
+        "Cmd+Shift+Enter",
+        cx::LIBRARY,
+        Bound::PdfFocusMode,
+        Some(pdf::FOCUS_MODE),
     ),
 ];
 

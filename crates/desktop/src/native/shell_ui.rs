@@ -12,8 +12,8 @@ use crate::shell::{
     layout::{self, Inspector, Navigation, Region},
     loads::PaperLoads,
     session::{
-        Favorites, Recents, RestoredSession, SavedPanes, SavedScroll, SavedSelection,
-        SessionNotice, UiSession,
+        Favorites, Recents, RestoredSession, SavedListView, SavedPanes, SavedScroll,
+        SavedSelection, SessionNotice, UiSession,
     },
 };
 use cm_protocol::annotations::{Annotation, AnnotationId, AnnotationReply, AnnotationRequest};
@@ -43,6 +43,8 @@ pub(super) struct ListView {
     selected: Vec<PaperId>,
     /// #93 the first visible paper of the list (restored after a reload of the list).
     scroll_row: usize,
+    /// #94 the tab's own sort (`None`: the sort last chosen anywhere, `Settings::sort`).
+    sort: Option<LibrarySort>,
 }
 
 impl ListView {
@@ -123,6 +125,8 @@ pub(super) struct ShellState {
     pub(super) tabs_focus: FocusHandle,
     pub(super) toolbar_focus: FocusHandle,
     pub(super) inspector_focus: FocusHandle,
+    /// #94 Focus mode, the outline and sidebar choices, outlines read this session.
+    pub(super) pdf: super::pdf_tab_ui::PdfWorkspace,
 }
 
 impl ShellState {
@@ -150,6 +154,7 @@ impl ShellState {
             tabs_focus: cx.focus_handle(),
             toolbar_focus: cx.focus_handle(),
             inspector_focus: cx.focus_handle(),
+            pdf: Default::default(),
         }
     }
     pub(super) fn active(&self) -> &ObjectRef {
@@ -260,9 +265,11 @@ impl LibraryView {
             self.shell.active().clone(),
         );
         if self.shell.browsing() || (self.shell.route.is_some() && before.1.navigable()) {
-            let view = self.capture_view(cx);
+            let view = self.capture_view();
             self.shell.views.insert(before.1.clone(), view);
         }
+        // #94 the PDF tab being left keeps its page, zoom and page history.
+        self.capture_pdf_view();
         let result = change(&mut self.shell.workspace);
         let after = (
             self.shell.workspace.active().id,
@@ -272,6 +279,11 @@ impl LibraryView {
         if after != before {
             self.enter_active(cx);
         }
+        // #94 Focus mode belongs to its tab; a PDF tab that is not shown renders nothing
+        // (its viewer goes now, its page images are released from the message pump).
+        let active = self.shell.workspace.active().id;
+        self.shell.pdf.focus.follow(active);
+        self.sync_viewer();
         self.sync_screen();
         self.session_changed();
         cx.notify();
@@ -303,6 +315,19 @@ impl LibraryView {
         match &object {
             ObjectRef::List(_) | ObjectRef::Search(_) => self.apply_view(&object, cx),
             ObjectRef::Paper(id) => self.show_paper(*id, cx),
+            // #94 a PDF tab shows its paper too (Inspector data, annotations, drafts kept).
+            ObjectRef::Pdf(pdf) => {
+                self.show_paper(pdf.paper, cx);
+                if self.host.paper == Some(pdf.paper)
+                    && self
+                        .host
+                        .attachments
+                        .iter()
+                        .any(|(a, _)| a.id == pdf.attachment)
+                {
+                    self.host.selected = Some(pdf.attachment);
+                }
+            }
             ObjectRef::Note { paper, .. } if !self.shell.notes.contains_key(paper) => {
                 self.shell_call(ShellOp::Annotations(*paper));
             }
@@ -323,7 +348,7 @@ impl LibraryView {
         }
         self.shell.recents.record(&object);
     }
-    fn capture_view(&self, _cx: &App) -> ListView {
+    fn capture_view(&self) -> ListView {
         let search = matches!(self.shell.active(), ObjectRef::Search(_));
         let s = &self.find_search;
         ListView {
@@ -350,6 +375,7 @@ impl LibraryView {
                 .map(crate::search::first_page),
             selected: self.library.selected.clone(),
             scroll_row: self.list_top(),
+            sort: Some(self.library.query.sort),
         }
     }
     fn apply_view(&mut self, object: &ObjectRef, cx: &mut Context<Self>) {
@@ -364,8 +390,11 @@ impl LibraryView {
         let search = matches!(object, ObjectRef::Search(_));
         self.find_search.fulltext = search && view.fulltext;
         self.library.restore_selection(view.selected);
-        let changed = self.library.query.filter != view.filter;
+        // #94 each list tab keeps its own sort; a new one starts from the last chosen.
+        let sort = view.sort.unwrap_or(self.settings.sort);
+        let changed = self.library.query.filter != view.filter || self.library.query.sort != sort;
         self.library.query.filter = view.filter;
+        self.library.query.sort = sort;
         if changed || self.library.papers.is_empty() {
             self.reload_list(cx);
             // #93 back to where this list was scrolled (its pages load first).
@@ -488,6 +517,9 @@ impl LibraryView {
     pub(super) fn main_focus(&self) -> FocusHandle {
         if self.shell.browsing() && !self.settings.reading {
             self.list_focus()
+        } else if self.active_pdf().is_some() {
+            // #94 the PDF tab's pages.
+            self.viewer_focus.clone()
         } else {
             self.focus.clone()
         }
@@ -583,8 +615,17 @@ impl LibraryView {
             self.status("Only searches and PDFs can be open twice", false, cx);
             return;
         }
-        self.shell_go(cx, |w| w.activate(id).ok());
-        self.shell_open(object, OpenMode::NewTab, cx);
+        // #94 the copy starts where the original is (same page and zoom), to compare pages.
+        if self.viewer.as_ref().is_some_and(|v| v.tab_id() == id) {
+            self.capture_pdf_view();
+        }
+        if let Err(TabError::Full) = self.shell_go(cx, |w| w.duplicate(id)) {
+            self.status(
+                format!("{MAX_TABS} tabs are open. Close a tab (⌘W) first"),
+                true,
+                cx,
+            );
+        }
     }
     /// ⌘↩ / “Open in Tab” / the toolbar's Open (#107): the paper the invocation captured
     /// (the open one) in a Paper tab.
@@ -933,12 +974,18 @@ impl LibraryView {
     fn region_visible(&self, region: Region, window: &Window) -> bool {
         let layout = self.current_layout(window);
         match region {
+            // #94 a PDF tab's sidebar is its Inspector region (hidden in Focus mode).
+            Region::Inspector if self.focus_mode() => false,
             Region::Inspector => match layout.inspector {
-                Inspector::Docked(_) => self.shell.browsing() && !self.settings.reading,
+                Inspector::Docked(_) => {
+                    (self.shell.browsing() && !self.settings.reading) || self.active_pdf().is_some()
+                }
                 Inspector::Overlay(_) => self.shell.inspector_drawer,
                 Inspector::Hidden => false,
             },
-            Region::Navigation => !(self.settings.reading && self.shell.browsing()),
+            Region::Navigation => {
+                !(self.settings.reading && self.shell.browsing()) && !self.focus_mode()
+            }
             Region::StatusBar => false,
             _ => true,
         }
@@ -1219,6 +1266,26 @@ impl LibraryView {
                     .or_insert_with(|| ListView::for_object(&object))
                     .scroll_row = row;
             }
+            // #94 sorts and searches come back as they were; a search runs again only when
+            // its tab is shown (results are never saved).
+            for saved in restored.views {
+                let view = self
+                    .shell
+                    .views
+                    .entry(saved.object.clone())
+                    .or_insert_with(|| ListView::for_object(&saved.object));
+                view.sort = saved.sort;
+                if let Some(search) = saved.search {
+                    view.filter = crate::search::unified::list_filter(
+                        &search.spec,
+                        saved.object.search_scope(),
+                    );
+                    view.fulltext = !search.spec.is_blank();
+                    view.confirmed = saved.confirmed;
+                    view.request = None;
+                    view.search = search;
+                }
+            }
             self.shell.workspace = restored.workspace;
             self.enter_active(cx);
             self.sync_screen();
@@ -1319,9 +1386,52 @@ impl LibraryView {
         }
         let mut collapsed: Vec<CollectionId> = self.shell.collapsed.iter().copied().collect();
         collapsed.sort_by_key(|c| c.0);
+        // #94 each open list's sort and each open search's query and position; the list shown
+        // now is read from the window, the others from their kept views.
+        let shown = (self.shell.browsing()).then(|| self.capture_view());
+        let mut views: Vec<SavedListView> = vec![];
+        for tab in self.shell.workspace.tabs() {
+            if !tab.object.navigable() || views.iter().any(|v| v.object == tab.object) {
+                continue;
+            }
+            let view = if tab.object == *self.shell.active() {
+                shown.as_ref()
+            } else {
+                self.shell.views.get(&tab.object)
+            };
+            let Some(view) = view else { continue };
+            let search = matches!(tab.object, ObjectRef::Search(_));
+            let saved = SavedListView {
+                object: tab.object.clone(),
+                sort: view.sort.filter(|s| *s != self.settings.sort),
+                search: (search
+                    && (!view.search.spec.is_empty()
+                        || view.search.cursor.is_some()
+                        || view.search.scroll > 0.0))
+                    .then(|| view.search.clone()),
+                confirmed: search && view.confirmed,
+            };
+            if saved.sort.is_some() || saved.search.is_some() {
+                views.push(saved);
+            }
+        }
+        let mut workspace = self.shell.workspace.snapshot();
+        // #94 the PDF tab shown now: its page as the viewer has it (the tab's stored view is
+        // only updated when the tab is left).
+        if let Some(v) = &self.viewer
+            && let Some(index) = self
+                .shell
+                .workspace
+                .tabs()
+                .iter()
+                .position(|t| t.id == v.tab_id() && matches!(t.object, ObjectRef::Pdf(_)))
+            && let Some(saved) = workspace.tabs.get_mut(index)
+        {
+            saved.view.pdf = Some(v.view());
+        }
         UiSession {
             version: crate::shell::session::SESSION_VERSION,
-            workspace: self.shell.workspace.snapshot(),
+            workspace,
             recents: self.shell.recents.clone(),
             favorites: self.shell.favorites.clone(),
             collapsed,
@@ -1330,6 +1440,7 @@ impl LibraryView {
             search_history: self.find_search.history.clone(),
             scroll,
             inspector: self.inspector.sections.clone(),
+            views,
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).
@@ -2308,24 +2419,8 @@ impl LibraryView {
                     self.settings_screen(cx).into_any_element()
                 }
             }
-            ObjectRef::Pdf(pdf) => div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .child(
-                    empty_state("pdf-tab", Icon::FileText, "PDF tabs arrive with M6-11.")
-                        .hint("Open the paper to read this PDF in its details pane.")
-                        .build(),
-                )
-                .child(
-                    button("pdf-tab-open-paper", "Open paper", true).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.shell_open(ObjectRef::Paper(pdf.paper), OpenMode::Reuse, cx)
-                        },
-                    )),
-                )
-                .into_any_element(),
+            // #94 the PDF workspace (viewer, outline; the sidebar is drawn in ⑧).
+            ObjectRef::Pdf(pdf) => self.pdf_tab(pdf, window, cx),
             other => div()
                 .flex_1()
                 .child(
@@ -2531,7 +2626,9 @@ impl LibraryView {
     pub(super) fn shell_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let layout = self.current_layout(window);
         let reading = self.settings.reading && self.shell.browsing();
-        let navigation = if reading {
+        // #94 Focus mode: the PDF only (navigation, outline and sidebar hidden, not closed).
+        let focus = self.focus_mode();
+        let navigation = if reading || focus {
             None
         } else {
             Some(match layout.navigation {
@@ -2583,6 +2680,52 @@ impl LibraryView {
         } else {
             None
         };
+        // #94 a PDF tab's annotation sidebar takes the Inspector's place and its open state.
+        let pdf = self.active_pdf().map(|(_, pdf)| pdf);
+        let inspector = match (pdf, layout.inspector) {
+            (Some(pdf), Inspector::Docked(w)) if !focus => Some(
+                div()
+                    .h_full()
+                    .flex()
+                    .child(self.pane_splitter(crate::list_layout::Pane::Inspector, cx))
+                    .child(self.pdf_sidebar(pdf, w, cx))
+                    .into_any_element(),
+            ),
+            _ => inspector,
+        };
+        let pdf_drawer = match (pdf, layout.inspector) {
+            (Some(pdf), Inspector::Overlay(w)) if self.shell.inspector_drawer && !focus => Some(
+                div()
+                    .id("pdf-sidebar-scrim")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .occlude()
+                    .bg(rgba(tok().scrim_rgba))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, w, cx| {
+                            this.shell.inspector_drawer = false;
+                            this.main_focus().focus(w, cx);
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .absolute()
+                            .top_0()
+                            .right_0()
+                            .h_full()
+                            .flex()
+                            .shadow(shadow_of(crate::ui::theme::Elevation::Floating))
+                            .child(self.pdf_sidebar(pdf, w, cx)),
+                    )
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
         let drawer = match layout.inspector {
             Inspector::Overlay(w) if self.shell.inspector_drawer && self.shell.browsing() => Some(
                 div()
@@ -2594,10 +2737,11 @@ impl LibraryView {
                     .child(self.inspector_drawer(w, window, cx))
                     .into_any_element(),
             ),
-            _ => None,
+            _ => pdf_drawer,
         };
-        let tree_drawer = (self.shell.tree_drawer && matches!(layout.navigation, Navigation::Rail))
-            .then(|| self.tree_drawer(cx));
+        let tree_drawer =
+            (self.shell.tree_drawer && !focus && matches!(layout.navigation, Navigation::Rail))
+                .then(|| self.tree_drawer(cx));
         let content = self.tab_content(window, cx);
         div()
             .flex_1()

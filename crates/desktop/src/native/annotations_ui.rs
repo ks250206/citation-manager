@@ -391,9 +391,15 @@ impl LibraryView {
         );
     }
     pub(super) fn ann_save_note(&mut self, page: u32, cx: &mut Context<Self>) {
-        let Some(attachment) = self.host.selected else {
-            return;
+        // #94 the note goes on the PDF tab's document, and only while that tab's paper is the
+        // one loaded (its annotation list and undo history are the ones that change).
+        let Some((_, pdf)) = self.active_pdf() else {
+            return self.status("Open the PDF to add a note to one of its pages", true, cx);
         };
+        if self.ann.history.paper() != Some(pdf.paper) {
+            return self.status("The paper is still loading; try again", false, cx);
+        }
+        let attachment = pdf.attachment;
         let text = self.ann.note.read(cx).content.to_string();
         if text.trim().is_empty() {
             self.status("Write the note text first", true, cx);
@@ -467,7 +473,7 @@ impl LibraryView {
         let page = self
             .viewer
             .as_ref()
-            .filter(|v| v.attachment_id() == attachment && self.settings.details_tab == "PDF")
+            .filter(|v| v.attachment_id() == attachment && self.pdf_shown())
             .map(|v| v.current_page());
         match page {
             Some(page) => {
@@ -488,11 +494,12 @@ impl LibraryView {
             }
         }
     }
-    /// Jump from the list to the annotation's page in the PDF tab.
+    /// Jump from the list to the annotation's page in its PDF tab (#94: the tab of that
+    /// attachment, opened or reused; the jump is a step of the tab's page history).
     pub(super) fn ann_open(&mut self, a: &Annotation, window: &mut Window, cx: &mut Context<Self>) {
-        self.host.selected = Some(a.attachment_id);
-        self.settings.details_tab = "PDF".into();
-        self.persist(cx);
+        let Some(paper) = self.ann.history.paper() else {
+            return;
+        };
         self.ann_select(Some(a.id), cx);
         // An unresolved note has no page: start from the top of the page the viewer already
         // shows for that PDF (or its first page), never from a leftover offset that may sit
@@ -503,7 +510,11 @@ impl LibraryView {
                 .filter(|v| v.attachment_id() == a.attachment_id)
                 .map_or(0, |v| v.current_page())
         });
-        self.pending_jump = Some((a.attachment_id, page));
+        let pdf = crate::shell::PdfRef {
+            paper,
+            attachment: a.attachment_id,
+        };
+        self.open_pdf(pdf, Some(page), crate::shell::OpenMode::Reuse, cx);
         // The viewer takes the keyboard, so the page can be chosen with J/K or the page field
         // and placed with Place Note on Current Page without clicking the page first. Marking
         // the PDF layout as already focused stops render from moving focus back to the list.
@@ -534,8 +545,14 @@ impl LibraryView {
     }
     /// #108 the Inspector's Notes & annotations section (the Notes tab before): every
     /// annotation on the paper's PDFs, in page order, with review actions. Selecting one
-    /// opens its PDF at its page (`ann_open`).
-    pub(super) fn notes_tab(&self, cx: &mut Context<Self>) -> Div {
+    /// opens its PDF at its page (`ann_open`). #94 the PDF tab's annotation sidebar is the same
+    /// list (same state, so both always agree) limited to `only`: one attachment, and with a
+    /// page, only that page's annotations (unresolved ones are always listed).
+    pub(super) fn notes_tab(
+        &self,
+        only: Option<(AttachmentId, Option<u32>)>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut panel = div().flex().flex_col().gap_2();
         panel = panel.child(
             div()
@@ -543,12 +560,11 @@ impl LibraryView {
                 .items_center()
                 .gap_2()
                 // #108 inside the Inspector's "Notes & annotations" section (its heading).
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(hint("Select one to open its PDF there.")),
-                )
+                .child(div().flex_1().min_w_0().child(hint(if only.is_some() {
+                    "Select one to go to its page (Back returns)."
+                } else {
+                    "Select one to open its PDF there."
+                })))
                 .child(
                     Button::new("ann-undo", "Undo")
                         .icon(Icon::Undo)
@@ -569,13 +585,30 @@ impl LibraryView {
         if self.editor.is_none() {
             return panel.child(hint("Select a paper to see its highlights and notes."));
         }
-        if self.ann.list.is_empty() {
-            panel = panel.child(hint(
-                "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note.",
-            ));
+        let shown = |a: &Annotation| match only {
+            None => true,
+            Some((attachment, page)) => {
+                a.attachment_id == attachment
+                    && (page.is_none() || page_of(a).is_none() || page_of(a) == page)
+            }
+        };
+        if !self.ann.list.iter().any(shown) {
+            panel = panel.child(hint(match only {
+                Some((_, Some(_))) => "No highlights or notes on this page.",
+                Some((_, None)) => {
+                    "No highlights or notes in this PDF yet. Drag across text and choose Highlight, or add a page Note."
+                }
+                None => {
+                    "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note."
+                }
+            }));
         }
         // PDF replaced: copy annotations from another attachment as unresolved.
-        if let Some(target) = self.host.selected {
+        let target = match only {
+            Some((attachment, _)) => Some(attachment),
+            None => self.host.selected,
+        };
+        if let Some(target) = target {
             // Only sources with something not yet on this PDF (same rule as the service).
             let sources: Vec<(AttachmentId, String, usize)> = self
                 .host
@@ -627,6 +660,9 @@ impl LibraryView {
             .map(|(a, _)| (a.id, a.original_name.clone()))
             .collect();
         for (i, a) in self.ann.list.iter().enumerate() {
+            if !shown(a) {
+                continue;
+            }
             let id = a.id;
             let selected = self.ann.selected == Some(id);
             let place = placement(a);

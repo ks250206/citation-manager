@@ -142,7 +142,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     assert_eq!(shortcuts::fixed_keys(ids::ADD_MENU), Some("Cmd+Shift+n"));
     assert_eq!(shortcuts::fixed_keys(ids::NEW), Some("Cmd+n"));
     // #93 (M6-10) adds the list forms, after Add Papers.
-    let list_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 28..]
+    let list_keys: Vec<(String, Option<&str>)> = FIXED[before.len() + 28..before.len() + 31]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context))
         .collect();
@@ -161,6 +161,28 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
             (alt("3"), Some("Library")),
         ]
     );
+    // #94 (M6-11) adds the PDF tab's page history (⌥← / ⌥→ in the pages, ADR §6.4) and Focus
+    // mode (⇧⌘↩), after the list forms.
+    let pdf_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 31..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    assert_eq!(
+        pdf_keys,
+        vec![
+            ("alt-left".into(), Some("PdfViewer"), Bound::PdfPageBack),
+            ("alt-right".into(), Some("PdfViewer"), Bound::PdfPageForward),
+            (primary("shift-enter"), Some("Library"), Bound::PdfFocusMode),
+        ]
+    );
+    assert_eq!(shortcuts::fixed_keys(pdf::PAGE_BACK), Some("Alt+Left"));
+    assert_eq!(shortcuts::fixed_keys(pdf::PAGE_FORWARD), Some("Alt+Right"));
+    assert_eq!(
+        shortcuts::fixed_keys(pdf::FOCUS_MODE),
+        Some("Cmd+Shift+Enter")
+    );
+    // The app-wide history keeps ⌘[ / ⌘]; the page history never takes them.
+    assert_eq!(shortcuts::fixed_keys(shell::BACK), Some("Cmd+["));
     // No two bindings share keys and context (a later one would silently win).
     for (i, a) in FIXED.iter().enumerate() {
         for b in &FIXED[i + 1..] {
