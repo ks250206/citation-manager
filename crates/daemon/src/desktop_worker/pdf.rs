@@ -380,14 +380,16 @@ impl Worker<'_> {
                 std::time::Duration::from_secs(20),
             )
             .map_err(render_failure)?;
-        // #94 the outline is read by the same serial worker right after the page (same
-        // cancellation: a render scrolled away does not read it either).
+        // #94 the outline is read by the same serial worker right after the page. It has its
+        // own token: a ticket cancels its token when dropped, so sharing the page's would
+        // cancel the outline as soon as the page is taken. `finish` drops it (cancelling it)
+        // when the UI cancels the render.
         let outline = match outline_source {
             Some(source) => Some(
                 worker
                     .submit(
                         Operation::Outline { source },
-                        cancel.clone(),
+                        Cancellation::default(),
                         std::time::Duration::from_secs(20),
                     )
                     .map_err(render_failure)?,
@@ -641,26 +643,28 @@ impl PendingRender {
                 .ok()
         };
         let output = self.ticket.wait(std::time::Duration::from_secs(21));
-        // #94 an outline that cannot be read leaves the page as it is (no outline shown).
-        let outline =
-            self.outline.map(
-                |ticket| match ticket.wait(std::time::Duration::from_secs(21)) {
-                    Ok(Output::Outline(entries)) => entries
-                        .into_iter()
-                        .take(cm_protocol::attachments::MAX_OUTLINE_ITEMS)
-                        .map(|e| cm_protocol::attachments::OutlineItem {
-                            title: e
-                                .title
-                                .chars()
-                                .take(cm_protocol::attachments::MAX_OUTLINE_TITLE)
-                                .collect(),
-                            depth: e.depth.min(cm_protocol::attachments::MAX_OUTLINE_DEPTH),
-                            page: e.page,
-                        })
-                        .collect(),
-                    _ => Vec::new(),
-                },
-            );
+        // #94 an outline that cannot be read leaves the page as it is (an empty outline).
+        let ui_cancel = self.request.cancel.clone();
+        let outline = self.outline.map(|ticket| {
+            match ticket.wait_unless(std::time::Duration::from_secs(21), || {
+                ui_cancel.is_cancelled()
+            }) {
+                Ok(Output::Outline(entries)) => entries
+                    .into_iter()
+                    .take(cm_protocol::attachments::MAX_OUTLINE_ITEMS)
+                    .map(|e| cm_protocol::attachments::OutlineItem {
+                        title: e
+                            .title
+                            .chars()
+                            .take(cm_protocol::attachments::MAX_OUTLINE_TITLE)
+                            .collect(),
+                        depth: e.depth.min(cm_protocol::attachments::MAX_OUTLINE_DEPTH),
+                        page: e.page,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        });
         done.store(true, Ordering::Relaxed);
         if let Some(watcher) = watcher {
             let _ = watcher.join();
