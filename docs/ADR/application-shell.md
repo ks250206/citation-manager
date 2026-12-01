@@ -691,7 +691,7 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
     名前（新しいアプリが足したセクション）は読み込み時に捨て、ファイル全体を読めなくはしない。
   - **直接移動:** ツールバーの「Sections ▾」メニュー、Palette の `inspector.show_metadata` … `show_related`
     （7 つ）と Expand / Collapse all。移動は畳まれていれば開き、Details を表示し、そのセクションの先頭へ
-    スクロールする（`ScrollHandle::scroll_to_top_of_item`）。注釈の検索ヒット・Note タブの「Show in paper」・
+    スクロールする（`ScrollHandle::scroll_to_top_of_item`。末尾に近いセクションは内容の終わりまでで、見出しが見える位置になる）。注釈の検索ヒット・Note タブの「Show in paper」・
     `pdf.show_annotations` も Notes セクションへの移動になった。既定のキーは付けていない。
   - **空状態（取得していないものを表示済みにしない）:** Metadata は値のない項目を「—」で示し、選ぶと入力できる。
     Abstract は「No abstract — select to add one」、Attachments は「No PDF attached.」と Attach PDF… / ドロップ先、

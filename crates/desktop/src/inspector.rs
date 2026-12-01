@@ -356,15 +356,18 @@ pub enum Mode {
 }
 
 /// Decide the Inspector's mode from the selection and the open paper. `new_form`: the form
-/// is the New paper form (no stored paper behind it).
+/// is the New paper form (⌘N, a DOI lookup's manual form), asked for explicitly; it is shown
+/// whatever rows are still selected, until a stored paper is shown again.
 pub fn mode(selected: &[PaperId], open: Option<PaperId>, new_form: bool) -> Mode {
+    if new_form && open.is_none() {
+        return Mode::NewPaper;
+    }
     match selected {
         [_, _, ..] => Mode::Several(selected.len()),
         [one] if open == Some(*one) => Mode::One(*one),
         [_] => Mode::Loading,
         [] => match open {
             Some(p) => Mode::One(p),
-            None if new_form => Mode::NewPaper,
             None => Mode::Empty,
         },
     }

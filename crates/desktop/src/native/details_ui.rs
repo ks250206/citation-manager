@@ -18,7 +18,7 @@ impl LibraryView {
         let viewer = (tab == "PDF").then(|| self.viewer_panel(window, cx));
         let one_paper = matches!(self.inspector_mode(full), crate::inspector::Mode::One(_));
         let pdfs = self.host.attachments.len();
-        let details = (tab != "PDF").then(|| self.inspector_details(full, window, cx));
+        let details = (tab != "PDF").then(|| self.inspector_details(full, cx));
         div()
             .id("details-host")
             .when(!full, |el| {
@@ -188,30 +188,53 @@ impl LibraryView {
                         .children(self.host.attachments.iter().enumerate().map(
                             |(index, (a, status))| {
                                 let id = a.id;
-                                list_icon_item(
-                                    ("attachment", index),
-                                    Icon::FileText,
-                                    format!(
-                                        "{} · {} KB{}",
-                                        a.original_name,
-                                        a.byte_size.div_ceil(1024),
-                                        match status {
-                                            AttachmentStatus::Present => String::new(),
-                                            other => format!(" · {other:?}"),
-                                        }
-                                    ),
-                                    self.host.selected == Some(id),
-                                )
-                                .flex_shrink_0()
-                                .w_full()
-                                // #108 long file names wrap instead of being cut off.
-                                .whitespace_normal()
-                                .on_click(cx.listener(
-                                    move |this, _, _, cx| {
+                                let selected = self.host.selected == Some(id);
+                                let label = format!(
+                                    "{} · {} KB{}",
+                                    a.original_name,
+                                    a.byte_size.div_ceil(1024),
+                                    match status {
+                                        AttachmentStatus::Present => String::new(),
+                                        other => format!(" · {other:?}"),
+                                    }
+                                );
+                                // #108 a list item whose long file name wraps instead of being
+                                // cut off (`list_icon_item` keeps one line for navigation).
+                                div()
+                                    .id(("attachment", index))
+                                    .flex_shrink_0()
+                                    .w_full()
+                                    .flex()
+                                    .items_start()
+                                    .gap_2()
+                                    .px_2()
+                                    .py(px(dims().item_py))
+                                    .rounded(px(RADIUS.md))
+                                    .cursor_pointer()
+                                    .tab_index(0)
+                                    .role(Role::ListBoxOption)
+                                    .aria_selected(selected)
+                                    .aria_label(label.clone())
+                                    .focus_visible(crate::ui::components::focus_style)
+                                    .when(selected, |el| {
+                                        el.bg(rgb(tok().accent_soft))
+                                            .text_color(rgb(tok().accent_text))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                    })
+                                    .when(!selected, |el| el.hover(|s| s.bg(rgb(tok().nav_hover))))
+                                    .child(div().pt(px(2.)).child(icon(
+                                        Icon::FileText,
+                                        if selected {
+                                            tok().accent_text
+                                        } else {
+                                            tok().muted
+                                        },
+                                    )))
+                                    .child(div().flex_1().min_w_0().child(label))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
                                         this.host.selected = Some(id);
                                         cx.notify();
-                                    },
-                                ))
+                                    }))
                             },
                         )),
                 )

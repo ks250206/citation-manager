@@ -57,7 +57,11 @@ fn nothing_one_or_several_selected_each_have_their_own_view() {
     assert_eq!(mode(&[b], Some(a), false), Mode::Loading);
     // Several: the summary, whatever paper the form still holds.
     assert_eq!(mode(&[a, b], Some(b), false), Mode::Several(2));
-    assert_eq!(mode(&[a, b], None, true), Mode::Several(2));
+    // ⌘N with rows still selected: the New paper form it asked for, not "loading" one of them.
+    assert_eq!(mode(&[a], None, true), Mode::NewPaper);
+    assert_eq!(mode(&[a, b], None, true), Mode::NewPaper);
+    // A stored paper shown again ends the New paper form (the host clears the flag too).
+    assert_eq!(mode(&[a], Some(a), true), Mode::One(a));
 }
 
 // ---- sections -----------------------------------------------------------------------------

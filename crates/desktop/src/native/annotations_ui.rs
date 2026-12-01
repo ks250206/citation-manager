@@ -593,20 +593,30 @@ impl LibraryView {
                 .filter(|(_, _, pending)| *pending > 0)
                 .collect();
             for (i, (from, name, pending)) in sources.into_iter().enumerate() {
+                // #108 the button fits the 320 px Inspector: a long file name is shortened
+                // on it and given in full by its tooltip.
+                let short = if name.chars().count() > 22 {
+                    format!("{}…", name.chars().take(21).collect::<String>())
+                } else {
+                    name.clone()
+                };
                 panel = panel.child(
-                    button(
-                        ("ann-carry", i),
-                        format!("Copy {pending} annotation(s) from {name} (unresolved)"),
-                        true,
-                    )
-                    .on_click(cx.listener(move |this, _, _, _| {
-                        if let Some(paper) = this.ann.history.paper() {
-                            this.ann_send(
-                                AnnotationRequest::CarryOver { from, to: target },
-                                AnnOp::RecordMany(paper),
-                            );
-                        }
-                    })),
+                    Button::new(("ann-carry", i), format!("Copy {pending} from {short}"))
+                        .tip(
+                            Tip::text(format!(
+                                "Copy {pending} annotation(s) from {name} (unresolved)"
+                            ))
+                            .describe("Copied as unresolved: place them in this PDF afterwards"),
+                        )
+                        .build()
+                        .on_click(cx.listener(move |this, _, _, _| {
+                            if let Some(paper) = this.ann.history.paper() {
+                                this.ann_send(
+                                    AnnotationRequest::CarryOver { from, to: target },
+                                    AnnOp::RecordMany(paper),
+                                );
+                            }
+                        })),
                 );
             }
         }
@@ -658,14 +668,17 @@ impl LibraryView {
                             div()
                                 .w(px(10.))
                                 .h(px(10.))
+                                .flex_none()
                                 .rounded_full()
                                 .bg(rgb(crate::annotations::rgb(a.color.as_deref()))),
                         )
-                        .child(hint(location))
+                        .child(hint(location).flex_none())
+                        // #108 the PDF's name wraps (never pushes the row's buttons out).
                         .when(names.len() > 1, |el| {
-                            el.child(hint(
-                                names.get(&a.attachment_id).cloned().unwrap_or_default(),
-                            ))
+                            el.child(
+                                hint(names.get(&a.attachment_id).cloned().unwrap_or_default())
+                                    .min_w_0(),
+                            )
                         })
                         .child(div().flex_1())
                         .when_some(self.editor.as_ref().map(|p| p.id), |el, paper| {

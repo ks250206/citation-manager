@@ -332,12 +332,7 @@ impl LibraryView {
     // ---- drawing -----------------------------------------------------------------------
 
     /// The Details content of the Inspector (or of a Paper tab when `full`).
-    pub(super) fn inspector_details(
-        &mut self,
-        full: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn inspector_details(&mut self, full: bool, cx: &mut Context<Self>) -> AnyElement {
         match self.inspector_mode(full) {
             Mode::Empty => self.inspector_empty().into_any_element(),
             Mode::Loading => div()
@@ -353,9 +348,7 @@ impl LibraryView {
                 .into_any_element(),
             Mode::Several(n) => self.inspector_several(n, cx).into_any_element(),
             Mode::One(paper) => match self.editor.clone().filter(|p| p.id == paper) {
-                Some(paper) => self
-                    .inspector_one(&paper, full, window, cx)
-                    .into_any_element(),
+                Some(paper) => self.inspector_one(&paper, full, cx).into_any_element(),
                 None => div()
                     .flex_1()
                     .child(loading_state("inspector-loading", "Loading paper…"))
@@ -604,7 +597,6 @@ impl LibraryView {
         &mut self,
         paper: &Paper,
         full: bool,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = paper.id;
@@ -613,7 +605,6 @@ impl LibraryView {
                 .scroll
                 .scroll_to_top_of_item(section_child(section));
         }
-        let _ = window;
         let attachments_known = self.host.paper == Some(id) && !self.busy(Lane::Attachments);
         let attachments = if attachments_known {
             Some(self.host.attachments.len())
