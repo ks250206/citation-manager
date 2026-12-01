@@ -239,7 +239,11 @@ fn snapshot(tabs: Vec<(ObjectRef, bool)>, active: usize) -> SessionSnapshot {
         version: SNAPSHOT_VERSION,
         tabs: tabs
             .into_iter()
-            .map(|(object, pinned)| SavedTab { object, pinned })
+            .map(|(object, pinned)| SavedTab {
+                object,
+                pinned,
+                view: Default::default(),
+            })
             .collect(),
         active,
         history: vec![],

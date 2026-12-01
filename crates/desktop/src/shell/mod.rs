@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 pub mod layout;
 /// #106 paper loads tied to the navigation that asked for them.
 pub mod loads;
+/// #94 a PDF tab's page, zoom and page history; Focus mode; the outline's current section.
+pub mod pdf;
 /// #106 the saved window session (`ui-session.json`): Recents, Favorites, tree, panes.
 pub mod session;
 
@@ -212,6 +214,45 @@ pub struct Tab {
     pub id: TabId,
     pub object: ObjectRef,
     pub pinned: bool,
+    /// #94 what the tab shows of its object (never part of its identity).
+    pub view: TabView,
+}
+
+/// #94 (M6-11) the view state a tab keeps of its object, per tab: two tabs on one PDF keep
+/// their own page. It goes with the tab when the tab is closed and reopened, duplicated or
+/// restored after a restart, and is dropped when the tab shows another object (Navigate, a
+/// replacement on restore). Lists and searches keep theirs per object in the host (they
+/// cannot have two tabs with different views of one list; ADR §22).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TabView {
+    /// PDF tabs: page, zoom, rotation and page history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<pdf::PdfView>,
+}
+
+impl TabView {
+    pub fn is_empty(&self) -> bool {
+        self.pdf.as_ref().is_none_or(pdf::PdfView::is_default)
+    }
+    /// The parts of a saved view that belong to `object`'s kind, within bounds.
+    fn for_object(&self, object: &ObjectRef) -> TabView {
+        TabView {
+            pdf: match object.kind() {
+                Kind::Pdf => self.pdf.clone().map(pdf::PdfView::sanitized),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// A closed tab as "Reopen closed tab" brings it back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Closed {
+    index: usize,
+    object: ObjectRef,
+    pinned: bool,
+    view: TabView,
 }
 
 /// How a request to show an object treats the existing tabs.
@@ -306,7 +347,7 @@ impl History {
 pub struct Workspace {
     tabs: Vec<Tab>,
     active: TabId,
-    closed: Vec<(usize, ObjectRef, bool)>,
+    closed: Vec<Closed>,
     history: History,
     next_id: u64,
 }
@@ -348,8 +389,41 @@ impl Workspace {
     fn insert(&mut self, at: usize, object: ObjectRef, pinned: bool) -> TabId {
         self.next_id += 1;
         let id = TabId(self.next_id);
-        self.tabs.insert(at, Tab { id, object, pinned });
+        self.tabs.insert(
+            at,
+            Tab {
+                id,
+                object,
+                pinned,
+                view: TabView::default(),
+            },
+        );
         id
+    }
+    /// #94 replace a tab's view state (the host saves what the tab shows before it leaves).
+    pub fn set_view(&mut self, id: TabId, view: TabView) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        self.tabs[index].view = view.for_object(&self.tabs[index].object);
+        Ok(())
+    }
+    /// #94 "Duplicate tab": a second tab on the same object right after `id`, starting from a
+    /// copy of its view (e.g. the same page, to compare with another one). Kinds that cannot
+    /// be duplicated ([`ObjectRef::duplicable`]) only activate `id`.
+    pub fn duplicate(&mut self, id: TabId) -> Result<TabId, TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let source = self.tabs[index].clone();
+        if !source.object.duplicable() {
+            self.activate_tab(id);
+            return Ok(id);
+        }
+        if self.tabs.len() >= MAX_TABS {
+            return Err(TabError::Full);
+        }
+        let new = self.insert((index + 1).max(self.pinned_count()), source.object, false);
+        let at = self.position(new).expect("just inserted");
+        self.tabs[at].view = source.view;
+        self.activate_tab(new);
+        Ok(new)
     }
     fn activate_tab(&mut self, id: TabId) {
         self.active = id;
@@ -379,6 +453,7 @@ impl Workspace {
             let id = self.active;
             let index = self.position(id).expect("the active tab exists");
             self.tabs[index].object = object;
+            self.tabs[index].view = TabView::default();
             self.activate_tab(id);
             return Ok(id);
         }
@@ -402,7 +477,12 @@ impl Workspace {
     pub fn close(&mut self, id: TabId) -> Result<(), TabError> {
         let index = self.position(id).ok_or(TabError::UnknownTab)?;
         let tab = self.tabs.remove(index);
-        self.closed.push((index, tab.object, tab.pinned));
+        self.closed.push(Closed {
+            index,
+            object: tab.object,
+            pinned: tab.pinned,
+            view: tab.view,
+        });
         if self.closed.len() > MAX_CLOSED {
             self.closed.remove(0);
         }
@@ -419,15 +499,21 @@ impl Workspace {
     /// that is open again in the meantime is focused instead of duplicated, whatever its
     /// kind: only an explicit "Duplicate tab" makes a second tab (ADR §6.3).
     pub fn reopen_closed(&mut self) -> Option<TabId> {
-        let (index, object, pinned) = self.closed.pop()?;
-        if let Some(id) = self.find(&object) {
+        let closed = self.closed.pop()?;
+        if let Some(id) = self.find(&closed.object) {
             self.activate_tab(id);
             return Some(id);
         }
         if self.tabs.len() >= MAX_TABS {
-            self.closed.push((index, object, pinned));
+            self.closed.push(closed);
             return None;
         }
+        let Closed {
+            index,
+            object,
+            pinned,
+            view,
+        } = closed;
         let pinned_count = self.pinned_count();
         let at = if pinned {
             index.min(pinned_count)
@@ -435,6 +521,9 @@ impl Workspace {
             index.clamp(pinned_count, self.tabs.len())
         };
         let id = self.insert(at, object, pinned);
+        if let Some(i) = self.position(id) {
+            self.tabs[i].view = view;
+        }
         self.activate_tab(id);
         Some(id)
     }
@@ -495,6 +584,7 @@ impl Workspace {
                 Some(o) if o.duplicable() || !self.tabs.iter().any(|t| t.object == o) => {
                     notices.push(RestoreNotice::Replaced(object, o.clone()));
                     self.tabs[index].object = o;
+                    self.tabs[index].view = TabView::default();
                     index += 1;
                 }
                 other => {
@@ -506,7 +596,7 @@ impl Workspace {
                 }
             }
         }
-        self.closed.retain(|(_, object, _)| exists(object));
+        self.closed.retain(|c| exists(&c.object));
         self.history.retain(&exists);
         if self.tabs.is_empty() {
             self.insert(0, ObjectRef::List(Scope::Library), false);
@@ -553,6 +643,7 @@ impl Workspace {
                 .map(|t| SavedTab {
                     object: t.object.clone(),
                     pinned: t.pinned,
+                    view: t.view.clone(),
                 })
                 .collect(),
             active: self.position(self.active).unwrap_or(0),
@@ -604,7 +695,8 @@ impl Workspace {
         order.sort_by_key(|&i| !snapshot.tabs[i].pinned);
         for i in order {
             let saved = &snapshot.tabs[i];
-            let object = if available(&saved.object) {
+            let same = available(&saved.object);
+            let object = if same {
                 Some(saved.object.clone())
             } else {
                 let substitute = saved
@@ -634,6 +726,12 @@ impl Workspace {
                 None => {
                     let at = workspace.tabs.len();
                     workspace.insert(at, object, saved.pinned);
+                    // #94 the saved view comes back with its own object only (a PDF that
+                    // became its paper starts fresh), within bounds.
+                    if same {
+                        let view = saved.view.for_object(&workspace.tabs[at].object);
+                        workspace.tabs[at].view = view;
+                    }
                     at
                 }
             };
@@ -678,6 +776,10 @@ pub struct SessionSnapshot {
 pub struct SavedTab {
     pub object: ObjectRef,
     pub pinned: bool,
+    /// #94 the tab's view state (omitted while it is the default, so a session without PDF
+    /// state still reads in builds before #94).
+    #[serde(default, skip_serializing_if = "TabView::is_empty")]
+    pub view: TabView,
 }
 
 /// Why a restored session differs from the saved one; the shell shows these once.

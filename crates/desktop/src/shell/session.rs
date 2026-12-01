@@ -3,7 +3,9 @@
 //! collections of the tree, the selection of each open list and the pane state.
 //!
 //! #93 adds each open list's scroll position (an index), #108 the Inspector's collapsed
-//! sections (their names).
+//! sections (their names), #94 each open list's sort and each open Search tab's query, cursor,
+//! open groups and scroll ([`SavedListView`]); a PDF tab's page and zoom go with the tab
+//! itself (`SavedTab::view`).
 //!
 //! Private UI state, never library data: IDs only (no titles or paths), written by the
 //! worker under the settings' private-file rules, left out of library backups. The one
@@ -157,6 +159,24 @@ pub struct SavedScroll {
     pub row: usize,
 }
 
+/// #94 (M6-11) the view of one open List or Search tab that is not its selection or scroll
+/// (those are [`SavedSelection`] / [`SavedScroll`]): the sort the tab shows, and for a Search
+/// tab its query, chips, cursor, open groups and scroll offset. Like the search history,
+/// a Search tab's query is text the user typed: local only, written only while the tab is
+/// open, and gone when the tab is closed (ADR §22).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedListView {
+    pub object: ObjectRef,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<cm_protocol::library_query::LibrarySort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<crate::search::unified::SearchViewState>,
+    /// The query was run with ↩ (short terms are searched again when the tab is shown).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+}
+
 /// Whether the user opened or closed the panes (their widths stay in `ui-settings.json`).
 /// Automatic collapse in a narrow window never changes these (ADR §9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,7 +209,7 @@ impl SavedPanes {
 }
 
 /// The whole saved window session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UiSession {
     pub version: u8,
@@ -217,6 +237,9 @@ pub struct UiSession {
         skip_serializing_if = "crate::inspector::Sections::is_default"
     )]
     pub inspector: crate::inspector::Sections,
+    /// #94 sort and search state of open lists and searches (omitted while none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<SavedListView>,
 }
 
 impl Default for UiSession {
@@ -232,6 +255,7 @@ impl Default for UiSession {
             search_history: SearchHistory::default(),
             scroll: vec![],
             inspector: Default::default(),
+            views: vec![],
         }
     }
 }
@@ -289,6 +313,15 @@ impl UiSession {
         session.scroll.truncate(super::MAX_TABS);
         for s in &mut session.scroll {
             s.row = s.row.min(crate::list_layout::MAX_RESTORE_ROWS);
+        }
+        // #94 a query that is out of bounds (hand-edited) is dropped, not the whole file.
+        session.views.truncate(super::MAX_TABS);
+        for v in &mut session.views {
+            v.search = v.search.take().and_then(|s| s.sanitized());
+            if !matches!(v.object, ObjectRef::Search(_)) {
+                v.search = None;
+                v.confirmed = false;
+            }
         }
         Ok(session)
     }
@@ -372,7 +405,7 @@ pub enum SessionNotice {
 }
 
 /// A restored window: the workspace plus the private settings that go with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RestoredSession {
     pub workspace: Workspace,
     pub recents: Recents,
@@ -386,6 +419,8 @@ pub struct RestoredSession {
     pub scroll: Vec<SavedScroll>,
     /// #108 the Inspector's collapsed sections (kept as saved).
     pub inspector: crate::inspector::Sections,
+    /// #94 sort and search state of the lists and searches that are open again.
+    pub views: Vec<SavedListView>,
     pub notices: Vec<SessionNotice>,
 }
 
@@ -402,6 +437,7 @@ impl RestoredSession {
             search_history: SearchHistory::default(),
             scroll: vec![],
             inspector: Default::default(),
+            views: vec![],
             notices: error.map(SessionNotice::Unreadable).into_iter().collect(),
         }
     }
@@ -473,6 +509,15 @@ pub fn restore(
             scroll.push(s.clone());
         }
     }
+    let mut views: Vec<SavedListView> = vec![];
+    for v in &session.views {
+        if v.object.navigable()
+            && open.contains(&&v.object)
+            && !views.iter().any(|k| k.object == v.object)
+        {
+            views.push(v.clone());
+        }
+    }
     RestoredSession {
         workspace: restored.workspace,
         recents,
@@ -483,6 +528,7 @@ pub fn restore(
         search_history: session.search_history.clone(),
         scroll,
         inspector: session.inspector.clone(),
+        views,
         notices,
     }
 }
