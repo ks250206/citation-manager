@@ -37,6 +37,9 @@ pub enum PdfCommand {
         attachment: crate::domain::AttachmentId,
         page: u32,
         zoom: f32,
+        /// #94 also return the document outline (absent in frames from older clients).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        outline: bool,
     },
     /// #20 annotated copy (the token stays client-side; see `ClientFrame::Cancel`).
     Export {
@@ -86,6 +89,7 @@ impl PdfCommand {
                     attachment: r.attachment,
                     page: r.page,
                     zoom: r.zoom,
+                    outline: r.outline,
                 },
                 Some(r.cancel),
             ),
@@ -133,11 +137,13 @@ impl PdfCommand {
                 attachment,
                 page,
                 zoom,
+                outline,
             } => PdfRequest::Render(crate::attachments::RenderRequest {
                 attachment,
                 page,
                 zoom,
                 cancel,
+                outline,
             }),
             Self::Export {
                 attachment,
@@ -169,5 +175,36 @@ impl PdfCommand {
             } => Operation::PdfExportReplace,
             Self::Export { .. } => Operation::PdfExport,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #94 the outline flag is additive: a frame without it (an older client) is a render
+    /// without an outline, and a render that does not ask leaves the field out.
+    #[test]
+    fn render_frames_without_the_outline_flag_still_read() {
+        let old = r#"{"Render":{"attachment":"00000000-0000-0000-0000-000000000001","page":2,"zoom":1.5}}"#;
+        let command: PdfCommand = serde_json::from_str(old).unwrap();
+        let PdfRequest::Render(request) = command.into_request(Cancellation::default()) else {
+            panic!("expected a render");
+        };
+        assert!(!request.outline);
+        assert_eq!(request.page, 2);
+        let (command, _) = PdfCommand::from_request(PdfRequest::Render(request.clone()));
+        assert!(!serde_json::to_string(&command).unwrap().contains("outline"));
+        let (command, _) =
+            PdfCommand::from_request(PdfRequest::Render(crate::attachments::RenderRequest {
+                outline: true,
+                ..request
+            }));
+        let text = serde_json::to_string(&command).unwrap();
+        assert!(text.contains("\"outline\":true"));
+        assert!(matches!(
+            serde_json::from_str::<PdfCommand>(&text).unwrap(),
+            PdfCommand::Render { outline: true, .. }
+        ));
     }
 }

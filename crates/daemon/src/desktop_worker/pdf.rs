@@ -359,9 +359,14 @@ impl Worker<'_> {
         let page_index = cm_protocol::domain::PageIndex::try_from(request.page)
             .map_err(|_| RenderFailure::PageOutOfRange)?;
         let cancel = Cancellation::default();
-        let ticket = self
+        let outline_source = request.outline.then(|| Source {
+            path: path.clone(),
+            password: None,
+        });
+        let worker = self
             .pdf_worker()
-            .map_err(RenderFailure::RuntimeUnavailable)?
+            .map_err(RenderFailure::RuntimeUnavailable)?;
+        let ticket = worker
             .submit(
                 Operation::Page {
                     source: Source {
@@ -375,10 +380,25 @@ impl Worker<'_> {
                 std::time::Duration::from_secs(20),
             )
             .map_err(render_failure)?;
+        // #94 the outline is read by the same serial worker right after the page (same
+        // cancellation: a render scrolled away does not read it either).
+        let outline = match outline_source {
+            Some(source) => Some(
+                worker
+                    .submit(
+                        Operation::Outline { source },
+                        cancel.clone(),
+                        std::time::Duration::from_secs(20),
+                    )
+                    .map_err(render_failure)?,
+            ),
+            None => None,
+        };
         Ok(PendingRender {
             ticket,
             pdf_cancel: cancel,
             request,
+            outline,
         })
     }
     #[cfg(not(feature = "pdf-metadata"))]
@@ -587,6 +607,9 @@ pub(in crate::desktop_worker) struct PendingRender {
     pdf_cancel: cm_pdf::worker::Cancellation,
     #[cfg(feature = "pdf-metadata")]
     request: RenderRequest,
+    /// #94 the outline read requested with this page, if any.
+    #[cfg(feature = "pdf-metadata")]
+    outline: Option<cm_pdf::worker::Ticket>,
 }
 impl PendingRender {
     #[cfg(feature = "pdf-metadata")]
@@ -618,6 +641,26 @@ impl PendingRender {
                 .ok()
         };
         let output = self.ticket.wait(std::time::Duration::from_secs(21));
+        // #94 an outline that cannot be read leaves the page as it is (no outline shown).
+        let outline =
+            self.outline.map(
+                |ticket| match ticket.wait(std::time::Duration::from_secs(21)) {
+                    Ok(Output::Outline(entries)) => entries
+                        .into_iter()
+                        .take(cm_protocol::attachments::MAX_OUTLINE_ITEMS)
+                        .map(|e| cm_protocol::attachments::OutlineItem {
+                            title: e
+                                .title
+                                .chars()
+                                .take(cm_protocol::attachments::MAX_OUTLINE_TITLE)
+                                .collect(),
+                            depth: e.depth.min(cm_protocol::attachments::MAX_OUTLINE_DEPTH),
+                            page: e.page,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
+            );
         done.store(true, Ordering::Relaxed);
         if let Some(watcher) = watcher {
             let _ = watcher.join();
@@ -648,6 +691,7 @@ impl PendingRender {
                     quad: c.quad,
                 })
                 .collect(),
+            outline,
         }))
     }
     #[cfg(not(feature = "pdf-metadata"))]

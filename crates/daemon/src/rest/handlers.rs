@@ -707,6 +707,7 @@ async fn render_page(
                 attachment,
                 page,
                 zoom,
+                outline: false,
             }))? {
                 Reply::Pdf(PdfReply::Page(page)) => Ok(page),
                 other => unexpected(other),

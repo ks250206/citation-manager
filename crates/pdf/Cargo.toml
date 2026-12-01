@@ -60,3 +60,8 @@ required-features = ["runtime"]
 [[test]]
 name = "layouts_runtime"
 required-features = ["runtime"]
+
+# #94 document outline (bookmarks) for the PDF tab (CM_PDFIUM_LIBRARY).
+[[test]]
+name = "outline_runtime"
+required-features = ["runtime"]

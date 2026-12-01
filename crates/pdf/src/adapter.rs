@@ -519,5 +519,71 @@ pub(crate) fn execute(pdfium: &Pdfium, op: Operation, ctx: &Context) -> Result<O
             notes,
         } => export(pdfium, &source, highlights, notes, ctx),
         Operation::Annotations { source } => read_annotations(pdfium, &source, ctx),
+        Operation::Outline { source } => {
+            let data = read(&source, ctx)?;
+            let doc = pdfium
+                .load_pdf_from_byte_vec(data, source.password.as_deref())
+                .map_err(native)?;
+            ctx.check()?;
+            let pages = u32::try_from(doc.pages().len()).unwrap_or(0);
+            let mut entries = Vec::new();
+            let mut visits = 0;
+            outline(
+                doc.bookmarks().root(),
+                0,
+                pages,
+                &mut entries,
+                &mut visits,
+                ctx,
+            )?;
+            Ok(Output::Outline(entries))
+        }
     }
+}
+
+/// #94 depth-first over a sibling chain and its children, within the outline bounds.
+fn outline(
+    first: Option<PdfBookmark<'_>>,
+    depth: u8,
+    pages: u32,
+    out: &mut Vec<OutlineEntry>,
+    visits: &mut usize,
+    ctx: &Context,
+) -> Result<(), PdfError> {
+    let mut next = first;
+    while let Some(bookmark) = next {
+        *visits += 1;
+        if out.len() >= MAX_OUTLINE_ENTRIES || *visits > MAX_OUTLINE_VISITS {
+            return Ok(());
+        }
+        ctx.check()?;
+        let title: String = bookmark
+            .title()
+            .unwrap_or_default()
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(MAX_OUTLINE_TITLE)
+            .collect::<String>()
+            .trim()
+            .to_owned();
+        // The destination itself, else a go-to action in this document.
+        let page = bookmark
+            .destination()
+            .and_then(|d| d.page_index().ok())
+            .or_else(|| {
+                bookmark.action().and_then(|a| {
+                    a.as_local_destination_action()
+                        .and_then(|l| l.destination().ok())
+                        .and_then(|d| d.page_index().ok())
+                })
+            })
+            .and_then(|p| u32::try_from(p).ok())
+            .filter(|p| *p < pages);
+        out.push(OutlineEntry { title, depth, page });
+        if depth + 1 < MAX_OUTLINE_DEPTH {
+            outline(bookmark.first_child(), depth + 1, pages, out, visits, ctx)?;
+        }
+        next = bookmark.next_sibling();
+    }
+    Ok(())
 }

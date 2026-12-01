@@ -205,6 +205,26 @@ pub enum Operation {
     Annotations {
         source: Source,
     },
+    /// #94: the document outline (bookmarks), flattened depth-first, bounded by
+    /// `MAX_OUTLINE_ENTRIES` / `MAX_OUTLINE_DEPTH` / `MAX_OUTLINE_TITLE` (cut, not refused).
+    Outline {
+        source: Source,
+    },
+}
+/// #94 outline bounds. Bookmark trees can loop in damaged files; at most
+/// `MAX_OUTLINE_VISITS` bookmarks are visited whatever the tree looks like.
+pub const MAX_OUTLINE_ENTRIES: usize = 2000;
+pub const MAX_OUTLINE_DEPTH: u8 = 16;
+pub const MAX_OUTLINE_TITLE: usize = 300;
+pub const MAX_OUTLINE_VISITS: usize = 10_000;
+/// #94 one outline entry: title (control characters removed, cut to `MAX_OUTLINE_TITLE`
+/// scalars), depth (0 = top level) and the zero-based page of a destination in this
+/// document (`None` for none, or one elsewhere).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OutlineEntry {
+    pub title: String,
+    pub depth: u8,
+    pub page: Option<u32>,
 }
 /// Export bytes. Every created annotation carries a persistent normal appearance stream
 /// (`/AP /N`) generated in Rust with `FPDFAnnot_SetAP` (#20); PDFium 8125 does not write one.
@@ -232,6 +252,7 @@ pub enum Output {
     Text(Box<crate::extract::TextBatch>),
     Export(NativeExport),
     Annotations(Box<AnnotationsSnapshot>),
+    Outline(Vec<OutlineEntry>),
 }
 #[derive(Clone, Default)]
 pub struct Cancellation(Arc<AtomicBool>);
@@ -439,7 +460,8 @@ fn validate_operation(op: &Operation) -> Result<(), PdfError> {
         | Operation::Export { source, .. }
         | Operation::Text { source, .. }
         | Operation::Metadata { source }
-        | Operation::Annotations { source } => source,
+        | Operation::Annotations { source }
+        | Operation::Outline { source } => source,
     };
     if let Operation::Text {
         first_page,
