@@ -244,6 +244,7 @@ fn unique_doi_citation_key_and_relation_failures_never_overwrite_or_partially_up
     // Inject a real SQL failure after metadata and author writes. Duplicate input
     // is now rejected before a transaction, so it cannot exercise rollback here.
     let fault = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&fault).unwrap();
     fault.execute_batch("CREATE TRIGGER reject_test_external_id BEFORE INSERT ON paper_external_ids WHEN NEW.namespace = 'test-reject' BEGIN SELECT RAISE(ABORT, 'test relation failure'); END").unwrap();
     let mut changed = original.clone();
     changed.title = "should roll back".into();
@@ -314,6 +315,7 @@ fn metadata_edits_and_soft_delete_preserve_people_attachment_and_related_data() 
     let mut paper = db.papers().create(full_metadata()).unwrap();
     // Test-only raw SQL populates future-feature tables; production does not expose arbitrary SQL.
     let sql = Connection::open(dir.database_path()).unwrap();
+    cm_storage::fts::register_search_functions(&sql).unwrap();
     sql.pragma_update(None, "foreign_keys", true).unwrap();
     let attachment_id = Uuid::now_v7();
     sql.execute("INSERT INTO attachments(id,paper_id,file_hash,relative_path,original_name,mime_type,byte_size,added_at)
@@ -429,6 +431,7 @@ fn opening_a_file_database_refuses_modified_history_or_a_future_schema() {
         let paper = db.papers().create(full_metadata()).unwrap();
         drop(db);
         let raw = Connection::open(dir.database_path()).unwrap();
+        cm_storage::fts::register_search_functions(&raw).unwrap();
         raw.execute_batch(sql).unwrap();
         drop(raw);
         assert!(matches!(
@@ -436,6 +439,7 @@ fn opening_a_file_database_refuses_modified_history_or_a_future_schema() {
             Err(cm_storage::StorageError::Migration(_))
         ));
         let raw = Connection::open(dir.database_path()).unwrap();
+        cm_storage::fts::register_search_functions(&raw).unwrap();
         assert_eq!(
             raw.query_row("SELECT title FROM papers", [], |r| r.get::<_, String>(0))
                 .unwrap(),

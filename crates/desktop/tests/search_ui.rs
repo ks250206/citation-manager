@@ -137,6 +137,80 @@ fn find_in_page_spans_line_breaks_case_and_unicode() {
     assert!(find_in_page(&chars, "absent").is_empty());
 }
 
+/// #91: in-PDF find compares like the search index (NFKC, sub/superscript digits, dashes),
+/// and a match covers every character layer entry its normalized text came from.
+#[test]
+fn find_in_page_and_counts_use_the_search_normalization() {
+    let chars: Vec<PageChar> = "Li₆PS₅Cl vs Li–Mg ｶﾞﾗｽ ﬁlm"
+        .chars()
+        .enumerate()
+        .map(|(i, c)| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: i as f32,
+                bottom: 0.0,
+                right: i as f32 + 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    assert_eq!(find_in_page(&chars, "li6ps5cl"), vec![(0, 7)]);
+    assert_eq!(find_in_page(&chars, "Li₆"), vec![(0, 2)]);
+    assert_eq!(find_in_page(&chars, "Li-Mg"), vec![(12, 16)]);
+    assert_eq!(find_in_page(&chars, "ガラス"), vec![(18, 21)]);
+    assert_eq!(find_in_page(&chars, "film"), vec![(23, 25)]);
+    assert_eq!(find_in_page(&chars, "fi"), vec![(23, 23)]);
+    assert_eq!(count_in_text("Li₆PS₅Cl and Li6PS5Cl", "Li6PS5Cl"), 2);
+    assert_eq!(count_in_text("Li–Mg, Li—Mg, Li−Mg", "li-mg"), 3);
+}
+
+/// #91: a page of compatibility-expanding text (U+FDFA becomes 18 characters) is folded
+/// only up to the same bound as the search indexes, so find stays bounded on any page.
+#[test]
+fn find_on_a_page_of_expanding_text_is_bounded() {
+    let text = format!("Li₆ {}", "\u{FDFA}".repeat(100_000));
+    let chars: Vec<PageChar> = text
+        .chars()
+        .map(|c| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: 0.0,
+                bottom: 0.0,
+                right: 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    // Matches within the bound are still found; the expansion past it is never built.
+    assert_eq!(find_in_page(&chars, "li6"), vec![(0, 2)]);
+    assert_eq!(count_in_text(&text, "Li6"), 1);
+    let names = "صلى الله عليه وسلم";
+    assert!(count_in_text(&text, names) > 0);
+    assert!(count_in_text(&text, names) <= cm_desktop::search::MAX_MATCHES_PER_PAGE);
+    // Highlights and counts cut at the same normalized byte: a match past the bound is in
+    // neither (㍿ is 3 bytes and expands to 12).
+    let late = format!("{}needle", "㍿".repeat(34_000));
+    let late_chars: Vec<PageChar> = late
+        .chars()
+        .map(|c| PageChar {
+            unicode: Some(c),
+            quad: Rect {
+                left: 0.0,
+                bottom: 0.0,
+                right: 1.0,
+                top: 1.0,
+            }
+            .quad(),
+        })
+        .collect();
+    assert_eq!(count_in_text(&late, "needle"), 0);
+    assert!(find_in_page(&late_chars, "needle").is_empty());
+    let early = format!("{}needle", "㍿".repeat(100));
+    assert_eq!(count_in_text(&early, "needle"), 1);
+}
+
 #[test]
 fn deep_links_round_trip_and_reject_garbage() {
     let page = DeepLink {

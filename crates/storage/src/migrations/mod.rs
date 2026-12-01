@@ -51,6 +51,10 @@ fn registry() -> Result<Vec<Migration<'static>>, StorageError> {
             "20261124T180000Z_issue-26_001_tokens-settings.sql",
             include_str!("../../migrations/20261124T180000Z_issue-26_001_tokens-settings.sql"),
         ),
+        (
+            "20261130T090000Z_issue-91_001_search-normalization.sql",
+            include_str!("../../migrations/20261130T090000Z_issue-91_001_search-normalization.sql"),
+        ),
     ];
     if manifest.len() != files.len() {
         return Err(StorageError::Migration("registry/files differ".into()));
@@ -72,6 +76,19 @@ pub(crate) fn run(
     backup: Option<&mut dyn MigrationBackup>,
 ) -> Result<(), StorageError> {
     run_registry(db, &registry()?, backup)
+}
+
+/// Test support: applies the embedded migrations up to and including `last` (a library as
+/// an earlier release left it).
+#[cfg(test)]
+pub(crate) fn run_until(db: &mut Connection, last: &str) -> Result<(), StorageError> {
+    let migrations = registry()?;
+    let count = migrations
+        .iter()
+        .position(|m| m.id == last)
+        .ok_or_else(|| StorageError::Migration("unknown migration".into()))?
+        + 1;
+    run_registry(db, &migrations[..count], None)
 }
 
 /// Read-only validation for portable snapshots: no migration or implicit repair.
@@ -480,6 +497,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let file = temp.path().join("rollback.sqlite");
         let mut db = Connection::open(&file).unwrap();
+        // #91: paper writes reach the search triggers, which call the normalization function.
+        crate::fts::register_search_functions(&db).unwrap();
         run(&mut db, None).unwrap();
         db.execute_batch("INSERT INTO papers(id,title,created_at,updated_at) VALUES ('retained','before','now','now')").unwrap();
         let before = schema(&db);

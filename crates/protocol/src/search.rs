@@ -2,6 +2,9 @@
 //! `Command::Search` -> `Reply::Search`; `Command::Fulltext` -> `Reply::Fulltext`.
 //! Extraction and index rebuild run as durable jobs (`jobs::kinds::FULLTEXT_EXTRACT`,
 //! `jobs::kinds::SEARCH_REBUILD`) and report the shared `JobStatus`.
+/// #91 search text normalization (pure, table-driven), shared so clients compare text the
+/// way the index does (e.g. in-PDF find).
+pub use cm_core::search::normalize;
 pub use cm_core::search::{
     extraction::{AttachmentExtraction, ExtractScope, ExtractionState, ExtractionSummary},
     query,

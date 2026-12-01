@@ -67,6 +67,8 @@ fn seed_papers(directory: &LibraryDirectory, count: usize) -> Result<Value> {
         directory.database_path(),
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )?;
+    // #91: paper writes reach the search triggers, which call the normalization function.
+    cm_storage::fts::register_search_functions(&db)?;
     db.pragma_update(None, "foreign_keys", true)?;
     db.pragma_update(None, "synchronous", "FULL")?;
     let start = Instant::now();

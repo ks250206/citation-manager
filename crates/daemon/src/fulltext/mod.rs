@@ -112,7 +112,28 @@ impl JobHandler for FulltextExtractHandler {
     }
 }
 
-/// `search.rebuild`: rebuild the projection and FTS indexes from source tables.
+/// Projection documents per committed step of the #91 normalization migration. Each step is
+/// one write transaction (it invalidates open #33 import previews), so steps are large.
+pub const NORMALIZE_BATCH: u32 = 1_000;
+
+/// A migration step failure that a later attempt can get past by itself (another writer
+/// held the lock, the step was interrupted, or the file could not be read or written).
+fn transient(e: &cm_storage::StorageError) -> bool {
+    match e {
+        cm_storage::StorageError::Sqlite(e) => matches!(
+            cm_storage::sql_fault(e),
+            cm_storage::SqlFault::Busy | cm_storage::SqlFault::Interrupted
+        ),
+        cm_storage::StorageError::Io(_) => true,
+        _ => false,
+    }
+}
+
+/// `search.rebuild`. On a library indexed before the current search normalization (#91) it
+/// is the resumable migration: `normalize_batch` steps with progress (documents done/total),
+/// cancellable between steps; a retry or a restarted daemon resumes after the last committed
+/// step, and searches keep using the old index until the final step switches. Otherwise it
+/// rebuilds the projection and FTS indexes from source tables in one transaction.
 pub struct SearchRebuildHandler;
 impl JobHandler for SearchRebuildHandler {
     fn kind(&self) -> &'static str {
@@ -125,12 +146,56 @@ impl JobHandler for SearchRebuildHandler {
         parse::<SearchRebuild>(payload).map(|_| ())
     }
     fn run(&self, ctx: &mut JobContext<'_>) -> Outcome {
+        let cancel = ctx.cancel.clone();
+        let report = ctx.reporter();
         let index = ctx.db.search_index();
+        let pending = match index.normalization_progress() {
+            Ok(progress) => !progress.complete(),
+            Err(e) => return Outcome::Retryable(e.to_string()),
+        };
+        if pending {
+            let normalized = index.normalize(NORMALIZE_BATCH, |p| {
+                report(JobProgress {
+                    done: p.done,
+                    total: Some(p.total),
+                    message: Some(format!(
+                        "normalizing search index to version {}: {} of {} documents",
+                        p.target, p.done, p.total
+                    )),
+                })
+            });
+            match normalized {
+                // Each step copied its rows transactionally and the migration never writes
+                // the projection, so no whole-library check follows (#91): it would scale
+                // with all stored text and hold no budget. Damage found later by a search
+                // still goes through the full `verify()` and rebuild (#18).
+                Ok(Some(progress)) => {
+                    return Outcome::Succeeded(json!({
+                        "documents": progress.total,
+                        "generation": index.generation().unwrap_or_default(),
+                        "normalization": progress.active,
+                    }));
+                }
+                Ok(None) if cancel.is_cancelled() => return Outcome::Cancelled,
+                Ok(None) => return Outcome::Retryable("lease lost".into()),
+                // Out of disk: the partial index was discarded; retrying alone cannot help.
+                Err(e @ cm_storage::StorageError::Migration(_)) => {
+                    return Outcome::Fatal(e.to_string());
+                }
+                // A busy writer or an interrupt: the next attempt resumes the migration.
+                Err(e) if transient(&e) => return Outcome::Retryable(e.to_string()),
+                // Anything else (a damaged partial or old index reports corruption or a
+                // constraint failure): the full rebuild below replaces both, as for any
+                // damaged index, instead of resuming into the same failure.
+                Err(_) => {}
+            }
+        }
         match index.rebuild() {
             Ok(documents) => match index.verify() {
                 Ok(health) if health.ok() => Outcome::Succeeded(json!({
                     "documents": documents,
                     "generation": index.generation().unwrap_or_default(),
+                    "normalization": cm_core::search::normalize::VERSION,
                 })),
                 Ok(health) => Outcome::Fatal(
                     health

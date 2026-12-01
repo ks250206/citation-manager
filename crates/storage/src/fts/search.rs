@@ -1,10 +1,14 @@
 //! `SearchIndex` over SQLite. Every value is bound; FTS input is one quoted phrase.
-use super::{PDF_ATTACHMENT, reader::Deadline};
+//! Lookups use the indexes of the active normalization version (#91): the #18 indexes over
+//! raw text (version 0) until the rebuild job switched, then the version-1 indexes over
+//! `cm_search_normalize_v1` text; the short-term scan compares the same way.
+use super::{PDF_ATTACHMENT, functions::MAX_INDEXED_BYTES, reader::Deadline};
 use crate::error::{SqlFault, service_error, sql_fault};
 use cm_core::{
     ServiceError,
     papers::PaperVisibility,
     search::{
+        normalize,
         service::{
             Candidate, ExtractionGaps, IndexedDocument, ResolvedFilter, ScanRow, ScanWindow,
             SearchIndex, Tokenizer,
@@ -23,6 +27,8 @@ pub struct SqliteSearch<'a> {
     pub(crate) deadline: Option<&'a Deadline>,
     /// Classification of the last SQLite error (damage vs. contention vs. interrupt).
     pub(crate) fault: Cell<Option<SqlFault>>,
+    /// Active normalization version, read once per port instance (one request snapshot).
+    pub(crate) version: Cell<Option<u32>>,
 }
 impl<'a> SqliteSearch<'a> {
     pub(crate) fn new(connection: &'a Connection, deadline: Option<&'a Deadline>) -> Self {
@@ -30,7 +36,24 @@ impl<'a> SqliteSearch<'a> {
             connection,
             deadline,
             fault: Cell::new(None),
+            version: Cell::new(None),
         }
+    }
+    /// Normalization version of the indexes searches use (`search_index_state`).
+    pub fn active_normalization(&self) -> Result<u32, ServiceError> {
+        if let Some(version) = self.version.get() {
+            return Ok(version);
+        }
+        let version: u32 = self
+            .connection
+            .query_row(
+                "SELECT normalization FROM search_index_state WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| self.err(e))?;
+        self.version.set(Some(version));
+        Ok(version)
     }
     /// What the last failing SQLite call reported. Callers use it to tell real index damage
     /// (`Corrupt`, worth a verify/rebuild) from transient lock contention (`Busy`) and the
@@ -44,7 +67,7 @@ impl<'a> SqliteSearch<'a> {
     }
 }
 
-/// Rows examined per scan statement; the deadline is checked between chunks.
+/// Rows examined per scan statement at most; the deadline is checked after every row.
 const SCAN_CHUNK: u32 = 256;
 const COLUMNS: [&str; 8] = [
     "title",
@@ -179,6 +202,9 @@ impl SearchIndex for SqliteSearch<'_> {
     fn interrupted(&self) -> bool {
         self.fault.get() == Some(SqlFault::Interrupted)
     }
+    fn normalization(&self) -> Result<u32, ServiceError> {
+        self.active_normalization()
+    }
     fn resolve_tag(&self, key: &TagKey) -> Result<Option<TagId>, ServiceError> {
         self.connection
             .query_row(
@@ -211,10 +237,16 @@ impl SearchIndex for SqliteSearch<'_> {
         if source_set.is_empty() {
             return Ok(Vec::new());
         }
+        let normalized = self.active_normalization()? == normalize::VERSION;
         let (table, fields): (&str, Vec<SearchField>) = match tokenizer {
+            Tokenizer::Words if normalized => ("search_fts_words_v1", SearchField::ALL.to_vec()),
             Tokenizer::Words => ("search_fts_words", SearchField::ALL.to_vec()),
             Tokenizer::Trigram => (
-                "search_fts_trigram",
+                if normalized {
+                    "search_fts_trigram_v1"
+                } else {
+                    "search_fts_trigram"
+                },
                 SearchField::ALL
                     .into_iter()
                     .filter(|f| *f != SearchField::Identifiers)
@@ -267,75 +299,107 @@ impl SearchIndex for SqliteSearch<'_> {
             window.exhausted = true;
             return Ok(window);
         }
+        // Version 0: ASCII case-insensitive, other text exact (#18). Version 1: both sides
+        // normalized and Unicode-lowercased (`normalize::scan_text`).
+        let normalized = self.active_normalization()? == normalize::VERSION;
+        let folded_needles = needles
+            .iter()
+            .map(|n| {
+                if normalized {
+                    normalize::scan_text(n)
+                } else {
+                    n.to_ascii_lowercase()
+                }
+            })
+            .collect::<Vec<_>>();
+        // A field as the scan compares it: the bounded `scan_text` of the indexed prefix
+        // (version 1) or the ASCII lowercase SQLite's `lower()` gave version 0.
+        let fold = |text: &str| {
+            if normalized {
+                normalize::scan_text_bounded(text, MAX_INDEXED_BYTES)
+            } else {
+                text.to_ascii_lowercase()
+            }
+        };
+        let columns = COLUMNS.map(|c| format!("coalesce(d.{c},'')")).join(", ");
         let mut last = after;
-        loop {
+        'chunks: loop {
             let chunk = SCAN_CHUNK.min(max_rows - window.examined);
             let mut b = Sql::default();
-            let masks = needles
-                .iter()
-                .map(|n| {
-                    let v = b.bind(n.to_ascii_lowercase());
-                    COLUMNS
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| format!("((instr(lower(coalesce(d.{c},'')),{v})>0)<<{i})"))
-                        .collect::<Vec<_>>()
-                        .join("|")
-                })
-                .collect::<Vec<_>>();
             let from = b.bind(last);
             b.sql = format!(
-                "SELECT d.id, d.paper_id, d.source, {} FROM search_documents d
-                 JOIN papers p ON p.id=d.paper_id WHERE d.id>{from}",
-                masks.join(", ")
+                "SELECT d.id, d.paper_id, d.source, {columns}
+                 FROM search_documents d JOIN papers p ON p.id=d.paper_id WHERE d.id>{from}"
             );
             sources(&mut b, source_set);
             filter(&mut b, f);
             let limit = b.bind(i64::from(chunk));
             b.sql.push_str(&format!(" ORDER BY d.id LIMIT {limit}"));
-            let rows = self.connection.prepare(&b.sql).and_then(|mut statement| {
-                statement
-                    .query_map(params_from_iter(b.values.iter()), |row| {
-                        let masks = (0..needles.len())
-                            .map(|i| row.get::<_, i64>(3 + i).map(|m| m as u8))
-                            .collect::<rusqlite::Result<Vec<u8>>>()?;
-                        Ok(ScanRow {
-                            id: row.get(0)?,
-                            paper_id: PaperId(uuid(row, 1)?),
-                            source: parse_source(&row.get::<_, String>(2)?)?,
-                            masks,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()
-            });
-            let rows = match rows {
-                Ok(rows) => rows,
-                // The request deadline interrupted this chunk: the window ends after the
-                // last fully examined chunk and is reported as timed out (continuation).
+            // Rows are streamed and folded one at a time (each field bounded by
+            // `MAX_INDEXED_BYTES`), so a deadline that interrupts the chunk keeps every row
+            // examined before it: the continuation always moves past them.
+            let mut count = 0;
+            let mut statement = match self.connection.prepare(&b.sql) {
+                Ok(statement) => statement,
                 Err(e) if sql_fault(&e) == SqlFault::Interrupted => {
                     window.timed_out = true;
                     return Ok(window);
                 }
                 Err(e) => return Err(self.err(e)),
             };
-            let count = rows.len() as u32;
-            window.examined += count;
-            if let Some(row) = rows.last() {
-                last = row.id;
-                window.last_id = Some(row.id);
+            let mut rows = statement
+                .query(params_from_iter(b.values.iter()))
+                .map_err(|e| self.err(e))?;
+            loop {
+                let row = match rows.next() {
+                    Ok(Some(row)) => row,
+                    Ok(None) => break,
+                    // The request deadline interrupted this chunk: the window ends after the
+                    // last row examined and is reported as timed out (continuation).
+                    Err(e) if sql_fault(&e) == SqlFault::Interrupted => {
+                        window.timed_out = true;
+                        return Ok(window);
+                    }
+                    Err(e) => return Err(self.err(e)),
+                };
+                let scanned = (|| {
+                    let mut masks = vec![0u8; needles.len()];
+                    for i in 0..COLUMNS.len() {
+                        let text = fold(row.get_ref(3 + i)?.as_str()?);
+                        for (mask, needle) in masks.iter_mut().zip(&folded_needles) {
+                            if text.contains(needle.as_str()) {
+                                *mask |= 1 << i;
+                            }
+                        }
+                    }
+                    Ok::<_, rusqlite::Error>(ScanRow {
+                        id: row.get(0)?,
+                        paper_id: PaperId(uuid(row, 1)?),
+                        source: parse_source(&row.get::<_, String>(2)?)?,
+                        masks,
+                    })
+                })()
+                .map_err(|e| self.err(e))?;
+                count += 1;
+                window.examined += 1;
+                last = scanned.id;
+                window.last_id = Some(scanned.id);
+                if scanned.masks.iter().any(|m| *m != 0) {
+                    window.rows.push(scanned);
+                }
+                // Checked after every row (the progress handler only runs every
+                // `PROGRESS_OPS` VM instructions, which spans many rows): each call examines at
+                // least one row, so a continuation always makes progress.
+                if Instant::now() >= deadline {
+                    window.timed_out = true;
+                    break 'chunks;
+                }
             }
-            window
-                .rows
-                .extend(rows.into_iter().filter(|r| r.masks.iter().any(|m| *m != 0)));
             if count < chunk {
                 window.exhausted = true;
                 return Ok(window);
             }
             if window.examined >= max_rows {
-                break;
-            }
-            if Instant::now() >= deadline {
-                window.timed_out = true;
                 break;
             }
         }
