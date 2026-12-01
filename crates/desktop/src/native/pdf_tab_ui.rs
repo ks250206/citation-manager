@@ -23,6 +23,9 @@ pub(super) struct PdfWorkspace {
     pub(super) outlines: HashMap<AttachmentId, Vec<crate::shell::pdf::OutlineRow>>,
     /// "Open PDF" for a paper whose attachments were still loading.
     pub(super) pending_open: Option<PaperId>,
+    /// File names of attachments seen this session, for PDF tab titles and breadcrumbs
+    /// (display only: the saved session keeps IDs).
+    pub(super) names: HashMap<AttachmentId, String>,
     /// A PDF was opened: the pages take the keyboard on the next frame (opening can happen
     /// outside a window update, e.g. when a paper's attachments arrive).
     pub(super) focus_viewer: bool,
@@ -36,6 +39,7 @@ impl Default for PdfWorkspace {
             sidebar_page_only: false,
             outlines: HashMap::new(),
             pending_open: None,
+            names: HashMap::new(),
             focus_viewer: false,
         }
     }
@@ -142,6 +146,9 @@ impl LibraryView {
     /// The open paper's attachments arrived: finish a pending "Open PDF", and point the
     /// Inspector's attachment choice at the PDF tab's document.
     pub(super) fn pdf_attachments_loaded(&mut self, cx: &mut Context<Self>) {
+        for (a, _) in &self.host.attachments {
+            self.shell.pdf.names.insert(a.id, a.original_name.clone());
+        }
         if let Some((_, pdf)) = self.active_pdf()
             && self.host.paper == Some(pdf.paper)
             && self
@@ -410,9 +417,11 @@ impl LibraryView {
                     .id("pdf-sidebar-list")
                     .flex_1()
                     .min_h_0()
+                    .w_full()
                     .overflow_y_scroll()
                     .p_3()
-                    .child(body),
+                    // Cards wrap their text inside the sidebar's width.
+                    .child(div().w_full().min_w_0().child(body)),
             )
     }
 }

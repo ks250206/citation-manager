@@ -20,6 +20,9 @@ use std::collections::BTreeMap;
 const MAX_IN_FLIGHT: usize = 3;
 /// Pointer travel (px) above which a press is a drag, not a click.
 const CLICK_SLOP: f32 = 3.0;
+/// #94 room kept for the floating selection toolbar (four labelled buttons) so it is never
+/// cut off at the right edge of the pages.
+const FLOAT_TOOLBAR_WIDTH: f32 = 400.0;
 
 pub(super) struct Viewer {
     attachment: AttachmentId,
@@ -892,7 +895,8 @@ impl LibraryView {
                     })),
             )
             .child(
-                Button::new("pdf-outline-toggle", "Outline")
+                Button::icon_only("pdf-outline-toggle", Icon::PanelLeft, "Outline")
+                    .ghost()
                     .toggle(outline_open && !focus)
                     .enabled(!focus)
                     .tip(Tip::command(crate::commands::pdf_ids::TOGGLE_OUTLINE))
@@ -902,11 +906,17 @@ impl LibraryView {
                     })),
             )
             .child(
-                Button::new("pdf-focus-mode", if focus { "Exit focus" } else { "Focus" })
+                // Labelled while on: the way out stays visible with every other pane hidden.
+                Button::new("pdf-focus-mode", if focus { "Exit focus" } else { "" })
                     .icon(if focus {
                         Icon::Minimize
                     } else {
                         Icon::Maximize
+                    })
+                    .aria_label(if focus {
+                        "Exit focus mode"
+                    } else {
+                        "Focus mode"
                     })
                     .toggle(focus)
                     .tip(Tip::command(crate::commands::pdf_ids::FOCUS_MODE))
@@ -924,15 +934,8 @@ impl LibraryView {
                         .on_click(cx.listener(|this, _, w, cx| this.toggle_inspector(w, cx))),
                 )
             })
-            .child(
-                Button::new("pdf-copy", "Copy")
-                    .enabled(selection.is_some())
-                    .tip(Tip::command(crate::commands::pdf_ids::COPY_SELECTION))
-                    .build()
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
-                    })),
-            )
+            // #94 Copy moved to the toolbar that floats at a text selection (and ⌘C / the
+            // context toolbar's Copy), which leaves room for Save PDF… on one row.
             .child(super::pdf_export_ui::save_pdf_button(
                 &self.pdf_export,
                 Some(attachment),
@@ -1283,7 +1286,9 @@ impl LibraryView {
                                 .when_some(float_at.zip(floating), |el, ((x, y), bar)| {
                                     el.child(
                                         bar.absolute()
-                                            .left(px(x.min(canvas_width - 280.).max(4.)))
+                                            .left(px(x
+                                                .min(canvas_width - FLOAT_TOOLBAR_WIDTH)
+                                                .max(4.)))
                                             .top(px(y)),
                                     )
                                 }),

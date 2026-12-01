@@ -772,7 +772,8 @@ impl LibraryView {
                         .when(a.kind == AnnotationKind::Note, |el| {
                             el.child(icon(Icon::StickyNote, tok().muted))
                         })
-                        .child(excerpt),
+                        // #94 long quotes wrap within the card (sidebar and Inspector).
+                        .child(div().flex_1().min_w_0().child(excerpt)),
                 )
                 .when(a.kind == AnnotationKind::Highlight, |el| {
                     el.when_some(a.comment.clone(), |el, c| el.child(hint(c)))

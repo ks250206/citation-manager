@@ -225,7 +225,11 @@ impl LibraryView {
             ObjectRef::Search(Scope::Library) => "Search".into(),
             ObjectRef::Search(scope) => format!("Search: {}", self.scope_name(*scope)),
             ObjectRef::Paper(p) => self.paper_name(*p),
-            ObjectRef::Pdf(pdf) => format!("{} (PDF)", self.paper_name(pdf.paper)),
+            // #94 the file first: two PDFs of one paper (main text, SI) stay apart.
+            ObjectRef::Pdf(pdf) => match self.shell.pdf.names.get(&pdf.attachment) {
+                Some(file) => format!("{file} — {}", self.paper_name(pdf.paper)),
+                None => format!("{} (PDF)", self.paper_name(pdf.paper)),
+            },
             ObjectRef::Note { paper, .. } => format!("Note · {}", self.paper_name(*paper)),
             ObjectRef::Split { .. } => "Split view".into(),
             ObjectRef::Settings => "Settings".into(),
@@ -278,6 +282,10 @@ impl LibraryView {
         self.shell.route = None;
         if after != before {
             self.enter_active(cx);
+        }
+        // #94 (M6-3 harness) another tab became active: timed to its first frame.
+        if after.0 != before.0 {
+            crate::frame_timing::begin(crate::frame_timing::Span::TabSwitch, None);
         }
         // #94 Focus mode belongs to its tab; a PDF tab that is not shown renders nothing
         // (its viewer goes now, its page images are released from the message pump).
@@ -560,8 +568,11 @@ impl LibraryView {
         self.sync_screen();
     }
     pub(super) fn set_route(&mut self, route: Option<Screen>) {
+        self.capture_pdf_view();
         self.shell.route = route;
         self.sync_screen();
+        // #94 a route over a PDF tab hides it: its pages are released like an inactive tab's.
+        self.sync_viewer();
     }
     pub(super) fn history_step(
         &mut self,
@@ -1091,6 +1102,12 @@ impl LibraryView {
                 self.answered();
             }
             ShellReply::Pdf(id, result) => {
+                if let Ok(PdfReply::Attachments(list)) = &result {
+                    // #94 PDF tabs are named after their file (two PDFs of one paper).
+                    for (a, _) in list {
+                        self.shell.pdf.names.insert(a.id, a.original_name.clone());
+                    }
+                }
                 if let Ok(PdfReply::Attachments(list)) = result
                     && let Some(r) = &mut self.shell.restoring
                 {
@@ -2149,7 +2166,17 @@ impl LibraryView {
                     ObjectRef::Note { .. } => {
                         crumbs.push(Crumb::new("Note").icon(Icon::StickyNote))
                     }
-                    ObjectRef::Pdf(_) => crumbs.push(Crumb::new("PDF").icon(Icon::FileText)),
+                    ObjectRef::Pdf(pdf) => crumbs.push(
+                        Crumb::new(
+                            self.shell
+                                .pdf
+                                .names
+                                .get(&pdf.attachment)
+                                .cloned()
+                                .unwrap_or_else(|| "PDF".into()),
+                        )
+                        .icon(Icon::FileText),
+                    ),
                     _ => {}
                 }
             }
@@ -2536,6 +2563,28 @@ impl LibraryView {
                                 this.inspector_show(crate::inspector::Section::Notes, window, cx);
                                 this.ann_request_selection(annotation);
                             })),
+                    )
+                    // #94 straight to the note's page in its PDF tab (a page-history step).
+                    .when_some(
+                        note.as_ref()
+                            .map(|a| (a.attachment_id, annotations_ui::page_of(a))),
+                        |el, (attachment, page)| {
+                            el.child(
+                                Button::new("note-open-pdf", "Show in PDF")
+                                    .icon(Icon::FileText)
+                                    .tip(Tip::text("Open the PDF at this note's page"))
+                                    .build()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_pdf(
+                                            crate::shell::PdfRef { paper, attachment },
+                                            page,
+                                            OpenMode::Reuse,
+                                            cx,
+                                        );
+                                        this.ann_request_selection(annotation);
+                                    })),
+                            )
+                        },
                     )
                     .child(button("note-reload", "Reload", true).on_click(cx.listener(
                         move |this, _, _, cx| {
