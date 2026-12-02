@@ -11,10 +11,20 @@ use crate::pdf_viewer::{
     layout_scale, page_offsets, page_range, render_zoom, rescale_offset, rotate, rotate_rgba,
     rotated_points, selected_text, step_zoom, visible_pages, wanted_pages,
 };
+use crate::shell::{PdfRef, TabId, split::Side};
 use cm_protocol::annotations::{
     Annotation, AnnotationId, AnnotationKind, AnnotationPatch, NewAnnotation,
 };
 use std::collections::BTreeMap;
+
+/// #95 which pane `pane_panel` draws: a PDF tab's only pane, or a Split View's focused or
+/// other pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PaneRole {
+    Single,
+    SplitFocused,
+    SplitPeer,
+}
 
 /// Concurrent page renders; the PDF worker itself is serial, so more only queues.
 const MAX_IN_FLIGHT: usize = 3;
@@ -24,10 +34,25 @@ const CLICK_SLOP: f32 = 3.0;
 /// cut off at the right edge of the pages.
 const FLOAT_TOOLBAR_WIDTH: f32 = 400.0;
 
+/// #95 a find of a Split View pane that is not focused: its query and whether the bar was
+/// open, kept in that pane's viewer while the other pane has the window's find. The pane still
+/// marks its matches (from the page text it has); focusing it searches again from here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ParkedFind {
+    pub(super) query: String,
+    pub(super) open: bool,
+    /// The page of the match the cursor was on (the search starts from there again).
+    pub(super) anchor: Option<u32>,
+}
+
 pub(super) struct Viewer {
     attachment: AttachmentId,
     /// #94 the PDF tab this viewer draws (two tabs on one PDF have one viewer each in turn).
     tab: crate::shell::TabId,
+    /// #95 which pane of that tab (a PDF tab has one, `Left`; a Split View two).
+    side: Side,
+    /// #95 this pane's find while the other pane of a split is focused.
+    pub(super) parked_find: Option<ParkedFind>,
     /// #94 the tab's own page history (Back / Forward inside the document).
     history: crate::shell::pdf::PageHistory,
     /// #94 the tab's saved page, applied once the page count is known (not a history step).
@@ -45,13 +70,13 @@ pub(super) struct Viewer {
     document_failure: Option<RenderFailure>,
     mode: ZoomMode,
     turns: u8,
-    cache: RenderCache<PageImage<Arc<RenderImage>>>,
     /// Request serial + cancellation per key; a reply applies only if its serial matches,
-    /// so a late reply for a cancelled request cannot consume a newer request's slot.
+    /// so a late reply for a cancelled request cannot consume a newer request's slot. #95 the
+    /// serial is the window's (`LibraryView::render_serial`), unique across both panes, and
+    /// the page images go to the window's one render cache (`LibraryView::page_cache`).
     in_flight: HashMap<RenderKey, (u64, Cancellation)>,
     /// `Busy` replies wait out their retry delay instead of being resubmitted every frame.
     busy: BusyBackoff,
-    serial: u64,
     scroll: ScrollHandle,
     anchor: Option<TextPos>,
     head: Option<TextPos>,
@@ -72,6 +97,7 @@ impl Viewer {
     fn new(
         attachment: AttachmentId,
         tab: crate::shell::TabId,
+        side: Side,
         view: crate::shell::pdf::PdfView,
     ) -> Self {
         use crate::shell::pdf::PdfZoom;
@@ -83,6 +109,8 @@ impl Viewer {
         Self {
             attachment,
             tab,
+            side,
+            parked_find: None,
             history: view.history,
             restore_page: (view.page > 0).then_some(view.page),
             outline_key: None,
@@ -95,10 +123,8 @@ impl Viewer {
             document_failure: None,
             mode,
             turns: view.turns % 4,
-            cache: RenderCache::default(),
             in_flight: HashMap::new(),
             busy: BusyBackoff::default(),
-            serial: 0,
             scroll: ScrollHandle::new(),
             anchor: None,
             head: None,
@@ -109,6 +135,53 @@ impl Viewer {
             device_scale: 1.0,
             measured: (0.0, 0.0),
         }
+    }
+    /// #95 start from what another pane on the same document already knows (page count, page
+    /// sizes, text, labels), so a page the shared cache already holds can be drawn at once.
+    fn seed_from(&mut self, other: &Viewer) {
+        if other.attachment != self.attachment {
+            return;
+        }
+        self.page_count = other.page_count;
+        self.geometry = other.geometry.clone();
+        self.chars = other.chars.clone();
+        self.labels = other.labels.clone();
+        self.has_text = other.has_text.clone();
+        self.document_failure = other.document_failure.clone();
+    }
+    /// #95 whether this viewer draws pane `side` of `tab` showing `attachment`.
+    pub(super) fn is_pane(
+        &self,
+        tab: crate::shell::TabId,
+        side: Side,
+        attachment: AttachmentId,
+    ) -> bool {
+        self.tab == tab && self.side == side && self.attachment == attachment
+    }
+    pub(super) fn side(&self) -> Side {
+        self.side
+    }
+    /// Whether this viewer draws pane `(tab, side)` (whatever its document).
+    fn is_tab_side(&self, (tab, side): (crate::shell::TabId, Side)) -> bool {
+        self.tab == tab && self.side == side
+    }
+    /// #95 the reading position in pages for scroll sync; `None` until the pages are laid out
+    /// and while a saved or deferred page still waits (a pane that has not arrived where it
+    /// should be is never a leader or a follower).
+    pub(super) fn position(&self) -> Option<f32> {
+        if self.restore_page.is_some() || self.laid_out().is_none() {
+            return None;
+        }
+        pdf_viewer::page_position(&self.layout(), -f32::from(self.scroll.offset().y))
+    }
+    /// #95 scroll to reading position `position` (pages), keeping the horizontal offset.
+    pub(super) fn set_position(&mut self, position: f32) {
+        let top = pdf_viewer::position_offset(&self.layout(), position);
+        let x = self.scroll.offset().x;
+        self.scroll.set_offset(point(x, px(-top)));
+    }
+    pub(super) fn page_total(&self) -> u32 {
+        self.page_count.unwrap_or(1)
     }
     fn cancel_all(&mut self) {
         for (_, (_, cancel)) in self.in_flight.drain() {
@@ -363,88 +436,310 @@ fn page_canvas(page: &PageImage<Arc<RenderImage>>, width: f32, height: f32) -> A
     .into_any_element()
 }
 
-impl LibraryView {
-    /// #94 keep the viewer in step with the active tab: a viewer for the active PDF tab
-    /// (built from the tab's saved view), none otherwise. The viewer that goes saves its view
-    /// into its tab and gives its page images back (their textures are released from the
-    /// message pump), so inactive PDF tabs hold state only.
-    pub(super) fn sync_viewer(&mut self) {
-        let wanted = self.active_pdf();
-        match (&mut self.viewer, wanted) {
-            (Some(v), Some((tab, pdf))) if v.tab == tab && v.attachment == pdf.attachment => {}
-            (viewer, wanted) => {
-                let wanted_attachment = wanted.map(|(_, pdf)| pdf.attachment);
-                let wanted_tab = wanted.map(|(tab, _)| tab);
-                // PR #121 review: a find belongs to its tab, not to every tab on the document.
-                if self.find.attachment.is_some()
-                    && (self.find.attachment != wanted_attachment || self.find.tab != wanted_tab)
-                {
-                    self.find.tab = None;
-                    self.find.generation += 1;
-                    self.find.query.clear();
-                    self.find.pages.clear();
-                    self.find.current = 0;
-                    self.find.status.clear();
-                    self.find.attachment = None;
-                    self.find.loaded_only = false;
-                }
-                // PR #121 review: a jump for a tab that is not the one shown now goes into that
-                // tab's saved view (after the viewer that goes has saved its own, below).
-                let parked = self
-                    .pending_jump
-                    .filter(|j| Some(j.tab) != wanted_tab)
-                    .inspect(|_| self.pending_jump = None);
-                if let Some(mut old) = viewer.take() {
-                    old.cancel_all();
-                    // The tab keeps where it was (only if it still shows that PDF).
-                    let view = old.view();
-                    if let Some(t) = self.shell.workspace.tab(old.tab)
-                        && t.object.kind() == crate::shell::Kind::Pdf
-                    {
-                        let mut tab_view = t.view.clone();
-                        tab_view.pdf = Some(view);
-                        let _ = self.shell.workspace.set_view(old.tab, tab_view);
-                    }
-                    self.retired_images
-                        .extend(old.cache.drain().into_iter().map(PageImage::into_image));
-                }
-                if let Some(jump) = parked
-                    && let Some(t) = self.shell.workspace.tab(jump.tab)
-                    && matches!(&t.object, crate::shell::ObjectRef::Pdf(p) if p.attachment == jump.attachment)
-                {
-                    let mut tab_view = t.view.clone();
-                    tab_view
-                        .pdf
-                        .get_or_insert_with(Default::default)
-                        .jump(jump.page);
-                    let _ = self.shell.workspace.set_view(jump.tab, tab_view);
-                }
-                *viewer = wanted.map(|(tab, pdf)| {
-                    let view = self
-                        .shell
-                        .workspace
-                        .tab(tab)
-                        .and_then(|t| t.view.pdf.clone())
-                        .unwrap_or_default();
-                    Viewer::new(pdf.attachment, tab, view)
+/// The pane a render reply was for (`in_peer`: the split's other pane).
+fn asker<'a>(
+    focused: &'a mut Option<Viewer>,
+    peer: &'a mut Option<Viewer>,
+    in_peer: bool,
+) -> Option<&'a mut Viewer> {
+    if in_peer {
+        peer.as_mut()
+    } else {
+        focused.as_mut()
+    }
+}
+
+/// Request the visible pages (± prefetch) of one pane (see `schedule_renders`).
+fn schedule_pane(
+    v: &mut Viewer,
+    cache: &mut RenderCache<PageImage<Arc<RenderImage>>>,
+    serial: &mut u64,
+    client: &Arc<dyn LibraryClient>,
+    sender: &mpsc::Sender<Message>,
+    need_outline: bool,
+    other_in_flight: &[RenderKey],
+) {
+    if v.document_failure.is_some() {
+        return;
+    }
+    let count = v.page_count.unwrap_or(1);
+    let (pane_w, pane_h) = v.pane();
+    // Before the first layout the pane has no size; assume a screenful so page 1 loads.
+    let pane_h = if pane_h < 1.0 { 800.0 } else { pane_h };
+    // Fit modes use the first page so the zoom does not jump while paging through
+    // documents that mix page sizes/orientations.
+    let (old_scale, old_layout) = (v.scale, v.layout());
+    v.scale = layout_scale(v.mode, v.page_points(0), (pane_w, pane_h), v.scale);
+    if (v.scale - old_scale).abs() > f32::EPSILON && v.page_count.is_some() {
+        // The pane changed width (Expand, returning to the PDF tab at another size):
+        // keep the same page position in view instead of a stale pixel offset.
+        let top = rescale_offset(&old_layout, &v.layout(), -f32::from(v.scroll.offset().y));
+        let x = v.scroll.offset().x;
+        v.scroll.set_offset(point(x, px(-top)));
+    }
+    let base_zoom = render_zoom(v.scale, v.device_scale);
+    let top = -f32::from(v.scroll.offset().y);
+    let visible = visible_pages(&v.layout(), top, pane_h.max(1.0));
+    let wanted: Vec<RenderKey> = wanted_pages(visible, count)
+        .into_iter()
+        .filter(|p| !v.failures.contains_key(p))
+        .map(|p| {
+            let size = v.page_points(p).unwrap_or((612.0, 792.0));
+            RenderKey::new(v.attachment, p, capped_zoom(base_zoom, size)).turned(v.turns)
+        })
+        .collect();
+    // Refresh recency only for the working set, least important first, so visible pages
+    // end up most recent and offscreen pages are the ones evicted.
+    for key in wanted.iter().rev() {
+        cache.get(key);
+    }
+    let now = std::time::Instant::now();
+    v.busy.prune(now);
+    v.in_flight.retain(|key, (_, cancel)| {
+        let keep = wanted.contains(key);
+        if !keep {
+            cancel.cancel();
+        }
+        keep
+    });
+    // #94 the outline request went with a render that is no longer in flight: ask again.
+    if v.outline_key.is_some_and(|k| !v.in_flight.contains_key(&k)) {
+        v.outline_key = None;
+    }
+    for key in wanted {
+        if v.in_flight.len() >= MAX_IN_FLIGHT {
+            break;
+        }
+        // #95 cached with this pane's page geometry known (a page the other pane rendered
+        // is drawn once this pane knows its size; it learns it from the other pane's reply),
+        // or already on its way for the other pane.
+        let cached = cache.contains(&key) && v.geometry.contains_key(&key.page);
+        if cached
+            || v.in_flight.contains_key(&key)
+            || other_in_flight.contains(&key)
+            || v.busy.is_deferred(&key, now)
+        {
+            continue;
+        }
+        let cancel = Cancellation::default();
+        let sender = sender.clone();
+        *serial += 1;
+        let serial = *serial;
+        // #94 the first render of a document also reads its outline.
+        let outline = need_outline && v.outline_key.is_none();
+        let request = RenderRequest {
+            attachment: key.attachment,
+            page: key.page,
+            zoom: key.zoom_milli as f32 / 1000.0,
+            cancel: cancel.clone(),
+            outline,
+        };
+        let sent = client.pdf(
+            PdfRequest::Render(request),
+            Box::new(|_| {}),
+            Box::new(move |result| {
+                let _ = sender.send(Message {
+                    lane: Lane::Pdf,
+                    ticket: 0,
+                    event: Event::Render(key, serial, result),
                 });
-                if viewer.is_some() {
-                    crate::frame_timing::begin(crate::frame_timing::Span::PdfFirstPage, None);
-                }
+            }),
+        );
+        if sent.is_ok() {
+            v.in_flight.insert(key, (serial, cancel));
+            if outline {
+                v.outline_key = Some(key);
             }
         }
     }
-    /// #94 save the active PDF tab's view into the tab now (before a session save or a tab
-    /// change), without dropping the viewer.
-    pub(super) fn capture_pdf_view(&mut self) {
-        let Some(v) = &self.viewer else { return };
-        let (tab, view) = (v.tab, v.view());
-        if let Some(t) = self.shell.workspace.tab(tab)
-            && t.object.kind() == crate::shell::Kind::Pdf
+}
+
+impl LibraryView {
+    /// #94 keep the viewers in step with the active tab: one viewer per pane the active tab
+    /// shows (a PDF tab's one, #95 a Split View's two, the focused pane in `viewer` and the
+    /// other in `split_peer`), built from the tab's saved view; none otherwise. A viewer that
+    /// goes saves its view into its tab, and the page images no remaining pane shows leave
+    /// the shared cache (their textures are released from the message pump), so inactive
+    /// tabs hold state only. Moving the focus between the panes of a split only swaps the two
+    /// viewers (with their focus handle and page field), nothing is rebuilt.
+    pub(super) fn sync_viewer(&mut self) {
+        let active = self.shell.workspace.active();
+        let wanted: Vec<(TabId, Side, PdfRef)> =
+            crate::shell::pdf::rendering_panes(active, self.shell.route.is_some())
+                .into_iter()
+                .map(|(side, pdf)| (active.id, side, pdf))
+                .collect();
+        let fits = |v: &Option<Viewer>, w: Option<&(TabId, Side, PdfRef)>| match (v, w) {
+            (Some(v), Some((tab, side, pdf))) => v.is_pane(*tab, *side, pdf.attachment),
+            (None, None) => true,
+            _ => false,
+        };
+        if fits(&self.viewer, wanted.first()) && fits(&self.split_peer, wanted.get(1)) {
+            return;
+        }
+        let focused_pane = wanted
+            .first()
+            .map(|(tab, side, pdf)| (*tab, *side, pdf.attachment));
+        // PR #121 review: a find belongs to its pane (#95: tab and side), not to every pane on
+        // the document.
+        if self.find.attachment.is_some()
+            && self
+                .find
+                .attachment
+                .zip(self.find.pane)
+                .map(|(a, (t, s))| (t, s, a))
+                != focused_pane
         {
-            let mut tab_view = t.view.clone();
-            tab_view.pdf = Some(view);
-            let _ = self.shell.workspace.set_view(tab, tab_view);
+            self.reset_find();
+        }
+        // The viewers there are, and whether each was the focused one.
+        let mut pool: Vec<(Viewer, bool)> = [
+            self.viewer.take().map(|v| (v, true)),
+            self.split_peer.take().map(|v| (v, false)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut take = |want: Option<&(TabId, Side, PdfRef)>| {
+            let (tab, side, pdf) = want?;
+            let at = pool
+                .iter()
+                .position(|(v, _)| v.is_pane(*tab, *side, pdf.attachment))?;
+            Some(pool.remove(at))
+        };
+        let focused = take(wanted.first());
+        let peer = take(wanted.get(1));
+        let swapped = focused
+            .as_ref()
+            .is_some_and(|(_, was_focused)| !was_focused);
+        let mut changed = !pool.is_empty();
+        // A new pane starts from what a pane on the same document already knows.
+        let seed = |pane: &(TabId, Side, PdfRef), others: &[&Viewer]| {
+            let (tab, side, pdf) = *pane;
+            let view = self
+                .shell
+                .workspace
+                .tab(tab)
+                .and_then(|t| match &t.object {
+                    crate::shell::ObjectRef::Split { .. } => {
+                        t.split_view().map(|s| s.side(side).clone())
+                    }
+                    _ => t.view.pdf.clone(),
+                })
+                .unwrap_or_default();
+            let mut v = Viewer::new(pdf.attachment, tab, side, view);
+            if let Some(other) = others.iter().find(|o| o.attachment == pdf.attachment) {
+                v.seed_from(other);
+            }
+            v
+        };
+        let mut built = false;
+        let others: Vec<&Viewer> = pool
+            .iter()
+            .map(|(v, _)| v)
+            .chain(focused.iter().map(|(v, _)| v))
+            .chain(peer.iter().map(|(v, _)| v))
+            .collect();
+        let new_focused = match (&focused, wanted.first()) {
+            (None, Some(pane)) => {
+                built = true;
+                Some(seed(pane, &others))
+            }
+            _ => None,
+        };
+        let new_peer = match (&peer, wanted.get(1)) {
+            (None, Some(pane)) => {
+                built = true;
+                Some(seed(pane, &others))
+            }
+            _ => None,
+        };
+        drop(others);
+        changed |= built;
+        // PR #121 review: a jump for a pane that is not shown now goes into that pane's saved
+        // view (after the viewers that go have saved theirs, below).
+        let shown = |tab: TabId, side: Side| wanted.iter().any(|(t, s, _)| *t == tab && *s == side);
+        let parked = self
+            .pending_jump
+            .filter(|j| !shown(j.tab, j.side))
+            .inspect(|_| self.pending_jump = None);
+        for (mut old, _) in pool {
+            old.cancel_all();
+            // The tab keeps where it was (only if it still shows that PDF in that pane).
+            let view = old.view();
+            self.store_pane_view(old.tab, old.side, old.attachment, |v| *v = view);
+        }
+        if let Some(jump) = parked {
+            self.store_pane_view(jump.tab, jump.side, jump.attachment, |v| v.jump(jump.page));
+        }
+        self.viewer = focused.map(|(v, _)| v).or(new_focused);
+        self.split_peer = peer.map(|(v, _)| v).or(new_peer);
+        // #95 the focus handle and the page field follow their pane, so the pane that was
+        // clicked keeps the keyboard and the text typed into its page field.
+        if swapped {
+            std::mem::swap(&mut self.viewer_focus, &mut self.peer_focus);
+            std::mem::swap(&mut self.page_input, &mut self.peer_page_input);
+        }
+        // Page images no remaining pane shows leave the shared cache.
+        let documents: Vec<AttachmentId> = [&self.viewer, &self.split_peer]
+            .into_iter()
+            .flatten()
+            .map(|v| v.attachment)
+            .collect();
+        self.retired_images.extend(
+            self.page_cache
+                .retain(|k| documents.contains(&k.attachment))
+                .into_iter()
+                .map(PageImage::into_image),
+        );
+        if changed {
+            self.shell.pdf.sync.reset();
+        }
+        if built {
+            crate::frame_timing::begin(crate::frame_timing::Span::PdfFirstPage, None);
+        }
+    }
+    /// #95 change the saved view of pane `side` of `tab`, if that tab still shows `attachment`
+    /// there (a PDF tab's view, or that side of a split's).
+    fn store_pane_view(
+        &mut self,
+        tab: TabId,
+        side: Side,
+        attachment: AttachmentId,
+        change: impl FnOnce(&mut crate::shell::pdf::PdfView),
+    ) {
+        let Some(t) = self.shell.workspace.tab(tab) else {
+            return;
+        };
+        if crate::shell::split::pane_pdf(&t.object, side).map(|p| p.attachment) != Some(attachment)
+        {
+            return;
+        }
+        match t.object {
+            crate::shell::ObjectRef::Pdf(_) => {
+                let mut tab_view = t.view.clone();
+                change(tab_view.pdf.get_or_insert_with(Default::default));
+                let _ = self.shell.workspace.set_view(tab, tab_view);
+            }
+            _ => {
+                let _ = self
+                    .shell
+                    .workspace
+                    .update_split(tab, |split| change(split.side_mut(side)));
+            }
+        }
+    }
+    /// #94 save the shown panes' views into their tab now (before a session save or a tab
+    /// change), without dropping the viewers.
+    pub(super) fn capture_pdf_view(&mut self) {
+        let views: Vec<(TabId, Side, AttachmentId, crate::shell::pdf::PdfView)> =
+            [&self.viewer, &self.split_peer]
+                .into_iter()
+                .flatten()
+                .map(|v| (v.tab, v.side, v.attachment, v.view()))
+                .collect();
+        for (tab, side, attachment, view) in views {
+            self.store_pane_view(tab, side, attachment, |v| *v = view);
         }
     }
     /// Runs from the message pump, outside any window update: frees the CPU pixels of pages
@@ -452,108 +747,53 @@ impl LibraryView {
     /// a window update `drop_image(_, None)` cannot reach the window being updated, so the
     /// texture would stay in its atlas.)
     pub(super) fn release_page_memory(&mut self, cx: &mut Context<Self>) {
-        if let Some(v) = &mut self.viewer {
-            v.cache.release_uploaded(texture_only);
-        }
+        self.page_cache.release_uploaded(texture_only);
         for image in self.retired_images.drain(..) {
             cx.drop_image(image, None);
         }
     }
-    /// Request the visible pages (± prefetch) that are not cached at the current zoom and
-    /// cancel renders that scrolled out of range.
+    /// Request the visible pages (± prefetch) of every shown pane that are not cached at its
+    /// zoom and rotation, and cancel renders that scrolled out of range. #95 both panes of a
+    /// split share the cache: a page the other pane already has (same document, zoom and
+    /// rotation) is drawn from it, and a render the other pane has in flight is not asked
+    /// for twice.
     fn schedule_renders(&mut self) {
-        let need_outline = self
-            .viewer
-            .as_ref()
-            .is_some_and(|v| !self.shell.pdf.outlines.contains_key(&v.attachment));
-        let Some(v) = &mut self.viewer else { return };
-        if v.document_failure.is_some() {
-            return;
-        }
-        let count = v.page_count.unwrap_or(1);
-        let (pane_w, pane_h) = v.pane();
-        // Before the first layout the pane has no size; assume a screenful so page 1 loads.
-        let pane_h = if pane_h < 1.0 { 800.0 } else { pane_h };
-        // Fit modes use the first page so the zoom does not jump while paging through
-        // documents that mix page sizes/orientations.
-        let (old_scale, old_layout) = (v.scale, v.layout());
-        v.scale = layout_scale(v.mode, v.page_points(0), (pane_w, pane_h), v.scale);
-        if (v.scale - old_scale).abs() > f32::EPSILON && v.page_count.is_some() {
-            // The pane changed width (Expand, returning to the PDF tab at another size):
-            // keep the same page position in view instead of a stale pixel offset.
-            let top = rescale_offset(&old_layout, &v.layout(), -f32::from(v.scroll.offset().y));
-            let x = v.scroll.offset().x;
-            v.scroll.set_offset(point(x, px(-top)));
-        }
-        let base_zoom = render_zoom(v.scale, v.device_scale);
-        let top = -f32::from(v.scroll.offset().y);
-        let visible = visible_pages(&v.layout(), top, pane_h.max(1.0));
-        let wanted: Vec<RenderKey> = wanted_pages(visible, count)
-            .into_iter()
-            .filter(|p| !v.failures.contains_key(p))
-            .map(|p| {
-                let size = v.page_points(p).unwrap_or((612.0, 792.0));
-                RenderKey::new(v.attachment, p, capped_zoom(base_zoom, size))
-            })
-            .collect();
-        // Refresh recency only for the working set, least important first, so visible pages
-        // end up most recent and offscreen pages are the ones evicted.
-        for key in wanted.iter().rev() {
-            v.cache.get(key);
-        }
-        let now = std::time::Instant::now();
-        v.busy.prune(now);
-        v.in_flight.retain(|key, (_, cancel)| {
-            let keep = wanted.contains(key);
-            if !keep {
-                cancel.cancel();
-            }
-            keep
-        });
-        // #94 the outline request went with a render that is no longer in flight: ask again.
-        if v.outline_key.is_some_and(|k| !v.in_flight.contains_key(&k)) {
-            v.outline_key = None;
-        }
-        for key in wanted {
-            if v.in_flight.len() >= MAX_IN_FLIGHT {
-                break;
-            }
-            if v.cache.contains(&key)
-                || v.in_flight.contains_key(&key)
-                || v.busy.is_deferred(&key, now)
-            {
-                continue;
-            }
-            let cancel = Cancellation::default();
-            let sender = self.sender.clone();
-            v.serial += 1;
-            let serial = v.serial;
-            // #94 the first render of a document also reads its outline.
-            let outline = need_outline && v.outline_key.is_none();
-            let request = RenderRequest {
-                attachment: key.attachment,
-                page: key.page,
-                zoom: key.zoom_milli as f32 / 1000.0,
-                cancel: cancel.clone(),
-                outline,
-            };
-            let sent = self.client.pdf(
-                PdfRequest::Render(request),
-                Box::new(|_| {}),
-                Box::new(move |result| {
-                    let _ = sender.send(Message {
-                        lane: Lane::Pdf,
-                        ticket: 0,
-                        event: Event::Render(key, serial, result),
-                    });
-                }),
+        let outlines = &self.shell.pdf.outlines;
+        let in_flight_of = |v: &Option<Viewer>| -> Vec<RenderKey> {
+            v.as_ref()
+                .map(|v| v.in_flight.keys().copied().collect())
+                .unwrap_or_default()
+        };
+        let peer_flight = in_flight_of(&self.split_peer);
+        if let Some(v) = &mut self.viewer {
+            let need_outline = !outlines.contains_key(&v.attachment);
+            schedule_pane(
+                v,
+                &mut self.page_cache,
+                &mut self.render_serial,
+                &self.client,
+                &self.sender,
+                need_outline,
+                &peer_flight,
             );
-            if sent.is_ok() {
-                v.in_flight.insert(key, (serial, cancel));
-                if outline {
-                    v.outline_key = Some(key);
-                }
-            }
+        }
+        let focused_flight = in_flight_of(&self.viewer);
+        if let Some(v) = &mut self.split_peer {
+            // The outline is read once per document, by the focused pane's renders first.
+            let need_outline = !outlines.contains_key(&v.attachment)
+                && self
+                    .viewer
+                    .as_ref()
+                    .is_none_or(|f| f.attachment != v.attachment);
+            schedule_pane(
+                v,
+                &mut self.page_cache,
+                &mut self.render_serial,
+                &self.client,
+                &self.sender,
+                need_outline,
+                &focused_flight,
+            );
         }
     }
     pub(super) fn render_reply(
@@ -563,14 +803,26 @@ impl LibraryView {
         result: Result<PdfReply, ServiceError>,
         cx: &mut Context<Self>,
     ) {
-        let Some(v) = &mut self.viewer else {
-            return;
+        // The pane that asked; replies for another document, or renders cancelled since,
+        // are dropped.
+        let asked = |v: &Option<Viewer>| {
+            v.as_ref().is_some_and(|v| {
+                v.attachment == key.attachment
+                    && v.in_flight.get(&key).map(|(s, _)| *s) == Some(serial)
+            })
         };
-        // Replies for another document, or renders cancelled since, are dropped.
-        if v.attachment != key.attachment || v.in_flight.get(&key).map(|(s, _)| *s) != Some(serial)
-        {
-            return;
-        }
+        // #95 which pane asked (both may show the same document at the same zoom).
+        let in_peer = match (asked(&self.viewer), asked(&self.split_peer)) {
+            (true, _) => false,
+            (false, true) => true,
+            (false, false) => return,
+        };
+        let slot = if in_peer {
+            &mut self.split_peer
+        } else {
+            &mut self.viewer
+        };
+        let Some(v) = slot.as_mut() else { return };
         v.in_flight.remove(&key);
         let outline_reply = v.outline_key == Some(key);
         if outline_reply {
@@ -594,32 +846,39 @@ impl LibraryView {
                 .collect();
             self.shell.pdf.outlines.insert(key.attachment, rows);
         }
-        let Some(v) = &mut self.viewer else {
-            return;
-        };
         match result {
             Ok(PdfReply::Page(Ok(page))) => {
-                v.page_count = Some(page.page_count.max(1));
-                v.geometry.insert(page.page, (page.crop, page.rotation));
-                v.has_text.insert(page.page, page.has_text);
-                v.labels.insert(page.page, page.label.clone());
-                v.chars.insert(page.page, page.chars);
-                v.failures.remove(&page.page);
+                // #95 every pane on this document learns the page (count, size, text), so a
+                // pane can draw the image the other pane asked for.
+                for v in [&mut self.viewer, &mut self.split_peer]
+                    .into_iter()
+                    .flatten()
+                    .filter(|v| v.attachment == key.attachment)
+                {
+                    v.page_count = Some(page.page_count.max(1));
+                    v.geometry.insert(page.page, (page.crop, page.rotation));
+                    v.has_text.insert(page.page, page.has_text);
+                    v.labels.insert(page.page, page.label.clone());
+                    v.chars.insert(page.page, page.chars.clone());
+                    v.failures.remove(&page.page);
+                }
                 // The reader thread handed over the only reference: take the buffer as is.
                 let rgba = Arc::try_unwrap(page.rgba).unwrap_or_else(|shared| (*shared).clone());
-                let (w, h, rgba) = rotate_rgba(page.width, page.height, rgba, v.turns);
+                let (w, h, rgba) = rotate_rgba(page.width, page.height, rgba, key.turns);
                 let bytes = rgba.len();
                 match to_render_image(w, h, rgba) {
                     Some(image) => {
-                        let evicted = v.cache.insert(key, PageImage::new(image), bytes);
+                        let evicted = self.page_cache.insert(key, PageImage::new(image), bytes);
                         self.retired_images
                             .extend(evicted.into_iter().map(PageImage::into_image));
                     }
                     None => {
-                        v.failures.insert(
-                            key.page,
-                            RenderFailure::Other("Could not decode page".into()),
-                        );
+                        if let Some(v) = asker(&mut self.viewer, &mut self.split_peer, in_peer) {
+                            v.failures.insert(
+                                key.page,
+                                RenderFailure::Other("Could not decode page".into()),
+                            );
+                        }
                     }
                 }
             }
@@ -627,7 +886,9 @@ impl LibraryView {
             Ok(PdfReply::Page(Err(RenderFailure::Busy))) => {
                 // Transient: try again shortly instead of recording a failure. Until the
                 // deadline, repaints (including the notify below) skip this key.
-                v.busy.defer(key, std::time::Instant::now());
+                if let Some(v) = asker(&mut self.viewer, &mut self.split_peer, in_peer) {
+                    v.busy.defer(key, std::time::Instant::now());
+                }
                 cx.spawn(async move |view, cx| {
                     cx.background_executor().timer(pdf_viewer::BUSY_RETRY).await;
                     let _ = view.update(cx, |_, cx| cx.notify());
@@ -635,8 +896,9 @@ impl LibraryView {
                 .detach();
             }
             Ok(PdfReply::Page(Err(failure))) => {
-                // Only document-level problems replace the page column; size or page errors
-                // stay on their page and are retried after zoom/rotation changes.
+                // Only document-level problems replace the page column (of every pane on the
+                // document); size or page errors stay on their page and pane and are retried
+                // after zoom/rotation changes.
                 let whole_document = matches!(
                     failure,
                     RenderFailure::Encrypted
@@ -645,17 +907,25 @@ impl LibraryView {
                         | RenderFailure::RuntimeUnavailable(_)
                 );
                 if whole_document {
-                    v.document_failure = Some(failure);
-                } else {
+                    for v in [&mut self.viewer, &mut self.split_peer]
+                        .into_iter()
+                        .flatten()
+                        .filter(|v| v.attachment == key.attachment)
+                    {
+                        v.document_failure = Some(failure.clone());
+                    }
+                } else if let Some(v) = asker(&mut self.viewer, &mut self.split_peer, in_peer) {
                     v.failures.insert(key.page, failure);
                 }
             }
             Ok(_) => {}
             Err(e) => {
-                v.failures.insert(
-                    key.page,
-                    RenderFailure::Other(format!("Render failed: {e}")),
-                );
+                if let Some(v) = asker(&mut self.viewer, &mut self.split_peer, in_peer) {
+                    v.failures.insert(
+                        key.page,
+                        RenderFailure::Other(format!("Render failed: {e}")),
+                    );
+                }
             }
         }
         cx.notify();
@@ -676,13 +946,25 @@ impl LibraryView {
     fn viewer_rotate(&mut self, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
             let page = v.restore_page.is_none().then(|| v.current_page());
+            let (attachment, before) = (v.attachment, v.turns);
             v.turns = (v.turns + 1) % 4;
             v.reset_attempts();
-            // Bitmaps are rotated client-side; drop them so pages re-render rotated.
-            self.retired_images
-                .extend(v.cache.drain().into_iter().map(PageImage::into_image));
             if let Some(page) = page {
                 v.scroll_to_page(page);
+            }
+            // Bitmaps are rotated client-side: the old rotation's pages of this document go,
+            // unless the other pane of a split still shows them.
+            let peer_keeps = self
+                .split_peer
+                .as_ref()
+                .is_some_and(|p| p.attachment == attachment && p.turns == before);
+            if !peer_keeps {
+                self.retired_images.extend(
+                    self.page_cache
+                        .retain(|k| !(k.attachment == attachment && k.turns == before))
+                        .into_iter()
+                        .map(PageImage::into_image),
+                );
             }
         }
         cx.notify();
@@ -724,12 +1006,16 @@ impl LibraryView {
         }
     }
     pub(super) fn subscribe_viewer_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.subscribe_in(
-            &self.page_input,
-            window,
-            |this, _, _: &text_input::Submitted, _, cx| this.page_input_submitted(cx),
-        )
-        .detach();
+        // #95 both page fields (they trade places when a split's focus moves): the one typed
+        // in is the focused pane's by the time it submits (a click in a pane focuses it).
+        for input in [self.page_input.clone(), self.peer_page_input.clone()] {
+            cx.subscribe_in(
+                &input,
+                window,
+                |this, _, _: &text_input::Submitted, _, cx| this.page_input_submitted(cx),
+            )
+            .detach();
+        }
     }
     pub(super) fn viewer_panel(
         &mut self,
@@ -737,8 +1023,21 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.sync_viewer();
+        self.prepare_panes(window, cx);
+        self.pane_panel(PaneRole::Single, cx)
+    }
+    /// Once per frame, for every shown pane: follow the window's scale and the pane's size,
+    /// apply the saved page once laid out, then a jump that pane asked for; then request the
+    /// pages they show.
+    pub(super) fn prepare_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut jumped = false;
-        if let Some(v) = &mut self.viewer {
+        for peer in [false, true] {
+            let v = if peer {
+                self.split_peer.as_mut()
+            } else {
+                self.viewer.as_mut()
+            };
+            let Some(v) = v else { continue };
             v.device_scale = window.scale_factor();
             let pane = v.pane();
             if pane != v.measured {
@@ -747,7 +1046,7 @@ impl LibraryView {
             }
             // #94 the tab's saved page first (not a history step), once the document's page
             // count and first page are known; then a requested jump (a hit, a find match, an
-            // annotation, a link), which Back can undo.
+            // annotation, a link), which Back can undo. #95 a jump belongs to one pane.
             if v.laid_out().is_some()
                 && let Some(page) = v.restore_page
             {
@@ -756,7 +1055,7 @@ impl LibraryView {
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
             if let Some(jump) = self.pending_jump
-                && jump.applies_to(v.tab, v.attachment)
+                && jump.applies_to(v.tab, v.side, v.attachment)
                 && v.page_count.is_some()
             {
                 v.jump_recorded(jump.page);
@@ -770,33 +1069,68 @@ impl LibraryView {
             self.session_changed();
         }
         self.schedule_renders();
-        let Some((has_selection, current_page, attachment)) = self
-            .viewer
-            .as_ref()
-            .map(|v| (v.anchor.zip(v.head).is_some(), v.shown_page(), v.attachment))
-        else {
+    }
+    /// One pane: its toolbar, (focused only) the annotation and find bars, (a PDF tab only)
+    /// the outline, and the pages. `PaneRole::SplitPeer` is drawn with the peer's viewer, page
+    /// field and focus handle swapped into place (`split_ui`); its find, annotation and
+    /// selection tools stay with the focused pane, and it marks its own find matches.
+    pub(super) fn pane_panel(&mut self, role: PaneRole, cx: &mut Context<Self>) -> AnyElement {
+        let focused = role != PaneRole::SplitPeer;
+        let split = role != PaneRole::Single;
+        let Some((has_selection, current_page, attachment, pane)) = self.viewer.as_ref().map(|v| {
+            (
+                v.anchor.zip(v.head).is_some(),
+                v.shown_page(),
+                v.attachment,
+                (v.tab, v.side),
+            )
+        }) else {
             return div()
                 .p_3()
                 .child(hint("Select an attachment above to view it."))
                 .into_any_element();
         };
-        let annotation_bars = self.annotation_bars(has_selection, current_page, attachment, cx);
-        // #94 the outline beside the pages and the toolbar that floats at a text selection.
-        let outline = self.outline_panel(attachment, current_page, cx);
+        let has_selection = has_selection && focused;
+        let annotation_bars = if focused {
+            self.annotation_bars(has_selection, current_page, attachment, cx)
+        } else {
+            vec![]
+        };
+        // #94 the outline beside the pages (#95 not in a split: two outlines would leave the
+        // pages no room) and the toolbar that floats at a text selection.
+        let outline = if split {
+            None
+        } else {
+            self.outline_panel(attachment, current_page, cx)
+        };
         let floating = has_selection.then(|| self.floating_toolbar(cx));
         let focus = self.focus_mode();
         let outline_open = self.shell.pdf.outline_open;
         let marks_src: Vec<cm_protocol::annotations::Annotation> =
-            self.ann.for_attachment(attachment).cloned().collect();
-        let selected_ann = self.ann.selected;
-        let find_query = (self.find.attachment == Some(attachment) && !self.find.query.is_empty())
-            .then(|| self.find.query.clone());
+            self.pane_annotations(attachment, pane.0, pane.1);
+        let selected_ann = self.ann.selected.filter(|_| focused);
+        let find_query = if focused {
+            (self.find.attachment == Some(attachment)
+                && self.find.pane == Some(pane)
+                && !self.find.query.is_empty())
+            .then(|| self.find.query.clone())
+        } else {
+            // #95 the other pane marks its own (parked) find's matches.
+            self.viewer
+                .as_ref()
+                .and_then(|v| v.parked_find.as_ref())
+                .map(|f| f.query.clone())
+                .filter(|q| !q.is_empty())
+        };
         let find_current_page = self
             .find
             .pages
             .get(self.find.current)
-            .map(|(page, _)| *page);
-        let find_bar = self.find.open.then(|| self.find_bar(cx));
+            .map(|(page, _)| *page)
+            .filter(|_| focused);
+        let find_bar = (self.find.open && focused).then(|| self.find_bar(cx));
+        let page_cache = &self.page_cache;
+        let me = pane;
         let Some(v) = &mut self.viewer else {
             return div()
                 .p_3()
@@ -832,8 +1166,8 @@ impl LibraryView {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_1()
-            .px_2()
+            .gap(px(if split { 2. } else { 4. }))
+            .px(px(if split { 4. } else { 8. }))
             .py_1()
             .border_b_1()
             .border_color(rgb(tok().border))
@@ -846,7 +1180,12 @@ impl LibraryView {
                     .build()
                     .on_click(cx.listener(move |this, _, _, cx| this.viewer_turn(false, cx))),
             )
-            .child(div().w(px(56.)).child(self.page_input.clone()))
+            // #95 narrower in a split pane, so its toolbar fits half the width on one row.
+            .child(
+                div()
+                    .w(px(if split { 44. } else { 56. }))
+                    .child(self.page_input.clone()),
+            )
             .child(hint(format!(
                 "{} / {}",
                 current + 1,
@@ -871,7 +1210,7 @@ impl LibraryView {
             )
             .child(
                 hint(format!("{:.0}%", scale * 100.0))
-                    .w(px(40.))
+                    .w(px(if split { 34. } else { 40. }))
                     .text_center(),
             )
             .child(
@@ -890,20 +1229,24 @@ impl LibraryView {
                         cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitWidth, cx)),
                     ),
             )
-            .child(
-                list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage)
-                    .tip(Tip::text("Fit page").describe("Show the whole page"))
-                    .on_click(
-                        cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
-                    ),
-            )
-            .child(
-                Button::icon_only("pdf-rotate", Icon::RotateCw, "Rotate")
-                    .tip(Tip::command(crate::commands::pdf_ids::ROTATE))
-                    .build()
-                    .on_click(cx.listener(|this, _, _, cx| this.viewer_rotate(cx))),
-            )
-            .child(toolbar_separator())
+            // #95 a split pane keeps fit width and the zoom steps on its one row; Rotate stays
+            // in the palette (it acts on the focused side).
+            .when(!split, |el| {
+                el.child(
+                    list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage)
+                        .tip(Tip::text("Fit page").describe("Show the whole page"))
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
+                        ),
+                )
+                .child(
+                    Button::icon_only("pdf-rotate", Icon::RotateCw, "Rotate")
+                        .tip(Tip::command(crate::commands::pdf_ids::ROTATE))
+                        .build()
+                        .on_click(cx.listener(|this, _, _, cx| this.viewer_rotate(cx))),
+                )
+            })
+            .when(!split, |el| el.child(toolbar_separator()))
             // #94 this tab's page history (⌥← / ⌥→), distinct from ⌘[ / ⌘].
             .child(
                 Button::icon_only("pdf-page-back", Icon::ArrowLeft, "Previous location in PDF")
@@ -914,9 +1257,9 @@ impl LibraryView {
                         None => Tip::command(crate::commands::pdf_ids::PAGE_BACK),
                     })
                     .build()
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::PAGE_BACK, w, cx)
-                    })),
+                    // #95 navigation only: it works while the pane's paper loads (the command
+                    // needs the loaded paper; the arrow is enabled exactly when it can step).
+                    .on_click(cx.listener(|this, _, _, cx| this.page_history_step(false, cx))),
             )
             .child(
                 Button::icon_only("pdf-page-forward", Icon::ArrowRight, "Next location in PDF")
@@ -927,42 +1270,46 @@ impl LibraryView {
                         None => Tip::command(crate::commands::pdf_ids::PAGE_FORWARD),
                     })
                     .build()
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::PAGE_FORWARD, w, cx)
-                    })),
+                    .on_click(cx.listener(|this, _, _, cx| this.page_history_step(true, cx))),
             )
-            .child(
-                Button::icon_only("pdf-outline-toggle", Icon::PanelLeft, "Outline")
-                    .ghost()
-                    .toggle(outline_open && !focus)
-                    .enabled(!focus)
-                    .tip(Tip::command(crate::commands::pdf_ids::TOGGLE_OUTLINE))
-                    .build()
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::TOGGLE_OUTLINE, w, cx)
-                    })),
-            )
-            .child(
-                // Labelled while on: the way out stays visible with every other pane hidden.
-                Button::new("pdf-focus-mode", if focus { "Exit focus" } else { "" })
-                    .icon(if focus {
-                        Icon::Minimize
-                    } else {
-                        Icon::Maximize
-                    })
-                    .aria_label(if focus {
-                        "Exit focus mode"
-                    } else {
-                        "Focus mode"
-                    })
-                    .toggle(focus)
-                    .tip(Tip::command(crate::commands::pdf_ids::FOCUS_MODE))
-                    .build()
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
-                    })),
-            )
-            .when(!focus, |el| {
+            // #95 a split pane's toolbar has the page, zoom and history controls only; Focus
+            // mode, the sidebar and Sync are on the split's own bar, the outline is not shown.
+            .when(!split, |el| {
+                el.child(
+                    Button::icon_only("pdf-outline-toggle", Icon::PanelLeft, "Outline")
+                        .ghost()
+                        .toggle(outline_open && !focus)
+                        .enabled(!focus)
+                        .tip(Tip::command(crate::commands::pdf_ids::TOGGLE_OUTLINE))
+                        .build()
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.run_command(crate::commands::pdf_ids::TOGGLE_OUTLINE, w, cx)
+                        })),
+                )
+            })
+            .when(!split, |el| {
+                el.child(
+                    // Labelled while on: the way out stays visible with every other pane hidden.
+                    Button::new("pdf-focus-mode", if focus { "Exit focus" } else { "" })
+                        .icon(if focus {
+                            Icon::Minimize
+                        } else {
+                            Icon::Maximize
+                        })
+                        .aria_label(if focus {
+                            "Exit focus mode"
+                        } else {
+                            "Focus mode"
+                        })
+                        .toggle(focus)
+                        .tip(Tip::command(crate::commands::pdf_ids::FOCUS_MODE))
+                        .build()
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
+                        })),
+                )
+            })
+            .when(!focus && !split, |el| {
                 el.child(
                     Button::icon_only("pdf-sidebar-toggle", Icon::PanelRight, "Annotations")
                         .ghost()
@@ -973,11 +1320,13 @@ impl LibraryView {
             })
             // #94 Copy moved to the toolbar that floats at a text selection (and ⌘C / the
             // context toolbar's Copy), which leaves room for Save PDF… on one row.
-            .child(super::pdf_export_ui::save_pdf_button(
-                &self.pdf_export,
-                Some(attachment),
-                cx,
-            ));
+            .when(!split, |el| {
+                el.child(super::pdf_export_ui::save_pdf_button(
+                    &self.pdf_export,
+                    Some(attachment),
+                    cx,
+                ))
+            });
 
         if let Some(failure) = &v.document_failure {
             return div()
@@ -1004,7 +1353,8 @@ impl LibraryView {
                 .into_any_element();
         }
         // #86: pages with a bitmap this frame (filled only while recording frame timings).
-        let timing = crate::frame_timing::enabled();
+        // #95 the focused pane only (the harness reads one pane's pages).
+        let timing = crate::frame_timing::enabled() && focused;
         let mut painted = Vec::new();
         let pages: Vec<Div> = (0..count.unwrap_or(1))
             .map(|page| {
@@ -1016,9 +1366,11 @@ impl LibraryView {
                     .page_points(page)
                     .unwrap_or((612.0, height / scale.max(0.01)));
                 let width = size.0 * scale;
-                let image = v
-                    .cache
-                    .peek(&RenderKey::new(v.attachment, page, capped_zoom(zoom, size)))
+                let image = page_cache
+                    .peek(
+                        &RenderKey::new(v.attachment, page, capped_zoom(zoom, size))
+                            .turned(v.turns),
+                    )
                     .map(|cached| page_canvas(cached, width, height));
                 if timing && image.is_some() {
                     painted.push(page);
@@ -1254,8 +1606,13 @@ impl LibraryView {
                                 cx.notify();
                             }),
                         )
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                            let Some(v) = &mut this.viewer else { return };
+                        // #95 move / release handlers act only while this element's pane is
+                        // the focused one (a press in the other pane of a split focuses it
+                        // first; a release elsewhere must not end the focused pane's drag).
+                        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                            let Some(v) = this.viewer.as_mut().filter(|v| v.is_tab_side(me)) else {
+                                return;
+                            };
                             if let Some(press) = v.press
                                 && event.dragging()
                             {
@@ -1278,8 +1635,9 @@ impl LibraryView {
                         }))
                         .on_mouse_up_out(
                             MouseButton::Left,
-                            cx.listener(|this, _: &MouseUpEvent, _, _| {
-                                if let Some(v) = &mut this.viewer {
+                            cx.listener(move |this, _: &MouseUpEvent, _, _| {
+                                if let Some(v) = this.viewer.as_mut().filter(|v| v.is_tab_side(me))
+                                {
                                     v.dragging = false;
                                     v.press = None;
                                 }
@@ -1287,9 +1645,10 @@ impl LibraryView {
                         )
                         .on_mouse_up(
                             MouseButton::Left,
-                            cx.listener(|this, event: &MouseUpEvent, _, cx| {
+                            cx.listener(move |this, event: &MouseUpEvent, _, cx| {
                                 let mut clicked = None;
-                                if let Some(v) = &mut this.viewer {
+                                if let Some(v) = this.viewer.as_mut().filter(|v| v.is_tab_side(me))
+                                {
                                     v.dragging = false;
                                     let press = v.press.take();
                                     let click = !v.dragged && v.anchor == v.head;

@@ -21,6 +21,8 @@ pub mod loads;
 pub mod pdf;
 /// #106 the saved window session (`ui-session.json`): Recents, Favorites, tree, panes.
 pub mod session;
+/// #95 Split View: two PDF panes in one tab, their saved views, focus and scroll sync.
+pub mod split;
 
 /// Open tabs per window. Opening one more is refused rather than closing a tab silently.
 pub const MAX_TABS: usize = 32;
@@ -229,11 +231,17 @@ pub struct TabView {
     /// PDF tabs: page, zoom, rotation and page history.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf: Option<pdf::PdfView>,
+    /// #95 Split View tabs: each pane's page, zoom, rotation and page history, the focused
+    /// pane and scroll sync (omitted while default, so a session without splits still reads
+    /// in builds before #95).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<split::SplitView>,
 }
 
 impl TabView {
     pub fn is_empty(&self) -> bool {
         self.pdf.as_ref().is_none_or(pdf::PdfView::is_default)
+            && self.split.as_ref().is_none_or(split::SplitView::is_default)
     }
     /// The parts of a saved view that belong to `object`'s kind, within bounds.
     fn for_object(&self, object: &ObjectRef) -> TabView {
@@ -242,6 +250,32 @@ impl TabView {
                 Kind::Pdf => self.pdf.clone().map(pdf::PdfView::sanitized),
                 _ => None,
             },
+            split: match object.kind() {
+                Kind::Split => self.split.clone().map(split::SplitView::sanitized),
+                _ => None,
+            },
+        }
+    }
+    /// #95 the view a tab keeps when `from` (gone) is replaced by `to` (ADR §6.5): a split that
+    /// lost one side becomes a PDF tab of the other side *with that side's view* (same paper,
+    /// same attachment). Any other replacement starts from the default view.
+    pub fn for_replacement(&self, from: &ObjectRef, to: &ObjectRef) -> TabView {
+        match (from, to) {
+            (ObjectRef::Split { left, right }, ObjectRef::Pdf(pdf)) => {
+                let split = self.split.clone().unwrap_or_default();
+                let side = if pdf == left {
+                    Some(split.left)
+                } else if pdf == right {
+                    Some(split.right)
+                } else {
+                    None
+                };
+                TabView {
+                    pdf: side.map(pdf::PdfView::sanitized),
+                    split: None,
+                }
+            }
+            _ => TabView::default(),
         }
     }
 }
@@ -274,6 +308,8 @@ pub enum TabError {
     /// [`MAX_TABS`] are open; the user closes one first.
     Full,
     UnknownTab,
+    /// #95 a Split View operation on a tab that is not a split.
+    NotSplit,
 }
 
 /// Back/forward over the objects the user showed, across tabs. Execution of a step is the
@@ -424,6 +460,78 @@ impl Workspace {
         self.tabs[at].view = source.view;
         self.activate_tab(new);
         Ok(new)
+    }
+    /// #95 open the Split View of `left` and `right` (ADR §23): its tab if one is open
+    /// (activated with the view it has), else a new tab after the active one that starts from
+    /// `view` (each pane where the PDF tab it came from was).
+    pub fn open_split(
+        &mut self,
+        left: PdfRef,
+        right: PdfRef,
+        view: split::SplitView,
+    ) -> Result<TabId, TabError> {
+        let object = ObjectRef::Split { left, right };
+        let existed = self.find(&object).is_some();
+        let id = self.open(object, OpenMode::Reuse)?;
+        if !existed {
+            self.set_view(
+                id,
+                TabView {
+                    split: Some(view),
+                    ..TabView::default()
+                },
+            )?;
+        }
+        Ok(id)
+    }
+    /// #95 the hook M6-19 (#109) uses to drop a PDF tab onto one side of a split: `side` of
+    /// Split tab `id` shows `pdf` from `view` (where the dropped tab was) and gets the focus;
+    /// the other side keeps its PDF and view. The tab stays where it is; its history entry
+    /// follows the new pair. `NotSplit` for any other kind of tab.
+    pub fn set_split_side(
+        &mut self,
+        id: TabId,
+        side: split::Side,
+        pdf: PdfRef,
+        view: pdf::PdfView,
+    ) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = &mut self.tabs[index];
+        let ObjectRef::Split { left, right } = tab.object else {
+            return Err(TabError::NotSplit);
+        };
+        tab.object = match side {
+            split::Side::Left => ObjectRef::Split { left: pdf, right },
+            split::Side::Right => ObjectRef::Split { left, right: pdf },
+        };
+        let mut split = tab.view.split.clone().unwrap_or_default();
+        *split.side_mut(side) = view.sanitized();
+        split.focus = side;
+        tab.view = TabView {
+            split: Some(split),
+            ..TabView::default()
+        };
+        if id == self.active {
+            self.activate_tab(id);
+        }
+        Ok(())
+    }
+    /// #95 change a Split tab's own state (focused pane, sync) in place; `NotSplit` for any
+    /// other kind of tab.
+    pub fn update_split(
+        &mut self,
+        id: TabId,
+        change: impl FnOnce(&mut split::SplitView),
+    ) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = &mut self.tabs[index];
+        if tab.object.kind() != Kind::Split {
+            return Err(TabError::NotSplit);
+        }
+        let mut split = tab.view.split.clone().unwrap_or_default();
+        change(&mut split);
+        tab.view.split = Some(split);
+        Ok(())
     }
     fn activate_tab(&mut self, id: TabId) {
         self.active = id;
@@ -582,9 +690,10 @@ impl Workspace {
             match substitute {
                 // Never a second tab for an object that cannot be duplicated.
                 Some(o) if o.duplicable() || !self.tabs.iter().any(|t| t.object == o) => {
-                    notices.push(RestoreNotice::Replaced(object, o.clone()));
+                    notices.push(RestoreNotice::Replaced(object.clone(), o.clone()));
+                    // #95 a split that lost a side keeps the other side's page and zoom.
+                    self.tabs[index].view = self.tabs[index].view.for_replacement(&object, &o);
                     self.tabs[index].object = o;
-                    self.tabs[index].view = TabView::default();
                     index += 1;
                 }
                 other => {
@@ -727,11 +836,16 @@ impl Workspace {
                     let at = workspace.tabs.len();
                     workspace.insert(at, object, saved.pinned);
                     // #94 the saved view comes back with its own object only (a PDF that
-                    // became its paper starts fresh), within bounds.
-                    if same {
-                        let view = saved.view.for_object(&workspace.tabs[at].object);
-                        workspace.tabs[at].view = view;
-                    }
+                    // became its paper starts fresh), within bounds; #95 a split that lost a
+                    // side becomes the other side's PDF tab with that side's view.
+                    let view = if same {
+                        saved.view.for_object(&workspace.tabs[at].object)
+                    } else {
+                        saved
+                            .view
+                            .for_replacement(&saved.object, &workspace.tabs[at].object)
+                    };
+                    workspace.tabs[at].view = view;
                     at
                 }
             };

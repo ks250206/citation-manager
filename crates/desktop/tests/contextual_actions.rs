@@ -5,9 +5,8 @@
 //! (that is the Xvfb evidence in `docs/validation/ISSUE_107.md`).
 use cm_desktop::commands::{
     ActionContext, ActionItem, Availability, CommandContext, CommandRegistry, DisabledReason,
-    Focus, Group, Invocation, OpenPdf, Requirement, Target, TextSpan, contextual_actions,
-    deferred_ids, ids, invoke, item, pdf_ids as pdf, shell_ids as shell, toolbar_items, verify,
-    workbench_ids as wb,
+    Focus, Group, Invocation, OpenPdf, Requirement, Target, TextSpan, contextual_actions, ids,
+    invoke, item, pdf_ids as pdf, shell_ids as shell, toolbar_items, verify, workbench_ids as wb,
 };
 use cm_desktop::keymap::{Context, InputState, KeyResolver, KeyStroke, Keymap, Mode, Resolution};
 use cm_desktop::menu::{Entry, Menu, Outcome};
@@ -142,14 +141,15 @@ fn the_toolbar_follows_the_selection_and_focus() {
             (wb::NEW_SUBCOLLECTION, "New subcollection", true)
         ]
     );
-    // PDF: Annotate / Split / Find. Split (M6-12) is shown, never runnable.
+    // PDF: Annotate / Split / Find. #95 (M6-12) connected Split View (it was shown disabled
+    // as deferred before).
     let pdf_page = pdf_open(A, 1, None);
     assert_eq!(pdf_page.group(), Group::Pdf);
     assert_eq!(
         shown(&items(&registry, &pdf_page, false)),
         [
             (pdf::ADD_NOTE, "Annotate", true),
-            (deferred_ids::SPLIT, "Split", false),
+            (pdf::SPLIT, "Split", true),
             (pdf::FIND, "Find", true)
         ]
     );
@@ -230,31 +230,44 @@ fn every_contextual_action_comes_from_the_registry() {
 
 #[test]
 fn unimplemented_actions_are_never_runnable() {
-    let registry = CommandRegistry::m1();
+    // #95 connected the last built-in placeholder (Split View); a deferred descriptor a later
+    // feature registers is still shown with its reason and never runs.
+    let mut registry = CommandRegistry::m1();
+    registry
+        .register(cm_desktop::commands::Command::new(
+            "pdf.later_feature",
+            "Later Feature",
+            "Arrives later",
+            cm_desktop::commands::Requirement::Deferred {
+                issue: 999,
+                reason: "Arrives with a later issue",
+            },
+        ))
+        .unwrap();
     let pdf_page = pdf_open(A, 1, None);
     let handlers = handlers(&registry);
     let ctx = context(&handlers, &pdf_page, false);
-    let split = item(
+    let later = item(
         &registry,
         &KeyHints::defaults(),
         &ctx,
-        deferred_ids::SPLIT,
+        "pdf.later_feature",
         None,
     );
-    assert!(split.invocation.is_none());
+    assert!(later.invocation.is_none());
     assert_eq!(
-        split.reason().as_deref(),
-        Some("Split View arrives with M6-12 (#95)")
+        later.reason().as_deref(),
+        Some("Arrives with a later issue (#999)")
     );
     assert_eq!(
-        invoke(&registry, deferred_ids::SPLIT, &ctx),
+        invoke(&registry, "pdf.later_feature", &ctx),
         Err(DisabledReason::Deferred {
-            issue: 95,
-            reason: "Split View arrives with M6-12"
+            issue: 999,
+            reason: "Arrives with a later issue"
         })
     );
     // Even a hand-made invocation is refused at run time.
-    assert!(verify(&registry, &Invocation::plain(deferred_ids::SPLIT), &ctx).is_err());
+    assert!(verify(&registry, &Invocation::plain("pdf.later_feature"), &ctx).is_err());
 }
 
 #[test]
@@ -432,12 +445,6 @@ fn every_entry_point_runs_the_same_invocation() {
         for contextual in contextual_actions(action.group()) {
             let id = contextual.command;
             let e = entry_points(&registry, action, id);
-            if id == deferred_ids::SPLIT {
-                // Not runnable from anywhere.
-                assert!(e.toolbar.is_none() && e.menu.is_none() && e.palette.is_none());
-                assert!(e.shortcut.is_none());
-                continue;
-            }
             let toolbar = e.toolbar.expect(id);
             assert_eq!(e.menu.as_ref(), Some(&toolbar), "menu {id}");
             assert_eq!(e.palette.as_ref(), Some(&toolbar), "palette {id}");
@@ -454,9 +461,9 @@ fn every_entry_point_runs_the_same_invocation() {
             );
         }
     }
-    // Open (⌘↩), Cite (⌘⇧C / y), Edit (↩), Find (/), Highlight (h), Copy (⌘C), and #92
-    // Add (⇧⌘N, Add Papers).
-    assert_eq!(with_shortcut, 7);
+    // Open (⌘↩), Cite (⌘⇧C / y), Edit (↩), Find (/), Highlight (h), Copy (⌘C), #92
+    // Add (⇧⌘N, Add Papers) and #95 Split (⌘\).
+    assert_eq!(with_shortcut, 8);
 }
 
 #[test]
@@ -624,7 +631,7 @@ fn availability_for_each_selection_state() {
             pdf::ADD_NOTE,
             [false, false, false, false, true, true, false],
         ),
-        (deferred_ids::SPLIT, [false; 7]),
+        (pdf::SPLIT, [false, false, false, false, true, true, false]),
         (pdf::FIND, [false, false, false, false, true, true, false]),
         (
             pdf::HIGHLIGHT,
@@ -658,6 +665,7 @@ fn availability_for_each_selection_state() {
                 | Requirement::Collection
                 | Requirement::Pdf
                 | Requirement::PdfText
+                | Requirement::PdfSplit
                 | Requirement::Deferred { .. }
         ));
     }

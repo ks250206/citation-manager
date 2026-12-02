@@ -113,7 +113,7 @@ pub(super) struct ShellState {
     /// Paper titles seen in this session, for tabs, breadcrumbs, Recents and Favorites.
     names: HashMap<PaperId, String>,
     /// Annotations of papers that have Note tabs.
-    notes: HashMap<PaperId, Vec<Annotation>>,
+    pub(super) notes: HashMap<PaperId, Vec<Annotation>>,
     pub(super) restoring: Option<Restoring>,
     save_due: Option<u64>,
     /// #94 (PR #121 review) the last session save was answered (the quit hook waits for it).
@@ -184,7 +184,7 @@ fn kind_icon(object: &ObjectRef) -> Icon {
         ObjectRef::Search(_) => Icon::Search,
         ObjectRef::Paper(_) | ObjectRef::Pdf(_) => Icon::FileText,
         ObjectRef::Note { .. } => Icon::StickyNote,
-        ObjectRef::Split { .. } => Icon::Maximize,
+        ObjectRef::Split { .. } => Icon::Columns,
         ObjectRef::Settings => Icon::Settings,
         ObjectRef::Extension(_) => Icon::Square,
     }
@@ -241,7 +241,10 @@ impl LibraryView {
                 None => format!("{} (PDF)", self.paper_name(pdf.paper)),
             },
             ObjectRef::Note { paper, .. } => format!("Note · {}", self.paper_name(*paper)),
-            ObjectRef::Split { .. } => "Split view".into(),
+            // #95 both files, left first ("a.pdf | b.pdf"; one name twice for two places).
+            ObjectRef::Split { left, right } => {
+                format!("{} | {}", self.pdf_label(*left), self.pdf_label(*right))
+            }
             ObjectRef::Settings => "Settings".into(),
             ObjectRef::Extension(e) => e.kind.clone(),
         }
@@ -354,6 +357,22 @@ impl LibraryView {
             }
             ObjectRef::Note { paper, .. } if !self.shell.notes.contains_key(paper) => {
                 self.shell_call(ShellOp::Annotations(*paper));
+            }
+            // #95 a Split View shows its focused side's paper (that side's annotations and
+            // drafts; the other side draws from the list last read for its paper).
+            ObjectRef::Split { .. } => {
+                if let ObjectRef::Pdf(pdf) = self.shell.workspace.active().focus_object() {
+                    self.show_paper(pdf.paper, cx);
+                    if self.host.paper == Some(pdf.paper)
+                        && self
+                            .host
+                            .attachments
+                            .iter()
+                            .any(|(a, _)| a.id == pdf.attachment)
+                    {
+                        self.host.selected = Some(pdf.attachment);
+                    }
+                }
             }
             _ => {}
         }
@@ -491,7 +510,7 @@ impl LibraryView {
         }
     }
     /// A Paper tab shows its paper in the details form (loaded if it is not on the page).
-    fn show_paper(&mut self, id: PaperId, cx: &mut Context<Self>) {
+    pub(super) fn show_paper(&mut self, id: PaperId, cx: &mut Context<Self>) {
         if self.editor.as_ref().map(|p| p.id) == Some(id) {
             return;
         }
@@ -511,7 +530,8 @@ impl LibraryView {
     /// blocked by those edits shows its paper now.
     pub(super) fn resume_blocked_paper(&mut self, cx: &mut Context<Self>) {
         let editor = self.editor.as_ref().map(|p| p.id);
-        let active = self.shell.active().clone();
+        // #95 a split resumes its focused side's paper.
+        let active = self.shell.workspace.active().focus_object();
         if let Some(id) = self.shell.loads.resume(&active, editor) {
             self.show_paper(id, cx);
             return;
@@ -652,7 +672,8 @@ impl LibraryView {
             self.status("Only searches and PDFs can be open twice", false, cx);
             return;
         }
-        // #94 the copy starts where the original is (same page and zoom), to compare pages.
+        // #94 the copy starts where the original is (same page and zoom), to compare pages;
+        // #95 a split's copy starts where both of its sides are.
         if self.viewer.as_ref().is_some_and(|v| v.tab_id() == id) {
             self.capture_pdf_view();
         }
@@ -929,11 +950,21 @@ impl LibraryView {
             ),
             Entry::item("Duplicate Tab", menu_ui::MenuAction::Duplicate(id))
                 .enabled(tab.object.duplicable()),
+        ]
+        .into_iter()
+        // #95 put this PDF beside the current one, or into a side of the split shown.
+        .chain(split_ui::split_menu_entries(
+            self.shell.active(),
+            self.shell.workspace.active().id,
+            tab,
+        ))
+        .chain([
             Entry::Separator,
             Entry::item("Close Tab", menu_ui::MenuAction::Close(id))
                 .shortcut(self.key_hints().menu_label(sh::CLOSE_TAB)),
             self.command_entry("Reopen Closed Tab", sh::REOPEN_TAB),
-        ]
+        ])
+        .collect()
     }
     pub(super) fn run_shell_menu_action(
         &mut self,
@@ -947,6 +978,8 @@ impl LibraryView {
             menu_ui::MenuAction::Pin(id, on) => self.set_pinned(id, on, cx),
             menu_ui::MenuAction::Duplicate(id) => self.duplicate_tab(id, cx),
             menu_ui::MenuAction::Close(id) => self.close_tab(id, cx),
+            menu_ui::MenuAction::SplitWith(id) => self.split_with_tab(id, cx),
+            menu_ui::MenuAction::PlaceInSplit(id, side) => self.place_in_split(id, side, cx),
             _ => {}
         }
     }
@@ -1143,6 +1176,11 @@ impl LibraryView {
                     for (a, _) in list {
                         self.shell.pdf.names.insert(a.id, a.original_name.clone());
                     }
+                    // #95 what a Split View pane on this paper checks its attachment against.
+                    self.shell
+                        .pdf
+                        .attached
+                        .insert(id, list.iter().map(|(a, _)| a.id).collect());
                 }
                 if let Ok(PdfReply::Attachments(list)) = result
                     && let Some(r) = &mut self.shell.restoring
@@ -1356,6 +1394,8 @@ impl LibraryView {
     fn notice_text(&self, notices: &[SessionNotice]) -> String {
         let mut dropped = 0;
         let mut replaced = 0;
+        // #95 a Split View that lost a side shows the remaining side's PDF.
+        let mut unsplit = 0;
         let mut pruned = 0;
         let mut reset = None;
         for n in notices {
@@ -1365,6 +1405,9 @@ impl LibraryView {
                     reset = Some(format!("the saved tabs have unsupported version {v}"))
                 }
                 SessionNotice::Tab(RestoreNotice::Dropped(_)) => dropped += 1,
+                SessionNotice::Tab(RestoreNotice::Replaced(ObjectRef::Split { .. }, _)) => {
+                    unsplit += 1
+                }
                 SessionNotice::Tab(RestoreNotice::Replaced(..)) => replaced += 1,
                 SessionNotice::Pruned { recents, favorites } => pruned += recents + favorites,
             }
@@ -1380,6 +1423,11 @@ impl LibraryView {
         }
         if replaced > 0 {
             parts.push(format!("{replaced} tab(s) now show their paper instead"));
+        }
+        if unsplit > 0 {
+            parts.push(format!(
+                "{unsplit} Split View(s) lost a PDF that is no longer attached and show the other PDF"
+            ));
         }
         if pruned > 0 {
             parts.push(format!("{pruned} deleted item(s) left Recents / Favorites"));
@@ -1487,17 +1535,33 @@ impl LibraryView {
         }
         let mut workspace = self.shell.workspace.snapshot();
         // #94 the PDF tab shown now: its page as the viewer has it (the tab's stored view is
-        // only updated when the tab is left).
-        if let Some(v) = &self.viewer
-            && let Some(index) = self
+        // only updated when the tab is left); #95 both panes of a split shown now.
+        for v in [&self.viewer, &self.split_peer].into_iter().flatten() {
+            let Some(index) = self
                 .shell
                 .workspace
                 .tabs()
                 .iter()
-                .position(|t| t.id == v.tab_id() && matches!(t.object, ObjectRef::Pdf(_)))
-            && let Some(saved) = workspace.tabs.get_mut(index)
-        {
-            saved.view.pdf = Some(v.view());
+                .position(|t| t.id == v.tab_id())
+            else {
+                continue;
+            };
+            let tab = &self.shell.workspace.tabs()[index];
+            let shows = crate::shell::split::pane_pdf(&tab.object, v.side())
+                .is_some_and(|p| p.attachment == v.attachment_id());
+            let Some(saved) = workspace.tabs.get_mut(index).filter(|_| shows) else {
+                continue;
+            };
+            match tab.object {
+                ObjectRef::Pdf(_) => saved.view.pdf = Some(v.view()),
+                _ => {
+                    *saved
+                        .view
+                        .split
+                        .get_or_insert_with(Default::default)
+                        .side_mut(v.side()) = v.view();
+                }
+            }
         }
         UiSession {
             version: crate::shell::session::SESSION_VERSION,
@@ -2547,6 +2611,8 @@ impl LibraryView {
             }
             // #94 the PDF workspace (viewer, outline; the sidebar is drawn in ⑧).
             ObjectRef::Pdf(pdf) => self.pdf_tab(pdf, window, cx),
+            // #95 two PDF panes side by side.
+            ObjectRef::Split { left, right } => self.split_tab(left, right, window, cx),
             other => div()
                 .flex_1()
                 .child(

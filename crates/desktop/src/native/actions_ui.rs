@@ -19,6 +19,12 @@ impl LibraryView {
             ObjectRef::Paper(p) if self.shell.route.is_none() => vec![*p],
             // #94 a PDF tab acts on its paper (Cite, Open) whatever the list selects.
             ObjectRef::Pdf(pdf) if self.shell.route.is_none() => vec![pdf.paper],
+            // #95 a Split View acts on its focused side's paper.
+            ObjectRef::Split { .. } if self.shell.route.is_none() => self
+                .active_pdf()
+                .map(|(_, pdf)| pdf.paper)
+                .into_iter()
+                .collect(),
             _ if browsing => {
                 let selected = self.library.selected_in_order();
                 if selected.is_empty() {
@@ -71,6 +77,7 @@ impl LibraryView {
             trash: browsing && self.library.query.filter.visibility == PaperVisibility::Deleted,
             page_back,
             page_forward,
+            split: self.active_split().is_some(),
         }
     }
     /// The facts every availability check reads, with `action` as the Action Context.

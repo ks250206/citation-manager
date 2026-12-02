@@ -173,6 +173,46 @@ pub fn rescale_offset(old: &[(f32, f32)], new: &[(f32, f32)], top: f32) -> f32 {
     (new_top + fraction * new_h).max(0.0)
 }
 
+/// #95 the reading position at scroll offset `top` (≥ 0) in pages: the index of the page at
+/// the top of the pane plus the fraction of it scrolled past (the gap above a page counts as
+/// its top). Split View's scroll sync compares these, so two panes at different zooms or
+/// with different page sizes follow each other page for page. `None` for an empty layout.
+pub fn page_position(layout: &[(f32, f32)], top: f32) -> Option<f32> {
+    let page = layout
+        .iter()
+        .rposition(|(t, _)| *t - PAGE_GAP <= top)
+        .unwrap_or(0);
+    let (page_top, height) = *layout.get(page)?;
+    let fraction = if height > 0.0 {
+        ((top - page_top) / height).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    Some(page as f32 + fraction)
+}
+
+/// #95 the scroll offset (top edge, ≥ 0) that shows reading position `position` (pages, as
+/// from [`page_position`]); past the last page it is the end of the last page.
+pub fn position_offset(layout: &[(f32, f32)], position: f32) -> f32 {
+    let Some(last) = layout.len().checked_sub(1) else {
+        return 0.0;
+    };
+    let position = if position.is_finite() {
+        position.max(0.0)
+    } else {
+        0.0
+    };
+    let page = (position.floor() as usize).min(last);
+    let fraction = (position - page as f32).clamp(0.0, 1.0);
+    let (top, height) = layout[page];
+    let offset = if fraction == 0.0 {
+        top - PAGE_GAP
+    } else {
+        top + fraction * height
+    };
+    offset.max(0.0)
+}
+
 /// Pages intersecting `[top, top + height)` in a layout from `page_offsets`.
 pub fn visible_pages(layout: &[(f32, f32)], top: f32, height: f32) -> std::ops::Range<u32> {
     let bottom = top + height.max(1.0);
@@ -249,6 +289,10 @@ pub struct RenderKey {
     pub page: u32,
     /// Render zoom × 1000.
     pub zoom_milli: u32,
+    /// #95 the user's quarter turns the cached bitmap was rotated by (rotation is applied
+    /// client-side, so two panes on one PDF at different rotations cache different images).
+    /// Not sent to the worker.
+    pub turns: u8,
 }
 impl RenderKey {
     pub fn new(attachment: AttachmentId, page: u32, zoom: f32) -> Self {
@@ -256,6 +300,14 @@ impl RenderKey {
             attachment,
             page,
             zoom_milli: (zoom * 1000.0).round() as u32,
+            turns: 0,
+        }
+    }
+    /// The same page and zoom rotated by `turns` quarter turns.
+    pub fn turned(self, turns: u8) -> Self {
+        Self {
+            turns: turns % 4,
+            ..self
         }
     }
 }
@@ -337,6 +389,21 @@ impl<V> RenderCache<V> {
             .copied()
             .filter(|k| Some(k.attachment) != keep)
             .collect();
+        let mut evicted = Vec::new();
+        for key in drop {
+            if let Some((old, size)) = self.entries.remove(&key) {
+                self.bytes -= size;
+                evicted.push(old);
+            }
+        }
+        self.order.retain(|k| self.entries.contains_key(k));
+        evicted
+    }
+    /// #95 drops every entry whose key `keep` refuses and returns them (the two panes of a
+    /// Split View share one cache: a pane that goes, or rotates, drops only what no remaining
+    /// pane still shows).
+    pub fn retain(&mut self, keep: impl Fn(&RenderKey) -> bool) -> Vec<V> {
+        let drop: Vec<RenderKey> = self.order.iter().copied().filter(|k| !keep(k)).collect();
         let mut evicted = Vec::new();
         for key in drop {
             if let Some((old, size)) = self.entries.remove(&key) {

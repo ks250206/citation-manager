@@ -86,6 +86,10 @@ pub enum Bound {
     PdfPageBack,
     PdfPageForward,
     PdfFocusMode,
+    // #95 Split View.
+    SplitView,
+    SplitSync,
+    SplitOtherPane,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -416,6 +420,22 @@ pub const FIXED: &[Fixed] = &[
         cx::LIBRARY,
         Bound::PdfFocusMode,
         Some(pdf::FOCUS_MODE),
+    ),
+    // #95 (M6-12) Split View (ADR §23): ⌘\ opens it from a PDF tab, ⌥⌘S turns scroll sync on
+    // or off, ⌥⌘O moves the keyboard to the other pane. Window-wide (`Library`), so they work
+    // from either pane and from the split's own bar; none was bound before in any context.
+    bind("Cmd+\\", cx::LIBRARY, Bound::SplitView, Some(pdf::SPLIT)),
+    bind(
+        "Cmd+Alt+s",
+        cx::LIBRARY,
+        Bound::SplitSync,
+        Some(pdf::SPLIT_SYNC),
+    ),
+    bind(
+        "Cmd+Alt+o",
+        cx::LIBRARY,
+        Bound::SplitOtherPane,
+        Some(pdf::SPLIT_OTHER_PANE),
     ),
 ];
 

@@ -29,10 +29,17 @@ pub mod ids {
     /// #94 the outline beside the pages, and Focus mode (the PDF only).
     pub const TOGGLE_OUTLINE: &str = "pdf.toggle_outline";
     pub const FOCUS_MODE: &str = "pdf.focus_mode";
+    /// #95 Split View: the active PDF beside the PDF tab used before it (or beside itself), the
+    /// active PDF twice, scroll sync, and moving the keyboard to the other pane. `pdf.split`
+    /// keeps the ID #107 registered as a placeholder.
+    pub const SPLIT: &str = "pdf.split";
+    pub const SPLIT_SAME: &str = "pdf.split_same";
+    pub const SPLIT_SYNC: &str = "pdf.split_sync";
+    pub const SPLIT_OTHER_PANE: &str = "pdf.split_other_pane";
 }
 
 pub fn pdf_commands() -> Vec<Command> {
-    use Requirement::{Library, Pdf, PdfHistory, PdfText, Selection};
+    use Requirement::{Library, Pdf, PdfHistory, PdfOutline, PdfSplit, PdfText, Selection, Split};
     let commands = super::rows([
         (
             ids::NEXT_PAGE,
@@ -149,13 +156,37 @@ pub fn pdf_commands() -> Vec<Command> {
             ids::TOGGLE_OUTLINE,
             "Show / Hide Outline",
             "The PDF's table of contents beside the pages",
-            Pdf,
+            PdfOutline,
         ),
         (
             ids::FOCUS_MODE,
             "Focus Mode",
             "Show only the PDF: hide the navigation, outline and annotations (saved panes are kept)",
             Pdf,
+        ),
+        (
+            ids::SPLIT,
+            "Split View",
+            "Show this PDF beside the PDF tab used before it (or beside itself), each side with its own page, zoom and find",
+            PdfSplit,
+        ),
+        (
+            ids::SPLIT_SAME,
+            "Split View: This PDF Twice",
+            "Show two places of this PDF side by side",
+            PdfSplit,
+        ),
+        (
+            ids::SPLIT_SYNC,
+            "Sync Split View Scrolling",
+            "Turn on or off: scrolling one side scrolls the other by the same number of pages",
+            Split,
+        ),
+        (
+            ids::SPLIT_OTHER_PANE,
+            "Focus Other Split Pane",
+            "Move the keyboard, find and annotation tools to the other side of the Split View",
+            Split,
         ),
     ]);
     use crate::ui::icons::Icon;
@@ -171,6 +202,8 @@ pub fn pdf_commands() -> Vec<Command> {
             (ids::PAGE_BACK, Icon::ArrowLeft),
             (ids::PAGE_FORWARD, Icon::ArrowRight),
             (ids::FOCUS_MODE, Icon::Maximize),
+            (ids::SPLIT, Icon::Columns),
+            (ids::SPLIT_SAME, Icon::Columns),
         ],
     )
 }

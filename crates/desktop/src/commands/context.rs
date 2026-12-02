@@ -13,8 +13,8 @@
 //! GPUI-free: the native host builds an [`ActionContext`] from its state each time it needs
 //! one, and the tests drive every selection state here.
 use super::{
-    Availability, CommandContext, CommandRegistry, DisabledReason, Requirement, deferred_ids,
-    draft_ids, ids, pdf_ids, shell_ids, workbench_ids,
+    Availability, CommandContext, CommandRegistry, DisabledReason, Requirement, draft_ids, ids,
+    pdf_ids, shell_ids, workbench_ids,
 };
 use crate::menu::Entry;
 use crate::ui::icons::Icon;
@@ -71,6 +71,9 @@ pub struct ActionContext {
     /// history (Previous / Next Location are available only then).
     pub page_back: bool,
     pub page_forward: bool,
+    /// #95 the active tab is a Split View shown without a route over it (`pdf` is then its
+    /// focused pane's PDF, once that pane's paper is loaded).
+    pub split: bool,
 }
 
 /// #94 whether the shown PDF tab's page history has a page on that side.
@@ -109,6 +112,7 @@ impl ActionContext {
         conflicts: Vec::new(),
         page_back: false,
         page_forward: false,
+        split: false,
     };
     /// The papers an action on "the selection" acts on.
     pub fn selected(&self) -> Vec<PaperId> {
@@ -137,7 +141,7 @@ impl ActionContext {
     /// What a command with `requirement` acts on, captured now.
     pub fn target(&self, requirement: Requirement) -> Target {
         match requirement {
-            Requirement::Ui | Requirement::Deferred { .. } => Target::None,
+            Requirement::Ui | Requirement::Deferred { .. } | Requirement::Split => Target::None,
             // Library-wide commands that can also act on a selection (Export) capture it;
             // the others ignore it.
             Requirement::Library if self.papers.is_empty() => Target::None,
@@ -164,12 +168,13 @@ impl ActionContext {
                 _ => Target::None,
             },
             Requirement::Collection => self.collection.map_or(Target::None, Target::Collection),
-            Requirement::Pdf | Requirement::PdfHistory { .. } => {
-                self.pdf.map_or(Target::None, |p| Target::Pdf {
-                    paper: p.paper,
-                    attachment: p.attachment,
-                })
-            }
+            Requirement::Pdf
+            | Requirement::PdfHistory { .. }
+            | Requirement::PdfSplit
+            | Requirement::PdfOutline => self.pdf.map_or(Target::None, |p| Target::Pdf {
+                paper: p.paper,
+                attachment: p.attachment,
+            }),
             Requirement::PdfText => match self.pdf {
                 Some(OpenPdf {
                     paper,
@@ -266,6 +271,26 @@ pub fn verify(
     let action = context.action;
     match (command.requirement, &invocation.target) {
         (Requirement::Ui | Requirement::Library | Requirement::Deferred { .. }, _) => Ok(()),
+        // #95 a split operation acts on the split shown when it runs (focus, sync), never on
+        // a captured paper; outside a split it is refused.
+        (Requirement::Split, _) if action.split => Ok(()),
+        (Requirement::Split, _) => Err(SplitRequired),
+        // #95 opening a split names the PDF it captured: refused when that is no longer the
+        // PDF shown, or the tab became a split.
+        (Requirement::PdfSplit, _) if action.split => Err(AlreadySplit),
+        (Requirement::PdfSplit, Target::Pdf { paper, attachment }) => match action.pdf {
+            None => Err(PdfRequired),
+            Some(pdf) if pdf.paper == *paper && pdf.attachment == *attachment => Ok(()),
+            Some(_) => Err(TargetChanged),
+        },
+        (Requirement::PdfSplit, _) => Err(PdfRequired),
+        (Requirement::PdfOutline, _) if action.split => Err(OutlineInSplit),
+        (Requirement::PdfOutline, Target::Pdf { paper, attachment }) => match action.pdf {
+            None => Err(PdfRequired),
+            Some(pdf) if pdf.paper == *paper && pdf.attachment == *attachment => Ok(()),
+            Some(_) => Err(TargetChanged),
+        },
+        (Requirement::PdfOutline, _) => Err(PdfRequired),
         (Requirement::Filing, Target::Papers(p)) if !p.is_empty() && action.trash => Err(InTrash),
         (Requirement::Selection | Requirement::Filing, Target::Papers(p)) if !p.is_empty() => {
             Ok(())
@@ -361,7 +386,7 @@ const COLLECTION: &[ContextAction] = &[
 ];
 const PDF: &[ContextAction] = &[
     action(pdf_ids::ADD_NOTE, "Annotate"),
-    action(deferred_ids::SPLIT, "Split"),
+    action(pdf_ids::SPLIT, "Split"),
     action(pdf_ids::FIND, "Find"),
 ];
 /// #89 a paper with unsaved edits: its usual actions, then Save (preview) / Discard in place.
