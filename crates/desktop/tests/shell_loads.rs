@@ -75,3 +75,36 @@ fn only_the_latest_load_is_accepted_and_only_once() {
     assert!(loads.accept(None));
     assert!(!loads.accept(Some(a)));
 }
+
+#[test]
+fn a_pdf_tab_blocked_by_other_edits_is_resumed_like_a_paper_tab() {
+    // PR #121 review: a PDF tab loads its paper (editor, annotations) too; when another
+    // paper's edits that could not be kept as a draft are resolved, it must get its paper.
+    use cm_desktop::shell::{PdfRef, loads::form_paper};
+    use cm_protocol::domain::AttachmentId;
+    let (a, b) = (paper(1), paper(2));
+    let pdf = ObjectRef::Pdf(PdfRef {
+        paper: b,
+        attachment: AttachmentId(Uuid::from_u128(9)),
+    });
+    let mut loads = PaperLoads::default();
+    loads.block(b);
+    assert_eq!(loads.resume(&pdf, Some(a)), Some(b));
+    // Another paper's PDF tab, or a Note tab of B, is not B's form.
+    loads.block(b);
+    let other = ObjectRef::Pdf(PdfRef {
+        paper: a,
+        attachment: AttachmentId(Uuid::from_u128(8)),
+    });
+    assert_eq!(loads.resume(&other, Some(a)), None);
+    assert_eq!(form_paper(&pdf), Some(b));
+    assert_eq!(form_paper(&ObjectRef::Paper(b)), Some(b));
+    assert_eq!(
+        form_paper(&ObjectRef::Note {
+            paper: b,
+            annotation: cm_protocol::annotations::AnnotationId(Uuid::from_u128(3)),
+        }),
+        None
+    );
+    assert_eq!(form_paper(&ObjectRef::List(Scope::Library)), None);
+}

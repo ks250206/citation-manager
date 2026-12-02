@@ -453,6 +453,7 @@ fn renders(
                         attachment,
                         page,
                         zoom,
+                        outline: false,
                     });
                     match call(&mut session, command).map_err(|e| e.to_string())? {
                         Reply::Pdf(PdfReply::Page(Ok(p))) => rows.push(json!({

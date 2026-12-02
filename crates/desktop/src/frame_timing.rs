@@ -18,6 +18,9 @@
 //! - `pdf_first_page`: a PDF viewer was created → the first frame that paints a visible page.
 //! - `page_turn`: a page jump (toolbar ‹/›, page field, vim J/K) → the first frame that paints
 //!   the target page while it is visible.
+//! - `tab_switch` (#94): the active object tab changed → the end of the first frame drawn
+//!   after it (the new tab's content laid out and painted; a PDF tab's page images arrive later
+//!   and are its `pdf_first_page`).
 //!
 //! Every timestamp is microseconds since a monotonic origin whose Unix time is recorded, so an
 //! external driver can line the frames up with the input it sent.
@@ -45,6 +48,8 @@ pub enum Span {
     PdfScroll,
     PdfFirstPage,
     PageTurn,
+    /// #94 (M6-11) a tab switch, to the first frame of the new tab.
+    TabSwitch,
 }
 
 impl Span {
@@ -54,6 +59,7 @@ impl Span {
             Span::PdfScroll => "pdf_scroll",
             Span::PdfFirstPage => "pdf_first_page",
             Span::PageTurn => "page_turn",
+            Span::TabSwitch => "tab_switch",
         }
     }
 }
@@ -149,6 +155,12 @@ impl Recorder {
     pub fn frame_start(&mut self, now: Instant) {
         self.close_idle_motions(now);
         self.frame_open = Some(now);
+        // #94 a tab switch is done when the next whole frame has been drawn.
+        for target in &mut self.targets {
+            if target.record.kind == Span::TabSwitch {
+                target.satisfied = true;
+            }
+        }
         for motion in &mut self.motions {
             motion.changed_this_frame = false;
         }
@@ -544,6 +556,24 @@ mod tests {
         assert_eq!((s.start_us, s.end_us), (10_000, Some(46_000)));
         assert_eq!((s.first_frame, s.last_frame), (Some(1), Some(2)));
         assert!(d.open.is_empty());
+    }
+
+    #[test]
+    fn a_tab_switch_ends_with_the_first_frame_drawn_after_it() {
+        let o = Instant::now();
+        let mut r = Recorder::new(o, 0);
+        r.frame_start(at(o, 0));
+        // Switched while a frame is being drawn: that frame still shows the old tab.
+        r.begin(Span::TabSwitch, None, at(o, 2));
+        r.frame_end(at(o, 4));
+        r.frame_start(at(o, 10));
+        r.frame_end(at(o, 17));
+        let d = r.drain(at(o, 20));
+        assert_eq!(d.spans.len(), 1);
+        let s = &d.spans[0];
+        assert_eq!((s.kind, s.completed), (Span::TabSwitch, true));
+        assert_eq!((s.start_us, s.end_us), (2_000, Some(17_000)));
+        assert_eq!(Span::TabSwitch.name(), "tab_switch");
     }
 
     #[test]

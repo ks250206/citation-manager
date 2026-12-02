@@ -431,6 +431,14 @@ pub fn refill_target(loaded: usize, visible_end: usize) -> usize {
         .max(PAGE_SIZE as usize)
 }
 
+/// #94 (PR #121 review) the first visible paper to save for the list shown: while a saved
+/// position is still being brought back (`restoring`: its pages are loading, or the scroll is
+/// pending) that position, not the top the half-loaded list shows; otherwise `visible`.
+/// A session written during the restore therefore keeps the position it restored.
+pub fn saved_top(restoring: Option<usize>, visible: usize) -> usize {
+    restoring.unwrap_or(visible)
+}
+
 /// Bring a list back to a saved first visible paper (tab switch, Back, restart): keep
 /// loading pages until that paper is loaded, then scroll to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

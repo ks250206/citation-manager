@@ -12,8 +12,8 @@ use crate::shell::{
     layout::{self, Inspector, Navigation, Region},
     loads::PaperLoads,
     session::{
-        Favorites, Recents, RestoredSession, SavedPanes, SavedScroll, SavedSelection,
-        SessionNotice, UiSession,
+        Favorites, Recents, RestoredSession, SavedListView, SavedPanes, SavedScroll,
+        SavedSelection, SessionNotice, UiSession,
     },
 };
 use cm_protocol::annotations::{Annotation, AnnotationId, AnnotationReply, AnnotationRequest};
@@ -22,6 +22,8 @@ use std::collections::HashSet;
 
 /// How long the session waits after the last change before it is saved.
 const SAVE_DELAY_MS: u64 = 600;
+/// #94 (PR #121 review) how often the session is compared with what was saved.
+const FINGERPRINT_EVERY_MS: u64 = 250;
 /// Extension kinds this build registers (none before M7).
 const EXTENSIONS: &[&str] = &[];
 
@@ -43,6 +45,8 @@ pub(super) struct ListView {
     selected: Vec<PaperId>,
     /// #93 the first visible paper of the list (restored after a reload of the list).
     scroll_row: usize,
+    /// #94 the tab's own sort (`None`: the sort last chosen anywhere, `Settings::sort`).
+    sort: Option<LibrarySort>,
 }
 
 impl ListView {
@@ -112,6 +116,11 @@ pub(super) struct ShellState {
     notes: HashMap<PaperId, Vec<Annotation>>,
     pub(super) restoring: Option<Restoring>,
     save_due: Option<u64>,
+    /// #94 (PR #121 review) the last session save was answered (the quit hook waits for it).
+    session_flushed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// #94 (PR #121 review) what was last written or scheduled, and when to compare next.
+    fingerprint: crate::shell::session::SessionFingerprint,
+    next_fingerprint_ms: u64,
     /// After a tab switch: show the list's focused paper in the Inspector once it loads.
     pub(super) sync_editor: bool,
     /// Which paper load may still replace the details form, and the Paper tab waiting for
@@ -123,6 +132,8 @@ pub(super) struct ShellState {
     pub(super) tabs_focus: FocusHandle,
     pub(super) toolbar_focus: FocusHandle,
     pub(super) inspector_focus: FocusHandle,
+    /// #94 Focus mode, the outline and sidebar choices, outlines read this session.
+    pub(super) pdf: super::pdf_tab_ui::PdfWorkspace,
 }
 
 impl ShellState {
@@ -143,6 +154,9 @@ impl ShellState {
             notes: HashMap::new(),
             restoring: Some(Restoring::default()),
             save_due: None,
+            session_flushed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            fingerprint: Default::default(),
+            next_fingerprint_ms: 0,
             sync_editor: false,
             loads: PaperLoads::default(),
             nav_focus: cx.focus_handle(),
@@ -150,6 +164,7 @@ impl ShellState {
             tabs_focus: cx.focus_handle(),
             toolbar_focus: cx.focus_handle(),
             inspector_focus: cx.focus_handle(),
+            pdf: Default::default(),
         }
     }
     pub(super) fn active(&self) -> &ObjectRef {
@@ -220,7 +235,11 @@ impl LibraryView {
             ObjectRef::Search(Scope::Library) => "Search".into(),
             ObjectRef::Search(scope) => format!("Search: {}", self.scope_name(*scope)),
             ObjectRef::Paper(p) => self.paper_name(*p),
-            ObjectRef::Pdf(pdf) => format!("{} (PDF)", self.paper_name(pdf.paper)),
+            // #94 the file first: two PDFs of one paper (main text, SI) stay apart.
+            ObjectRef::Pdf(pdf) => match self.shell.pdf.names.get(&pdf.attachment) {
+                Some(file) => format!("{file} — {}", self.paper_name(pdf.paper)),
+                None => format!("{} (PDF)", self.paper_name(pdf.paper)),
+            },
             ObjectRef::Note { paper, .. } => format!("Note · {}", self.paper_name(*paper)),
             ObjectRef::Split { .. } => "Split view".into(),
             ObjectRef::Settings => "Settings".into(),
@@ -259,10 +278,14 @@ impl LibraryView {
             self.shell.workspace.active().id,
             self.shell.active().clone(),
         );
-        if self.shell.browsing() || (self.shell.route.is_some() && before.1.navigable()) {
-            let view = self.capture_view(cx);
+        // The list shown keeps its state. Under a route the state was kept when the route
+        // came up (`set_route`): the hidden list would read as scrolled to the top now.
+        if self.shell.browsing() {
+            let view = self.capture_view();
             self.shell.views.insert(before.1.clone(), view);
         }
+        // #94 the PDF tab being left keeps its page, zoom and page history.
+        self.capture_pdf_view();
         let result = change(&mut self.shell.workspace);
         let after = (
             self.shell.workspace.active().id,
@@ -272,6 +295,19 @@ impl LibraryView {
         if after != before {
             self.enter_active(cx);
         }
+        // PR #121 review: an Open PDF still waiting for attachments belonged to what was shown.
+        if after != before {
+            self.shell.pdf.pending_open = None;
+        }
+        // #94 (M6-3 harness) another tab became active: timed to its first frame.
+        if after.0 != before.0 {
+            crate::frame_timing::begin(crate::frame_timing::Span::TabSwitch, None);
+        }
+        // #94 Focus mode belongs to its tab; a PDF tab that is not shown renders nothing
+        // (its viewer goes now, its page images are released from the message pump).
+        let active = self.shell.workspace.active().id;
+        self.shell.pdf.focus.follow(active);
+        self.sync_viewer();
         self.sync_screen();
         self.session_changed();
         cx.notify();
@@ -303,6 +339,19 @@ impl LibraryView {
         match &object {
             ObjectRef::List(_) | ObjectRef::Search(_) => self.apply_view(&object, cx),
             ObjectRef::Paper(id) => self.show_paper(*id, cx),
+            // #94 a PDF tab shows its paper too (Inspector data, annotations, drafts kept).
+            ObjectRef::Pdf(pdf) => {
+                self.show_paper(pdf.paper, cx);
+                if self.host.paper == Some(pdf.paper)
+                    && self
+                        .host
+                        .attachments
+                        .iter()
+                        .any(|(a, _)| a.id == pdf.attachment)
+                {
+                    self.host.selected = Some(pdf.attachment);
+                }
+            }
             ObjectRef::Note { paper, .. } if !self.shell.notes.contains_key(paper) => {
                 self.shell_call(ShellOp::Annotations(*paper));
             }
@@ -323,7 +372,7 @@ impl LibraryView {
         }
         self.shell.recents.record(&object);
     }
-    fn capture_view(&self, _cx: &App) -> ListView {
+    fn capture_view(&self) -> ListView {
         let search = matches!(self.shell.active(), ObjectRef::Search(_));
         let s = &self.find_search;
         ListView {
@@ -349,7 +398,8 @@ impl LibraryView {
                 .filter(|_| search && self.find_search.fulltext)
                 .map(crate::search::first_page),
             selected: self.library.selected.clone(),
-            scroll_row: self.list_top(),
+            scroll_row: self.saved_list_top(),
+            sort: Some(self.library.query.sort),
         }
     }
     fn apply_view(&mut self, object: &ObjectRef, cx: &mut Context<Self>) {
@@ -364,8 +414,11 @@ impl LibraryView {
         let search = matches!(object, ObjectRef::Search(_));
         self.find_search.fulltext = search && view.fulltext;
         self.library.restore_selection(view.selected);
-        let changed = self.library.query.filter != view.filter;
+        // #94 each list tab keeps its own sort; a new one starts from the last chosen.
+        let sort = view.sort.unwrap_or(self.settings.sort);
+        let changed = self.library.query.filter != view.filter || self.library.query.sort != sort;
         self.library.query.filter = view.filter;
+        self.library.query.sort = sort;
         if changed || self.library.papers.is_empty() {
             self.reload_list(cx);
             // #93 back to where this list was scrolled (its pages load first).
@@ -488,6 +541,9 @@ impl LibraryView {
     pub(super) fn main_focus(&self) -> FocusHandle {
         if self.shell.browsing() && !self.settings.reading {
             self.list_focus()
+        } else if self.active_pdf().is_some() {
+            // #94 the PDF tab's pages.
+            self.viewer_focus.clone()
         } else {
             self.focus.clone()
         }
@@ -528,8 +584,21 @@ impl LibraryView {
         self.sync_screen();
     }
     pub(super) fn set_route(&mut self, route: Option<Screen>) {
+        self.capture_pdf_view();
+        // PR #121 review: a route (Import review, Add PDFs, a report) hides the list or search
+        // shown: keep its live state now, so the session and a later tab switch still have its
+        // query, chips, cursor, sort, selection and scroll while the route is shown.
+        if route.is_some() && self.shell.browsing() {
+            let view = self.capture_view();
+            self.shell.views.insert(self.shell.active().clone(), view);
+        }
+        if route.is_some() {
+            self.shell.pdf.pending_open = None;
+        }
         self.shell.route = route;
         self.sync_screen();
+        // #94 a route over a PDF tab hides it: its pages are released like an inactive tab's.
+        self.sync_viewer();
     }
     pub(super) fn history_step(
         &mut self,
@@ -583,8 +652,17 @@ impl LibraryView {
             self.status("Only searches and PDFs can be open twice", false, cx);
             return;
         }
-        self.shell_go(cx, |w| w.activate(id).ok());
-        self.shell_open(object, OpenMode::NewTab, cx);
+        // #94 the copy starts where the original is (same page and zoom), to compare pages.
+        if self.viewer.as_ref().is_some_and(|v| v.tab_id() == id) {
+            self.capture_pdf_view();
+        }
+        if let Err(TabError::Full) = self.shell_go(cx, |w| w.duplicate(id)) {
+            self.status(
+                format!("{MAX_TABS} tabs are open. Close a tab (⌘W) first"),
+                true,
+                cx,
+            );
+        }
     }
     /// ⌘↩ / “Open in Tab” / the toolbar's Open (#107): the paper the invocation captured
     /// (the open one) in a Paper tab.
@@ -933,12 +1011,18 @@ impl LibraryView {
     fn region_visible(&self, region: Region, window: &Window) -> bool {
         let layout = self.current_layout(window);
         match region {
+            // #94 a PDF tab's sidebar is its Inspector region (hidden in Focus mode).
+            Region::Inspector if self.focus_mode() => false,
             Region::Inspector => match layout.inspector {
-                Inspector::Docked(_) => self.shell.browsing() && !self.settings.reading,
+                Inspector::Docked(_) => {
+                    (self.shell.browsing() && !self.settings.reading) || self.active_pdf().is_some()
+                }
                 Inspector::Overlay(_) => self.shell.inspector_drawer,
                 Inspector::Hidden => false,
             },
-            Region::Navigation => !(self.settings.reading && self.shell.browsing()),
+            Region::Navigation => {
+                !(self.settings.reading && self.shell.browsing()) && !self.focus_mode()
+            }
             Region::StatusBar => false,
             _ => true,
         }
@@ -997,7 +1081,17 @@ impl LibraryView {
             }
             ShellOp::SaveSession => {
                 let text = self.session_snapshot().to_text();
-                client.save_session(text, Box::new(move |r| send(ShellReply::Saved(r))))
+                self.shell.fingerprint.record(&text);
+                let flushed = self.shell.session_flushed.clone();
+                flushed.store(false, std::sync::atomic::Ordering::Release);
+                client.save_session(
+                    text,
+                    Box::new(move |r| {
+                        // Set on the reply thread: the quit hook cannot wait for the pump.
+                        flushed.store(true, std::sync::atomic::Ordering::Release);
+                        send(ShellReply::Saved(r))
+                    }),
+                )
             }
             ShellOp::Paper(id) => client.submit(
                 LibraryRequest::Get(id),
@@ -1044,6 +1138,12 @@ impl LibraryView {
                 self.answered();
             }
             ShellReply::Pdf(id, result) => {
+                if let Ok(PdfReply::Attachments(list)) = &result {
+                    // #94 PDF tabs are named after their file (two PDFs of one paper).
+                    for (a, _) in list {
+                        self.shell.pdf.names.insert(a.id, a.original_name.clone());
+                    }
+                }
                 if let Ok(PdfReply::Attachments(list)) = result
                     && let Some(r) = &mut self.shell.restoring
                 {
@@ -1219,6 +1319,26 @@ impl LibraryView {
                     .or_insert_with(|| ListView::for_object(&object))
                     .scroll_row = row;
             }
+            // #94 sorts and searches come back as they were; a search runs again only when
+            // its tab is shown (results are never saved).
+            for saved in restored.views {
+                let view = self
+                    .shell
+                    .views
+                    .entry(saved.object.clone())
+                    .or_insert_with(|| ListView::for_object(&saved.object));
+                view.sort = saved.sort;
+                if let Some(search) = saved.search {
+                    view.filter = crate::search::unified::list_filter(
+                        &search.spec,
+                        saved.object.search_scope(),
+                    );
+                    view.fulltext = !search.spec.is_blank();
+                    view.confirmed = saved.confirmed;
+                    view.request = None;
+                    view.search = search;
+                }
+            }
             self.shell.workspace = restored.workspace;
             self.enter_active(cx);
             self.sync_screen();
@@ -1230,6 +1350,8 @@ impl LibraryView {
         }
         // Restoring writes nothing: the session is saved only after the next change.
         self.shell.save_due = None;
+        let text = self.session_snapshot().to_text();
+        self.shell.fingerprint.record(&text);
     }
     fn notice_text(&self, notices: &[SessionNotice]) -> String {
         let mut dropped = 0;
@@ -1275,7 +1397,11 @@ impl LibraryView {
             {
                 continue;
             }
-            let papers = if tab.object == *self.shell.active() && self.shell.browsing() {
+            let live = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            ) == crate::shell::session::ListStateSource::Live;
+            let papers = if live {
                 self.library.selected.clone()
             } else {
                 self.shell
@@ -1302,8 +1428,12 @@ impl LibraryView {
             if !tab.object.navigable() || scroll.iter().any(|s| s.object == tab.object) {
                 continue;
             }
-            let row = if tab.object == *self.shell.active() && self.shell.browsing() {
-                self.list_top()
+            let live = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            ) == crate::shell::session::ListStateSource::Live;
+            let row = if live {
+                self.saved_list_top()
             } else {
                 self.shell
                     .views
@@ -1319,9 +1449,59 @@ impl LibraryView {
         }
         let mut collapsed: Vec<CollectionId> = self.shell.collapsed.iter().copied().collect();
         collapsed.sort_by_key(|c| c.0);
+        // #94 each open list's sort and each open search's query and position; the list shown
+        // now is read from the window, the others from their kept views.
+        let shown = (self.shell.browsing()).then(|| self.capture_view());
+        let mut views: Vec<SavedListView> = vec![];
+        for tab in self.shell.workspace.tabs() {
+            if !tab.object.navigable() || views.iter().any(|v| v.object == tab.object) {
+                continue;
+            }
+            // The list shown now is read live; any other one (or the active one under a route,
+            // kept when the route came up) from its kept view: never dropped while hidden.
+            let source = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            );
+            let view = match (source, &shown) {
+                (crate::shell::session::ListStateSource::Live, Some(live)) => Some(live),
+                _ => self.shell.views.get(&tab.object),
+            };
+            let Some(view) = view else { continue };
+            let search = matches!(tab.object, ObjectRef::Search(_));
+            let saved = SavedListView {
+                object: tab.object.clone(),
+                // PR #121 review: the list's own sort even when it equals the current
+                // default, so a later change of the default does not change this list.
+                sort: view.sort,
+                search: (search
+                    && (!view.search.spec.is_empty()
+                        || view.search.cursor.is_some()
+                        || view.search.scroll > 0.0))
+                    .then(|| view.search.clone()),
+                confirmed: search && view.confirmed,
+            };
+            if saved.sort.is_some() || saved.search.is_some() {
+                views.push(saved);
+            }
+        }
+        let mut workspace = self.shell.workspace.snapshot();
+        // #94 the PDF tab shown now: its page as the viewer has it (the tab's stored view is
+        // only updated when the tab is left).
+        if let Some(v) = &self.viewer
+            && let Some(index) = self
+                .shell
+                .workspace
+                .tabs()
+                .iter()
+                .position(|t| t.id == v.tab_id() && matches!(t.object, ObjectRef::Pdf(_)))
+            && let Some(saved) = workspace.tabs.get_mut(index)
+        {
+            saved.view.pdf = Some(v.view());
+        }
         UiSession {
             version: crate::shell::session::SESSION_VERSION,
-            workspace: self.shell.workspace.snapshot(),
+            workspace,
             recents: self.shell.recents.clone(),
             favorites: self.shell.favorites.clone(),
             collapsed,
@@ -1330,6 +1510,7 @@ impl LibraryView {
             search_history: self.find_search.history.clone(),
             scroll,
             inspector: self.inspector.sections.clone(),
+            views,
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).
@@ -1339,6 +1520,52 @@ impl LibraryView {
             return;
         }
         self.shell.save_due = Some(self.now_ms() + SAVE_DELAY_MS);
+    }
+    /// #94 (PR #121 review) a session save still waiting for its delay (a PDF page or zoom
+    /// changed just before) is written when the app quits; the quit waits briefly for it, as
+    /// for drafts. Nothing is written while the restore is still running.
+    pub(super) fn start_session_flush(&mut self, cx: &mut Context<Self>) {
+        cx.on_app_quit(|this, cx| {
+            let executor = cx.background_executor().clone();
+            let flushed = this.shell.session_flushed.clone();
+            // A save waiting for its delay, or a change the 250 ms check has not seen yet.
+            if this.shell.restoring.is_none() {
+                let text = this.session_snapshot().to_text();
+                let unseen = this.shell.fingerprint.changed(&text);
+                if this.shell.save_due.take().is_some() || unseen {
+                    this.shell_call(ShellOp::SaveSession);
+                }
+            }
+            async move {
+                let mut waited = 0;
+                while !flushed.load(std::sync::atomic::Ordering::Acquire) && waited < 180 {
+                    executor.timer(Duration::from_millis(10)).await;
+                    waited += 10;
+                }
+            }
+        })
+        .detach();
+    }
+    /// #94 (PR #121 review), from the message pump every 250 ms: if what the session file
+    /// would hold now differs from what was last written or scheduled (a search typed, a chip,
+    /// the result cursor, a PDF page or zoom, a list's scroll — any persisted value), schedule
+    /// the debounced save. Handlers no longer each have to remember to report their change.
+    pub(super) fn session_tick(&mut self) {
+        if self.shell.restoring.is_some() {
+            return;
+        }
+        let now = self.now_ms();
+        if now < self.shell.next_fingerprint_ms {
+            return;
+        }
+        self.shell.next_fingerprint_ms = now + FINGERPRINT_EVERY_MS;
+        let text = self.session_snapshot().to_text();
+        if self.shell.fingerprint.changed(&text) {
+            self.session_changed();
+        } else if self.shell.save_due.is_none() {
+            // The first check after a restore that wrote nothing (no file, unreadable file).
+            self.shell.fingerprint.record(&text);
+        }
     }
     /// Called from the message pump.
     pub(super) fn save_session_if_due(&mut self) {
@@ -2038,7 +2265,17 @@ impl LibraryView {
                     ObjectRef::Note { .. } => {
                         crumbs.push(Crumb::new("Note").icon(Icon::StickyNote))
                     }
-                    ObjectRef::Pdf(_) => crumbs.push(Crumb::new("PDF").icon(Icon::FileText)),
+                    ObjectRef::Pdf(pdf) => crumbs.push(
+                        Crumb::new(
+                            self.shell
+                                .pdf
+                                .names
+                                .get(&pdf.attachment)
+                                .cloned()
+                                .unwrap_or_else(|| "PDF".into()),
+                        )
+                        .icon(Icon::FileText),
+                    ),
                     _ => {}
                 }
             }
@@ -2308,24 +2545,8 @@ impl LibraryView {
                     self.settings_screen(cx).into_any_element()
                 }
             }
-            ObjectRef::Pdf(pdf) => div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .child(
-                    empty_state("pdf-tab", Icon::FileText, "PDF tabs arrive with M6-11.")
-                        .hint("Open the paper to read this PDF in its details pane.")
-                        .build(),
-                )
-                .child(
-                    button("pdf-tab-open-paper", "Open paper", true).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.shell_open(ObjectRef::Paper(pdf.paper), OpenMode::Reuse, cx)
-                        },
-                    )),
-                )
-                .into_any_element(),
+            // #94 the PDF workspace (viewer, outline; the sidebar is drawn in ⑧).
+            ObjectRef::Pdf(pdf) => self.pdf_tab(pdf, window, cx),
             other => div()
                 .flex_1()
                 .child(
@@ -2442,6 +2663,28 @@ impl LibraryView {
                                 this.ann_request_selection(annotation);
                             })),
                     )
+                    // #94 straight to the note's page in its PDF tab (a page-history step).
+                    .when_some(
+                        note.as_ref()
+                            .map(|a| (a.attachment_id, annotations_ui::page_of(a))),
+                        |el, (attachment, page)| {
+                            el.child(
+                                Button::new("note-open-pdf", "Show in PDF")
+                                    .icon(Icon::FileText)
+                                    .tip(Tip::text("Open the PDF at this note's page"))
+                                    .build()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_pdf(
+                                            crate::shell::PdfRef { paper, attachment },
+                                            page,
+                                            OpenMode::Reuse,
+                                            cx,
+                                        );
+                                        this.ann_request_selection(annotation);
+                                    })),
+                            )
+                        },
+                    )
                     .child(button("note-reload", "Reload", true).on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.shell.notes.remove(&paper);
@@ -2531,7 +2774,9 @@ impl LibraryView {
     pub(super) fn shell_body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let layout = self.current_layout(window);
         let reading = self.settings.reading && self.shell.browsing();
-        let navigation = if reading {
+        // #94 Focus mode: the PDF only (navigation, outline and sidebar hidden, not closed).
+        let focus = self.focus_mode();
+        let navigation = if reading || focus {
             None
         } else {
             Some(match layout.navigation {
@@ -2583,6 +2828,52 @@ impl LibraryView {
         } else {
             None
         };
+        // #94 a PDF tab's annotation sidebar takes the Inspector's place and its open state.
+        let pdf = self.active_pdf().map(|(_, pdf)| pdf);
+        let inspector = match (pdf, layout.inspector) {
+            (Some(pdf), Inspector::Docked(w)) if !focus => Some(
+                div()
+                    .h_full()
+                    .flex()
+                    .child(self.pane_splitter(crate::list_layout::Pane::Inspector, cx))
+                    .child(self.pdf_sidebar(pdf, w, cx))
+                    .into_any_element(),
+            ),
+            _ => inspector,
+        };
+        let pdf_drawer = match (pdf, layout.inspector) {
+            (Some(pdf), Inspector::Overlay(w)) if self.shell.inspector_drawer && !focus => Some(
+                div()
+                    .id("pdf-sidebar-scrim")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .occlude()
+                    .bg(rgba(tok().scrim_rgba))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, w, cx| {
+                            this.shell.inspector_drawer = false;
+                            this.main_focus().focus(w, cx);
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .absolute()
+                            .top_0()
+                            .right_0()
+                            .h_full()
+                            .flex()
+                            .shadow(shadow_of(crate::ui::theme::Elevation::Floating))
+                            .child(self.pdf_sidebar(pdf, w, cx)),
+                    )
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
         let drawer = match layout.inspector {
             Inspector::Overlay(w) if self.shell.inspector_drawer && self.shell.browsing() => Some(
                 div()
@@ -2594,10 +2885,11 @@ impl LibraryView {
                     .child(self.inspector_drawer(w, window, cx))
                     .into_any_element(),
             ),
-            _ => None,
+            _ => pdf_drawer,
         };
-        let tree_drawer = (self.shell.tree_drawer && matches!(layout.navigation, Navigation::Rail))
-            .then(|| self.tree_drawer(cx));
+        let tree_drawer =
+            (self.shell.tree_drawer && !focus && matches!(layout.navigation, Navigation::Rail))
+                .then(|| self.tree_drawer(cx));
         let content = self.tab_content(window, cx);
         div()
             .flex_1()

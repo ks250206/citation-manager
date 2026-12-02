@@ -852,3 +852,48 @@ fn draft_actions_follow_the_papers_draft_and_conflict() {
         Availability::Disabled(DisabledReason::NoConflict)
     );
 }
+
+#[test]
+fn previous_and_next_location_are_available_only_with_a_page_on_that_side() {
+    // #94 (PR #121 review): the palette, the keys and the toolbar arrows agree; a step with
+    // nothing on that side is not offered (it used to run and drop the tab's saved page).
+    let registry = CommandRegistry::m1();
+    let h = handlers(&registry);
+    let mut action = pdf_open(1, A, None);
+    let availability = |action: &ActionContext, id| {
+        registry
+            .get(id)
+            .unwrap()
+            .availability(&context(&h, action, false))
+    };
+    for id in [pdf::PAGE_BACK, pdf::PAGE_FORWARD] {
+        assert_eq!(
+            availability(&action, id),
+            Availability::Disabled(DisabledReason::NoPageHistory)
+        );
+    }
+    action.page_back = true;
+    assert_eq!(availability(&action, pdf::PAGE_BACK), Availability::Enabled);
+    assert_eq!(
+        availability(&action, pdf::PAGE_FORWARD),
+        Availability::Disabled(DisabledReason::NoPageHistory)
+    );
+    // Captured with a page behind, refused if the history emptied before it ran.
+    let invocation = invoke(&registry, pdf::PAGE_BACK, &context(&h, &action, false)).unwrap();
+    action.page_back = false;
+    assert_eq!(
+        verify(&registry, &invocation, &context(&h, &action, false)),
+        Err(DisabledReason::NoPageHistory)
+    );
+    // Without a PDF shown, it says what the other PDF commands say.
+    assert_eq!(
+        availability(&nothing(), pdf::PAGE_FORWARD),
+        availability(&nothing(), pdf::FIND)
+    );
+    let mut paper_only = pdf_open(1, A, None);
+    paper_only.pdf = None;
+    assert_eq!(
+        availability(&paper_only, pdf::PAGE_BACK),
+        Availability::Disabled(DisabledReason::PdfRequired)
+    );
+}

@@ -1,0 +1,747 @@
+{
+  "quantile": "nearest rank sorted[ceil(p*N)-1]",
+  "budgets_ms": {
+    "60hz": 16.666666666666668,
+    "120hz": 8.333333333333334
+  },
+  "frame_count": 1749,
+  "recorded_frames": 1749,
+  "dropped_frames": 0,
+  "gpui_logged_frames": 1586,
+  "all_frames": {
+    "app_frame": {
+      "n": 1749,
+      "p50_ms": 6.832,
+      "p95_ms": 13.292,
+      "max_ms": 124.155,
+      "over_60hz": 36,
+      "over_60hz_share": 0.02058319039451115,
+      "over_120hz": 635,
+      "over_120hz_share": 0.3630646083476272
+    },
+    "gpui_draw_present": {
+      "n": 1586,
+      "p50_ms": 29.569187,
+      "p95_ms": 42.026517,
+      "max_ms": 565.899301,
+      "over_60hz": 1586,
+      "over_60hz_share": 1.0,
+      "over_120hz": 1586,
+      "over_120hz_share": 1.0
+    }
+  },
+  "spans": {
+    "list_scroll": {
+      "completed": 9,
+      "incomplete": 0,
+      "duration": {
+        "n": 9,
+        "p50_ms": 4424.466,
+        "p95_ms": 9796.374,
+        "max_ms": 9796.374
+      }
+    },
+    "page_turn": {
+      "completed": 51,
+      "incomplete": 0,
+      "duration": {
+        "n": 51,
+        "p50_ms": 13.351,
+        "p95_ms": 173.745,
+        "max_ms": 196.587
+      }
+    },
+    "pdf_first_page": {
+      "completed": 15,
+      "incomplete": 0,
+      "duration": {
+        "n": 15,
+        "p50_ms": 142.972,
+        "p95_ms": 206.171,
+        "max_ms": 206.171
+      }
+    },
+    "pdf_scroll": {
+      "completed": 53,
+      "incomplete": 0,
+      "duration": {
+        "n": 53,
+        "p50_ms": 2.7,
+        "p95_ms": 10.586,
+        "max_ms": 9794.543
+      }
+    },
+    "tab_switch": {
+      "completed": 17,
+      "incomplete": 0,
+      "duration": {
+        "n": 17,
+        "p50_ms": 17.098,
+        "p95_ms": 36.61,
+        "max_ms": 36.61
+      }
+    }
+  },
+  "open_spans": 0,
+  "phases": {
+    "startup": {
+      "window_s": 15.51490306854248,
+      "app_frame": {
+        "n": 4,
+        "p50_ms": 5.505,
+        "p95_ms": 101.548,
+        "max_ms": 101.548,
+        "over_60hz": 1,
+        "over_60hz_share": 0.25,
+        "over_120hz": 2,
+        "over_120hz_share": 0.5
+      },
+      "gpui_draw_present": {
+        "n": 3,
+        "p50_ms": 51.777218,
+        "p95_ms": 121.51065,
+        "max_ms": 121.51065,
+        "over_60hz": 3,
+        "over_60hz_share": 1.0,
+        "over_120hz": 3,
+        "over_120hz_share": 1.0
+      },
+      "spans": {},
+      "expected": null,
+      "observed": true
+    },
+    "list_wheel": {
+      "window_s": 11.302399635314941,
+      "app_frame": {
+        "n": 206,
+        "p50_ms": 6.707,
+        "p95_ms": 9.833,
+        "max_ms": 11.222,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 49,
+        "over_120hz_share": 0.23786407766990292
+      },
+      "gpui_draw_present": {
+        "n": 206,
+        "p50_ms": 26.129061,
+        "p95_ms": 30.691055,
+        "max_ms": 35.993156,
+        "over_60hz": 206,
+        "over_60hz_share": 1.0,
+        "over_120hz": 206,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 9796.374,
+            "p95_ms": 9796.374,
+            "max_ms": 9796.374
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_keys": {
+      "window_s": 12.867800235748291,
+      "app_frame": {
+        "n": 228,
+        "p50_ms": 9.4,
+        "p95_ms": 13.826,
+        "max_ms": 124.155,
+        "over_60hz": 2,
+        "over_60hz_share": 0.008771929824561403,
+        "over_120hz": 176,
+        "over_120hz_share": 0.7719298245614035
+      },
+      "gpui_draw_present": {
+        "n": 177,
+        "p50_ms": 29.814648,
+        "p95_ms": 37.00101,
+        "max_ms": 144.579254,
+        "over_60hz": 177,
+        "over_60hz_share": 1.0,
+        "over_120hz": 177,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 3,
+          "incomplete": 0,
+          "duration": {
+            "n": 3,
+            "p50_ms": 3770.095,
+            "p95_ms": 4424.466,
+            "max_ms": 4424.466
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_far_wheel": {
+      "window_s": 8.271923780441284,
+      "app_frame": {
+        "n": 174,
+        "p50_ms": 9.086,
+        "p95_ms": 14.283,
+        "max_ms": 20.146,
+        "over_60hz": 1,
+        "over_60hz_share": 0.005747126436781609,
+        "over_120hz": 131,
+        "over_120hz_share": 0.7528735632183908
+      },
+      "gpui_draw_present": {
+        "n": 174,
+        "p50_ms": 28.604505,
+        "p95_ms": 37.897459,
+        "max_ms": 42.937522,
+        "over_60hz": 174,
+        "over_60hz_share": 1.0,
+        "over_120hz": 174,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 6231.98,
+            "p95_ms": 6231.98,
+            "max_ms": 6231.98
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_to_end": {
+      "window_s": 21.824293613433838,
+      "app_frame": {
+        "n": 152,
+        "p50_ms": 7.291,
+        "p95_ms": 26.928,
+        "max_ms": 32.497,
+        "over_60hz": 18,
+        "over_60hz_share": 0.11842105263157894,
+        "over_120hz": 62,
+        "over_120hz_share": 0.40789473684210525
+      },
+      "gpui_draw_present": {
+        "n": 147,
+        "p50_ms": 28.893102,
+        "p95_ms": 48.597489,
+        "max_ms": 57.930831,
+        "over_60hz": 147,
+        "over_60hz_share": 1.0,
+        "over_120hz": 147,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 2263.221,
+            "p95_ms": 2263.221,
+            "max_ms": 2263.221
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_compact": {
+      "window_s": 8.90796446800232,
+      "app_frame": {
+        "n": 157,
+        "p50_ms": 6.812,
+        "p95_ms": 10.341,
+        "max_ms": 19.653,
+        "over_60hz": 1,
+        "over_60hz_share": 0.006369426751592357,
+        "over_120hz": 24,
+        "over_120hz_share": 0.15286624203821655
+      },
+      "gpui_draw_present": {
+        "n": 157,
+        "p50_ms": 24.968761,
+        "p95_ms": 30.699374,
+        "max_ms": 37.941921,
+        "over_60hz": 157,
+        "over_60hz_share": 1.0,
+        "over_120hz": 157,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7400.534,
+            "p95_ms": 7400.534,
+            "max_ms": 7400.534
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_cards": {
+      "window_s": 8.989086389541626,
+      "app_frame": {
+        "n": 157,
+        "p50_ms": 9.353,
+        "p95_ms": 13.636,
+        "max_ms": 22.542,
+        "over_60hz": 2,
+        "over_60hz_share": 0.012738853503184714,
+        "over_120hz": 118,
+        "over_120hz_share": 0.7515923566878981
+      },
+      "gpui_draw_present": {
+        "n": 157,
+        "p50_ms": 32.121928,
+        "p95_ms": 39.632577,
+        "max_ms": 45.484279,
+        "over_60hz": 157,
+        "over_60hz_share": 1.0,
+        "over_120hz": 157,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7447.043,
+            "p95_ms": 7447.043,
+            "max_ms": 7447.043
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "pdf_open": {
+      "window_s": 5.603958368301392,
+      "app_frame": {
+        "n": 29,
+        "p50_ms": 6.135,
+        "p95_ms": 12.355,
+        "max_ms": 27.329,
+        "over_60hz": 1,
+        "over_60hz_share": 0.034482758620689655,
+        "over_120hz": 5,
+        "over_120hz_share": 0.1724137931034483
+      },
+      "gpui_draw_present": {
+        "n": 15,
+        "p50_ms": 32.023078,
+        "p95_ms": 565.899301,
+        "max_ms": 565.899301,
+        "over_60hz": 15,
+        "over_60hz_share": 1.0,
+        "over_120hz": 15,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "page_turn": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 100.559,
+            "p95_ms": 100.559,
+            "max_ms": 100.559
+          }
+        },
+        "pdf_first_page": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 206.171,
+            "p95_ms": 206.171,
+            "max_ms": 206.171
+          }
+        },
+        "tab_switch": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 17.098,
+            "p95_ms": 17.098,
+            "max_ms": 17.098
+          }
+        }
+      },
+      "expected": "pdf_first_page",
+      "observed": true,
+      "input_to_first_page_ms": 213.57226371765137
+    },
+    "page_turn_forward": {
+      "window_s": 14.833055019378662,
+      "app_frame": {
+        "n": 38,
+        "p50_ms": 3.837,
+        "p95_ms": 10.813,
+        "max_ms": 11.181,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 12,
+        "over_120hz_share": 0.3157894736842105
+      },
+      "gpui_draw_present": {
+        "n": 37,
+        "p50_ms": 39.263807,
+        "p95_ms": 46.708725,
+        "max_ms": 48.262614,
+        "over_60hz": 37,
+        "over_60hz_share": 1.0,
+        "over_120hz": 37,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "page_turn": {
+          "completed": 19,
+          "incomplete": 0,
+          "duration": {
+            "n": 19,
+            "p50_ms": 9.935,
+            "p95_ms": 18.763,
+            "max_ms": 18.763
+          }
+        },
+        "pdf_scroll": {
+          "completed": 19,
+          "incomplete": 0,
+          "duration": {
+            "n": 19,
+            "p50_ms": 2.7,
+            "p95_ms": 3.941,
+            "max_ms": 3.941
+          }
+        }
+      },
+      "expected": "page_turn",
+      "observed": true
+    },
+    "page_turn_back": {
+      "window_s": 14.834643363952637,
+      "app_frame": {
+        "n": 33,
+        "p50_ms": 3.819,
+        "p95_ms": 10.264,
+        "max_ms": 10.291,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 11,
+        "over_120hz_share": 0.3333333333333333
+      },
+      "gpui_draw_present": {
+        "n": 33,
+        "p50_ms": 39.782079,
+        "p95_ms": 48.218657,
+        "max_ms": 48.50912,
+        "over_60hz": 33,
+        "over_60hz_share": 1.0,
+        "over_120hz": 33,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "page_turn": {
+          "completed": 19,
+          "incomplete": 0,
+          "duration": {
+            "n": 19,
+            "p50_ms": 10.08,
+            "p95_ms": 17.78,
+            "max_ms": 17.78
+          }
+        },
+        "pdf_scroll": {
+          "completed": 19,
+          "incomplete": 0,
+          "duration": {
+            "n": 19,
+            "p50_ms": 2.597,
+            "p95_ms": 4.731,
+            "max_ms": 4.731
+          }
+        }
+      },
+      "expected": "page_turn",
+      "observed": true
+    },
+    "page_jump": {
+      "window_s": 17.51156997680664,
+      "app_frame": {
+        "n": 66,
+        "p50_ms": 2.889,
+        "p95_ms": 16.433,
+        "max_ms": 20.734,
+        "over_60hz": 3,
+        "over_60hz_share": 0.045454545454545456,
+        "over_120hz": 16,
+        "over_120hz_share": 0.24242424242424243
+      },
+      "gpui_draw_present": {
+        "n": 46,
+        "p50_ms": 37.115438,
+        "p95_ms": 66.855968,
+        "max_ms": 69.451999,
+        "over_60hz": 46,
+        "over_60hz_share": 1.0,
+        "over_120hz": 46,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "page_turn": {
+          "completed": 8,
+          "incomplete": 0,
+          "duration": {
+            "n": 8,
+            "p50_ms": 157.229,
+            "p95_ms": 196.587,
+            "max_ms": 196.587
+          }
+        },
+        "pdf_scroll": {
+          "completed": 8,
+          "incomplete": 0,
+          "duration": {
+            "n": 8,
+            "p50_ms": 2.651,
+            "p95_ms": 2.847,
+            "max_ms": 2.847
+          }
+        }
+      },
+      "expected": "page_turn",
+      "observed": true
+    },
+    "pdf_wheel": {
+      "window_s": 11.337640285491943,
+      "app_frame": {
+        "n": 205,
+        "p50_ms": 3.092,
+        "p95_ms": 4.256,
+        "max_ms": 11.717,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 2,
+        "over_120hz_share": 0.00975609756097561
+      },
+      "gpui_draw_present": {
+        "n": 205,
+        "p50_ms": 31.848709,
+        "p95_ms": 37.078278,
+        "max_ms": 47.898636,
+        "over_60hz": 205,
+        "over_60hz_share": 1.0,
+        "over_120hz": 205,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "pdf_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 9794.543,
+            "p95_ms": 9794.543,
+            "max_ms": 9794.543
+          }
+        }
+      },
+      "expected": "pdf_scroll",
+      "observed": true
+    },
+    "pdf_keys": {
+      "window_s": 8.371456861495972,
+      "app_frame": {
+        "n": 121,
+        "p50_ms": 2.723,
+        "p95_ms": 3.861,
+        "max_ms": 11.105,
+        "over_60hz": 0,
+        "over_60hz_share": 0.0,
+        "over_120hz": 1,
+        "over_120hz_share": 0.008264462809917356
+      },
+      "gpui_draw_present": {
+        "n": 120,
+        "p50_ms": 29.569187,
+        "p95_ms": 36.731614,
+        "max_ms": 41.960464,
+        "over_60hz": 120,
+        "over_60hz_share": 1.0,
+        "over_120hz": 120,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "pdf_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 6817.187,
+            "p95_ms": 6817.187,
+            "max_ms": 6817.187
+          }
+        }
+      },
+      "expected": "pdf_scroll",
+      "observed": true
+    },
+    "pdf_tabs_open": {
+      "window_s": 20.995383501052856,
+      "app_frame": {
+        "n": 98,
+        "p50_ms": 4.475,
+        "p95_ms": 12.567,
+        "max_ms": 24.774,
+        "over_60hz": 2,
+        "over_60hz_share": 0.02040816326530612,
+        "over_120hz": 12,
+        "over_120hz_share": 0.12244897959183673
+      },
+      "gpui_draw_present": {
+        "n": 37,
+        "p50_ms": 35.329529,
+        "p95_ms": 56.988524,
+        "max_ms": 59.455034,
+        "over_60hz": 37,
+        "over_60hz_share": 1.0,
+        "over_120hz": 37,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "page_turn": {
+          "completed": 4,
+          "incomplete": 0,
+          "duration": {
+            "n": 4,
+            "p50_ms": 54.455,
+            "p95_ms": 55.087,
+            "max_ms": 55.087
+          }
+        },
+        "pdf_first_page": {
+          "completed": 4,
+          "incomplete": 0,
+          "duration": {
+            "n": 4,
+            "p50_ms": 142.972,
+            "p95_ms": 152.202,
+            "max_ms": 152.202
+          }
+        },
+        "pdf_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 10.586,
+            "p95_ms": 10.586,
+            "max_ms": 10.586
+          }
+        },
+        "tab_switch": {
+          "completed": 4,
+          "incomplete": 0,
+          "duration": {
+            "n": 4,
+            "p50_ms": 10.687,
+            "p95_ms": 15.707,
+            "max_ms": 15.707
+          }
+        }
+      },
+      "expected": "pdf_first_page",
+      "observed": true
+    },
+    "tab_switch": {
+      "window_s": 21.365288972854614,
+      "app_frame": {
+        "n": 65,
+        "p50_ms": 5.854,
+        "p95_ms": 9.679,
+        "max_ms": 27.444,
+        "over_60hz": 2,
+        "over_60hz_share": 0.03076923076923077,
+        "over_120hz": 8,
+        "over_120hz_share": 0.12307692307692308
+      },
+      "gpui_draw_present": {
+        "n": 58,
+        "p50_ms": 29.555609,
+        "p95_ms": 45.471986,
+        "max_ms": 52.121965,
+        "over_60hz": 58,
+        "over_60hz_share": 1.0,
+        "over_120hz": 58,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "pdf_first_page": {
+          "completed": 10,
+          "incomplete": 0,
+          "duration": {
+            "n": 10,
+            "p50_ms": 115.311,
+            "p95_ms": 174.06,
+            "max_ms": 174.06
+          }
+        },
+        "pdf_scroll": {
+          "completed": 4,
+          "incomplete": 0,
+          "duration": {
+            "n": 4,
+            "p50_ms": 4.923,
+            "p95_ms": 7.742,
+            "max_ms": 7.742
+          }
+        },
+        "tab_switch": {
+          "completed": 12,
+          "incomplete": 0,
+          "duration": {
+            "n": 12,
+            "p50_ms": 18.128,
+            "p95_ms": 36.61,
+            "max_ms": 36.61
+          }
+        }
+      },
+      "expected": "tab_switch",
+      "observed": true
+    },
+    "idle": {
+      "window_s": 5.000243186950684,
+      "app_frame": null,
+      "gpui_draw_present": null,
+      "spans": {},
+      "expected": null,
+      "observed": true
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)"
+  ],
+  "driver": "xdotool",
+  "gui_exit_code": 0,
+  "environment_file": "environment.json"
+}

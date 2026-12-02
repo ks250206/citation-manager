@@ -261,6 +261,11 @@ impl LibraryView {
     }
     /// An edit to record in the open paper's history (no paper open: nothing to edit).
     pub(super) fn ann_record(&mut self, request: AnnotationRequest) {
+        // PR #121 review: the last line of defence for every annotation write from a PDF tab
+        // (each entry point refuses earlier with its reason).
+        if !self.pdf_tab_writable() {
+            return;
+        }
         if let Some(paper) = self.ann.history.paper() {
             self.ann_send(request, AnnOp::Record(paper));
         }
@@ -291,6 +296,10 @@ impl LibraryView {
         self.ann_step(Step::Redo, cx)
     }
     fn ann_step(&mut self, step: Step, cx: &mut Context<Self>) {
+        // PR #121 review: in a PDF tab, never undo / redo another paper's annotation change.
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
+        }
         if self.ann.history.busy() {
             return self.status("Waiting for the previous undo/redo", false, cx);
         }
@@ -391,9 +400,15 @@ impl LibraryView {
         );
     }
     pub(super) fn ann_save_note(&mut self, page: u32, cx: &mut Context<Self>) {
-        let Some(attachment) = self.host.selected else {
-            return;
+        // #94 the note goes on the PDF tab's document, and only while that tab's paper is the
+        // one loaded (its annotation list and undo history are the ones that change).
+        let Some((_, pdf)) = self.active_pdf() else {
+            return self.status("Open the PDF to add a note to one of its pages", true, cx);
         };
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
+        }
+        let attachment = pdf.attachment;
         let text = self.ann.note.read(cx).content.to_string();
         if text.trim().is_empty() {
             self.status("Write the note text first", true, cx);
@@ -467,8 +482,8 @@ impl LibraryView {
         let page = self
             .viewer
             .as_ref()
-            .filter(|v| v.attachment_id() == attachment && self.settings.details_tab == "PDF")
-            .map(|v| v.current_page());
+            .filter(|v| v.attachment_id() == attachment && self.pdf_shown())
+            .map(|v| v.shown_page());
         match page {
             Some(page) => {
                 self.ann_place_on_page(id, page, cx);
@@ -488,11 +503,12 @@ impl LibraryView {
             }
         }
     }
-    /// Jump from the list to the annotation's page in the PDF tab.
+    /// Jump from the list to the annotation's page in its PDF tab (#94: the tab of that
+    /// attachment, opened or reused; the jump is a step of the tab's page history).
     pub(super) fn ann_open(&mut self, a: &Annotation, window: &mut Window, cx: &mut Context<Self>) {
-        self.host.selected = Some(a.attachment_id);
-        self.settings.details_tab = "PDF".into();
-        self.persist(cx);
+        let Some(paper) = self.ann.history.paper() else {
+            return;
+        };
         self.ann_select(Some(a.id), cx);
         // An unresolved note has no page: start from the top of the page the viewer already
         // shows for that PDF (or its first page), never from a leftover offset that may sit
@@ -501,9 +517,13 @@ impl LibraryView {
             self.viewer
                 .as_ref()
                 .filter(|v| v.attachment_id() == a.attachment_id)
-                .map_or(0, |v| v.current_page())
+                .map_or(0, |v| v.shown_page())
         });
-        self.pending_jump = Some((a.attachment_id, page));
+        let pdf = crate::shell::PdfRef {
+            paper,
+            attachment: a.attachment_id,
+        };
+        self.open_pdf(pdf, Some(page), crate::shell::OpenMode::Reuse, cx);
         // The viewer takes the keyboard, so the page can be chosen with J/K or the page field
         // and placed with Place Note on Current Page without clicking the page first. Marking
         // the PDF layout as already focused stops render from moving focus back to the list.
@@ -526,7 +546,7 @@ impl LibraryView {
             &self.ann.note,
             window,
             |this, _, _: &text_input::Submitted, _, cx| {
-                let page = this.viewer.as_ref().map_or(0, |v| v.current_page());
+                let page = this.viewer.as_ref().map_or(0, |v| v.shown_page());
                 this.ann_save_note(page, cx)
             },
         )
@@ -534,8 +554,14 @@ impl LibraryView {
     }
     /// #108 the Inspector's Notes & annotations section (the Notes tab before): every
     /// annotation on the paper's PDFs, in page order, with review actions. Selecting one
-    /// opens its PDF at its page (`ann_open`).
-    pub(super) fn notes_tab(&self, cx: &mut Context<Self>) -> Div {
+    /// opens its PDF at its page (`ann_open`). #94 the PDF tab's annotation sidebar is the same
+    /// list (same state, so both always agree) limited to `only`: one attachment, and with a
+    /// page, only that page's annotations (unresolved ones are always listed).
+    pub(super) fn notes_tab(
+        &self,
+        only: Option<(AttachmentId, Option<u32>)>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut panel = div().flex().flex_col().gap_2();
         panel = panel.child(
             div()
@@ -543,12 +569,11 @@ impl LibraryView {
                 .items_center()
                 .gap_2()
                 // #108 inside the Inspector's "Notes & annotations" section (its heading).
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(hint("Select one to open its PDF there.")),
-                )
+                .child(div().flex_1().min_w_0().child(hint(if only.is_some() {
+                    "Select one to go to its page (Back returns)."
+                } else {
+                    "Select one to open its PDF there."
+                })))
                 .child(
                     Button::new("ann-undo", "Undo")
                         .icon(Icon::Undo)
@@ -569,13 +594,30 @@ impl LibraryView {
         if self.editor.is_none() {
             return panel.child(hint("Select a paper to see its highlights and notes."));
         }
-        if self.ann.list.is_empty() {
-            panel = panel.child(hint(
-                "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note.",
-            ));
+        let shown = |a: &Annotation| match only {
+            None => true,
+            Some((attachment, page)) => {
+                a.attachment_id == attachment
+                    && (page.is_none() || page_of(a).is_none() || page_of(a) == page)
+            }
+        };
+        if !self.ann.list.iter().any(shown) {
+            panel = panel.child(hint(match only {
+                Some((_, Some(_))) => "No highlights or notes on this page.",
+                Some((_, None)) => {
+                    "No highlights or notes in this PDF yet. Drag across text and choose Highlight, or add a page Note."
+                }
+                None => {
+                    "No highlights or notes yet. Open the PDF, drag across text and choose Highlight, or add a page Note."
+                }
+            }));
         }
         // PDF replaced: copy annotations from another attachment as unresolved.
-        if let Some(target) = self.host.selected {
+        let target = match only {
+            Some((attachment, _)) => Some(attachment),
+            None => self.host.selected,
+        };
+        if let Some(target) = target {
             // Only sources with something not yet on this PDF (same rule as the service).
             let sources: Vec<(AttachmentId, String, usize)> = self
                 .host
@@ -627,6 +669,9 @@ impl LibraryView {
             .map(|(a, _)| (a.id, a.original_name.clone()))
             .collect();
         for (i, a) in self.ann.list.iter().enumerate() {
+            if !shown(a) {
+                continue;
+            }
             let id = a.id;
             let selected = self.ann.selected == Some(id);
             let place = placement(a);
@@ -736,7 +781,8 @@ impl LibraryView {
                         .when(a.kind == AnnotationKind::Note, |el| {
                             el.child(icon(Icon::StickyNote, tok().muted))
                         })
-                        .child(excerpt),
+                        // #94 long quotes wrap within the card (sidebar and Inspector).
+                        .child(div().flex_1().min_w_0().child(excerpt)),
                 )
                 .when(a.kind == AnnotationKind::Highlight, |el| {
                     el.when_some(a.comment.clone(), |el, c| el.child(hint(c)))

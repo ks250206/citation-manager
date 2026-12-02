@@ -530,6 +530,12 @@ impl LibraryView {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 focus.focus(window, cx);
                 let modifiers = event.modifiers();
+                // #94 (ADR §3.2) a double click opens the paper's PDF in its tab, or its
+                // Paper tab saying that no PDF is attached. The first click selected it.
+                if event.click_count() == 2 && !modifiers.shift && !modifiers.secondary(cx) {
+                    this.open_paper_pdf(id, None, cx);
+                    return;
+                }
                 this.select(
                     id,
                     crate::library::ClickKind {
@@ -834,6 +840,16 @@ impl LibraryView {
         } else {
             self.lists.restore = Some(lv::ScrollRestore::new(row));
         }
+    }
+    /// #94 (PR #121 review) the first visible paper to keep for the list shown: the saved
+    /// position while it is still being restored, else `list_top`.
+    pub(super) fn saved_list_top(&self) -> usize {
+        let restoring = match (&self.lists.restore, self.lists.pending_scroll) {
+            (Some(r), _) => Some(r.row),
+            (None, Some((row, _, true))) => Some(row),
+            _ => None,
+        };
+        crate::list_layout::saved_top(restoring.filter(|_| self.shell.browsing()), self.list_top())
     }
     /// The first visible paper of the list shown (0 when no list is shown).
     pub(super) fn list_top(&self) -> usize {

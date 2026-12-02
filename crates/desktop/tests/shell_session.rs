@@ -122,6 +122,7 @@ fn saved() -> UiSession {
         search_history: Default::default(),
         scroll: vec![],
         inspector: Default::default(),
+        views: vec![],
     }
 }
 
@@ -270,6 +271,7 @@ fn referenced_papers_cover_tabs_history_and_lists() {
             annotation: AnnotationId(Uuid::from_u128(1)),
         },
         pinned: false,
+        view: Default::default(),
     });
     session.workspace.history.push(ObjectRef::Pdf(pdf(8, 1)));
     let r = session.referenced();

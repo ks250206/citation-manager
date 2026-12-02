@@ -23,10 +23,16 @@ pub mod ids {
     pub const OPEN_LINK: &str = "link.open_clipboard";
     /// #107 "Copy" for selected PDF text (the viewer's ⌘C / Ctrl+C).
     pub const COPY_SELECTION: &str = "pdf.copy_selection";
+    /// #94 the PDF tab's own page history (⌥← / ⌥→ in the pages; not the app-wide ⌘[ / ⌘]).
+    pub const PAGE_BACK: &str = "pdf.page_back";
+    pub const PAGE_FORWARD: &str = "pdf.page_forward";
+    /// #94 the outline beside the pages, and Focus mode (the PDF only).
+    pub const TOGGLE_OUTLINE: &str = "pdf.toggle_outline";
+    pub const FOCUS_MODE: &str = "pdf.focus_mode";
 }
 
 pub fn pdf_commands() -> Vec<Command> {
-    use Requirement::{Library, Pdf, PdfText, Selection};
+    use Requirement::{Library, Pdf, PdfHistory, PdfText, Selection};
     let commands = super::rows([
         (
             ids::NEXT_PAGE,
@@ -127,6 +133,30 @@ pub fn pdf_commands() -> Vec<Command> {
             "Copy the text selected in the PDF",
             PdfText,
         ),
+        (
+            ids::PAGE_BACK,
+            "Previous Location in PDF",
+            "Go back to the page this PDF tab showed before the last jump (outline, hit, note, link)",
+            PdfHistory { forward: false },
+        ),
+        (
+            ids::PAGE_FORWARD,
+            "Next Location in PDF",
+            "Go forward again in this PDF tab's page history",
+            PdfHistory { forward: true },
+        ),
+        (
+            ids::TOGGLE_OUTLINE,
+            "Show / Hide Outline",
+            "The PDF's table of contents beside the pages",
+            Pdf,
+        ),
+        (
+            ids::FOCUS_MODE,
+            "Focus Mode",
+            "Show only the PDF: hide the navigation, outline and annotations (saved panes are kept)",
+            Pdf,
+        ),
     ]);
     use crate::ui::icons::Icon;
     super::with_icons(
@@ -138,6 +168,9 @@ pub fn pdf_commands() -> Vec<Command> {
             (ids::COPY_SELECTION, Icon::Copy),
             (ids::SHOW_ANNOTATIONS, Icon::StickyNote),
             (ids::ROTATE, Icon::RotateCw),
+            (ids::PAGE_BACK, Icon::ArrowLeft),
+            (ids::PAGE_FORWARD, Icon::ArrowRight),
+            (ids::FOCUS_MODE, Icon::Maximize),
         ],
     )
 }

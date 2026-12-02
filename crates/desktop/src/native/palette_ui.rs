@@ -13,6 +13,10 @@ use crate::{
 pub(super) const CONNECTED: &[&str] = &[
     pdf::NEXT_PAGE,
     pdf::PREVIOUS_PAGE,
+    pdf::PAGE_BACK,
+    pdf::PAGE_FORWARD,
+    pdf::TOGGLE_OUTLINE,
+    pdf::FOCUS_MODE,
     pdf::FIRST_PAGE,
     pdf::LAST_PAGE,
     pdf::FIND,
@@ -559,44 +563,65 @@ impl LibraryView {
                     cx,
                 );
             }
+            // #94 on the PDF tab shown, or the open paper's PDF in its tab first.
             pdf::NEXT_PAGE | pdf::PREVIOUS_PAGE | pdf::FIRST_PAGE | pdf::LAST_PAGE => {
-                self.show_pdf_tab(cx);
-                if let Some(v) = &mut self.viewer {
-                    let current = v.current_page();
-                    v.jump(match id {
-                        pdf::NEXT_PAGE => current + 1,
-                        pdf::PREVIOUS_PAGE => current.saturating_sub(1),
-                        pdf::FIRST_PAGE => 0,
-                        _ => u32::MAX,
-                    });
+                if !self.show_pdf_tab(cx) {
+                    return;
+                }
+                match (self.pdf_shown(), id) {
+                    (true, pdf::FIRST_PAGE) => self.viewer_jump_recorded(0, cx),
+                    (true, pdf::LAST_PAGE) => self.viewer_jump_recorded(u32::MAX, cx),
+                    (true, _) => self.viewer_turn(id == pdf::NEXT_PAGE, cx),
+                    // Just opened: first / last once its pages are known.
+                    (false, pdf::FIRST_PAGE | pdf::LAST_PAGE) => {
+                        if let Some((_, p)) = self.active_pdf() {
+                            let page = if id == pdf::FIRST_PAGE { 0 } else { u32::MAX };
+                            self.request_jump(p.attachment, page);
+                        }
+                    }
+                    _ => {}
                 }
             }
             pdf::FIND => {
-                if self.host.selected.is_none() {
-                    self.status("Open a PDF attachment first", true, cx);
+                if !self.show_pdf_tab(cx) {
                     return;
                 }
-                self.show_pdf_tab(cx);
                 self.focus_layout = (self.screen, self.settings.details_tab.clone());
                 self.find.open = true;
                 self.find.input.focus_handle(cx).focus(window, cx);
             }
             pdf::FIND_NEXT | pdf::FIND_PREVIOUS => self.find_step(id == pdf::FIND_NEXT, cx),
             pdf::ZOOM_IN | pdf::ZOOM_OUT | pdf::FIT_WIDTH | pdf::ROTATE => {
-                self.show_pdf_tab(cx);
-                self.viewer_command(id, cx);
+                if self.show_pdf_tab(cx) {
+                    self.viewer_command(id, cx);
+                }
             }
             pdf::HIGHLIGHT => self.highlight_selection_command(cx),
+            // #94 the PDF tab's page history, outline and Focus mode.
+            pdf::PAGE_BACK | pdf::PAGE_FORWARD => {
+                self.page_history_step(id == pdf::PAGE_FORWARD, cx)
+            }
+            pdf::TOGGLE_OUTLINE => self.toggle_outline(cx),
+            pdf::FOCUS_MODE => self.toggle_focus_mode(window, cx),
             pdf::ADD_NOTE => {
-                self.show_pdf_tab(cx);
+                if !self.show_pdf_tab(cx) {
+                    return;
+                }
                 self.focus_layout = (self.screen, self.settings.details_tab.clone());
                 self.ann.note_open = true;
                 self.ann.note.focus_handle(cx).focus(window, cx);
             }
             pdf::PLACE_NOTE => self.ann_place_selected(window, cx),
             pdf::SHOW_ANNOTATIONS => {
-                self.show(Screen::Library, window, cx);
-                self.inspector_show(crate::inspector::Section::Notes, window, cx);
+                // #94 in a PDF tab: its annotation sidebar (the Inspector's place).
+                if self.active_pdf().is_some() {
+                    self.shell.pdf.focus.exit();
+                    self.reveal_inspector(window, cx);
+                    self.shell.inspector_focus.focus(window, cx);
+                } else {
+                    self.show(Screen::Library, window, cx);
+                    self.inspector_show(crate::inspector::Section::Notes, window, cx);
+                }
             }
             pdf::FULL_TEXT => {
                 // #90 one search box for everything: it searches papers, PDF text and notes.

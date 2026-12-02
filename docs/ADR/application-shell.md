@@ -344,6 +344,8 @@ GPUI に依存しない小さなモジュールで、M6-16 がそのまま使う
 - テストが固定する規則: 重複タブの再利用と明示的な複製、Navigate の置き換えと固定タブ、上限、閉じる/再度開く、
   固定タブの順序、タブをまたぐ戻る/進む、履歴の上限と重複除去、JSON の往復（ID だけ）、同じ文献の範囲での代替、
   重複の統合、版違い・空の復元、未登録の拡張、削除済み対象の履歴、折りたたみの境界値、F6 の巡回。
+- M6-11（§22）: `Tab::view` / `TabView`、`Workspace::set_view` / `duplicate`、`shell::pdf`（`PdfView`、
+  `PageHistory`、`FocusMode`、`current_section`、`renders`）。テストは `crates/desktop/tests/object_tabs.rs`。
 
 ## 13. ワイヤーフレーム
 
@@ -732,3 +734,105 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
   1320 幅）でも右端が切れた。ラベルを消す幅を「720 + 120 × (操作数 − 3)」にした（`list_layout::compact_toolbar`）。
 - **範囲外:** Related papers の中身（M7）、添付の種類（本文 / SI）の保存、複数選択でのコレクション・タグの比較と
   一括編集、PDF タブのオブジェクトタブ化（M6-11）。
+
+## 22. M6-11（#94）Universal Object Tabs と PDF ワークスペース
+
+PDF を Inspector の第 2 タブから、オブジェクトタブ（`ObjectRef::Pdf`）の中身に移した。純粋なロジック（タブごとの
+表示状態、PDF のページ履歴、Focus mode、目次の現在の節、描画してよいタブ）は `cm_desktop::shell`（`TabView`、
+`Workspace::set_view` / `duplicate`）と `cm_desktop::shell::pdf`（テスト: `crates/desktop/tests/object_tabs.rs`）、
+GPUI 側は `native/pdf_tab_ui.rs`（PDF タブ・目次・注釈サイドバー）と `native/pdf_viewer_ui.rs`（ビューア）。
+コマンドとキーは [desktop-commands-keymap の #94](desktop-commands-keymap.md#94-pdf-tabs-page-history-and-focus-mode)。
+
+- **既に満たしていたもの:** 1 本のタブストリップ（Library / Collection / Paper / PDF / Search / Note / Settings）、
+  `ObjectRef` による識別と再利用・明示的な複製（§6.1–6.2、M6-15 / M6-16）、閉じる・再度開く・固定・⌃Tab
+  （§6.3、§7、M6-16）、順序・固定・アクティブ・履歴の保存と復元、消えた対象の代替（§6.5、§15）、一覧の選択と
+  スクロール位置の保存（§15、§20）、M7 拡張の識別子と未登録 kind の扱い（§6.1 の `ExtensionRef`、`EXTENSIONS`）。
+  M6-11 はこれらを変えず、足りなかった表示状態と PDF の中身を足した。
+- **タブごとの表示状態（§4 の表）:** `Tab::view: TabView` を足した。今は PDF タブの `PdfView { page, zoom, turns,
+  history }` だけを持つ（ページは 0 始まり、ズームは Fit width / Fit page / 整数 %、回転は 1/4 回転の数）。
+  タブを閉じて再度開く・複製する・再起動で復元するとそのタブと一緒に戻り、タブが別の対象を表示したとき
+  （Navigate、復元時の代替、起動中の削除）は捨てる。`SavedTab::view` は既定値なら書かない
+  （`skip_serializing_if`）ので、PDF の状態を持たないセッションは M6-11 より前のアプリもそのまま読める。
+  持つセッションを古いアプリが読むと `deny_unknown_fields` で既定の窓に戻る（§6.5 で許容した扱い）。
+  数値だけなので「ID だけ」の規則（§6.5）に反しない。読み込み時はページ 100,000、ズーム 25–400 %、回転 0–3 に
+  切り詰める。
+- **一覧と検索の表示状態:** 一覧・検索結果は従来どおりホストが対象（`ObjectRef`）ごとに持つ（§15。一覧は複製
+  できないので対象ごと＝タブごと）。M6-11 はそのソート（`LibrarySort`。新しい一覧は最後に選んだソート
+  `Settings::sort` から始まり、以後はタブごと）と Search タブの `SearchViewState`（条件・カーソル・展開・
+  スクロール、§18 の契約）と ↩ で実行したかどうかを `ui-session.json` の `views`（`SavedListView`、既定なら書かない）
+  に保存する。選択とスクロール位置は §15 / §20 の `selections` / `scroll` のまま。§18 が予定した `SavedTab` ではなく
+  `UiSession` に置いたのは、ホストの状態が対象ごとで、`SearchViewState` が `f32` を含み `Workspace` の `Eq` を
+  崩すため。Search タブの検索語は検索履歴（§18）と同じく入力した文字を含む例外で、ローカルだけに置き、タブを
+  閉じれば次の保存で消える（Clear Search History は開いているタブの条件を消さない）。同じスコープの Search タブを
+  複製した場合は条件を共有する（既知の制約。複製してもタブごとに別の条件にはならない）。
+- **下書き（§4、§17）:** タブは下書きを持たない。PDF タブもその文献を `show_paper` で表示し、下書きは M6-6 の
+  ストアだけにある。PDF タブ・Paper タブ・Inspector が同じ下書きを示す。
+- **PDF タブ（§2 の ⑦⑧）:** アクティブな PDF タブがあるときだけビューアを 1 つ作る。作るときはタブの `PdfView`
+  から、離れるとき（タブの切替・閉じる・ルートの表示）はビューアの状態をタブへ書き戻してビューアを捨て、ページ画像は
+  メッセージポンプで GPU から解放する（#85 の経路）。非アクティブな PDF タブは状態だけを持ち、復元しても
+  アクティブなタブ以外は描画しない（`shell::pdf::renders`）。同じ PDF の 2 つのタブは、それぞれのページで
+  切り替えるたびに描画し直す（キャッシュは共有しない。描画の上限は 1 本分のまま）。
+  - **変更の保存（PR #121 のレビュー）:** 個々の操作が保存を予約するのに頼らず、メッセージポンプが 250 ms ごとに
+    `ui-session.json` に書く内容のハッシュを最後に書いた（予約した）ものと比べ、違えば通常の 600 ms 遅延の保存を
+    予約する（`SessionFingerprint`。PDF のページ・ズーム・回転、検索語・チップ・カーソル、一覧のスクロールなど
+    保存するすべての値が対象）。終了時は遅延中の保存か未検出の変更を書き、下書きと同じく最大 180 ms 待つ。
+    一覧のソートは既定値と同じでもそのまま書く（既定値が後で変わっても、その一覧のソートは変わらない）。
+    表示されていない一覧の状態は空として書かない: アクティブな一覧・検索の状態を窓から読むのは、それが表示されて
+    いる（ルートに覆われていない）ときだけで、ルートを出すときにその状態を保持し、それ以外は保持した状態を書く。
+    保存したスクロール位置の復元中は、その位置を書く。
+  - Inspector の「Details | PDF」は Details だけになった。`ui-settings.json` に `details_tab: "PDF"` があれば
+    Details として読む（値の範囲は変えない）。Inspector の下にあった「Drop files to add papers」（§19）は
+    Attachments セクションへ移した。
+  - **PDF を開く導線は 1 つ:** Inspector の Open PDF と添付の Open、行のダブルクリック（§3.2）、検索ヒット、
+    `paper://` リンク、注釈の選択、Note タブの Show in PDF、PDF コマンド（`pdf.find` など、開いている文献の PDF）は
+    すべて `open_pdf` で、その添付の PDF タブを再利用し（§6.2）、ページ指定は PDF のページ履歴に記録する。
+    PDF がない文献は Paper タブを開き、上部に「No PDF is attached to this paper.」と Attachments セクションを開く
+    （#94）。添付の一覧がまだ届いていなければ文献を表示して、届いた時点で決める。
+  - **起動中に添付が消えた:** その文献の添付一覧に PDF タブの添付がなければ「This PDF is no longer attached」と
+    Open paper を出す。描画用のファイルが消えた・壊れた場合は従来どおりビューアの文書エラー（MissingOrCorrupt）。
+    復元時に消えていれば §6.5 のとおり同じ文献の Paper タブに置き換えて通知する。
+  - タブ名とパンくずはファイル名（「tanaka-main.pdf — 論文名」）。ファイル名はその起動中に読んだ添付一覧から
+    引くだけで、保存しない。
+- **操作の対象（§4 / §16）:** PDF タブの Action Context は、タブの文献がフォームに読み込まれてからだけ PDF を
+  持つ（読み込み中は Find / Annotate / ページ履歴などが「PDF を開いて」の理由で無効）。注釈・ノートは常にタブの
+  添付に作る（以前の `host.selected` ではない）。PDF タブの「選択」はその文献で、Cite / Open は一覧の選択に
+  作用しない。
+- **目次（outline）:** PDFium の bookmark を文書の最初の描画と一緒に読む。`RenderRequest::outline`（追加のみ、
+  ワイヤでは `#[serde(default)]`）が真のとき daemon は同じ直列 worker に `cm_pdf` の `Operation::Outline` を
+  続けて投入し、`RenderedPage::outline` に平坦化した `OutlineItem { title, depth, page }` を返す。深さ優先、
+  2,000 項目・深さ 16・題名 300 文字・訪問 10,000 回まで（壊れた PDF のループで止まる）。行き先は直接の
+  Dest か同じ文書への GoTo だけで、URI や別ファイルはページなしの項目として表示する（押せない）。読めなかった
+  場合は空の目次（「This PDF has no outline.」）になる。目次は文書ごとにその起動中だけ覚え、ページの左（幅 200）に
+  出し、現在の節（ページ以前で最後の項目）を強調する。項目のクリック・↩ はページ履歴に記録するジャンプ。
+  IPC は Render の任意フィールドの追加だけで、認可は Render と同じ（`PdfRender`）。REST の描画は目次を求めない。
+  ストレージ・マイグレーション・protocol version の変更はない。
+- **PDF のページ履歴（§6.4）:** タブごとの `PageHistory`（戻る・進む各 50 件）。記録するのはジャンプ（目次、
+  ページ欄、先頭 / 末尾ページ、vim の gg / G、検索ヒット、PDF 内検索の一致、注釈、リンク）で、‹ / › と J / K の
+  ページ送り・スクロールは記録しない。新しいジャンプで進む側は消える。⌥← / ⌥→（ページにフォーカスがあるとき）と
+  ツールバーの ← / → で辿り、⌘[ / ⌘] はアプリ全体の履歴のまま。ページ履歴はアプリ全体の履歴に入らない。
+  保存した位置への復帰（復元・タブの切替）は記録しない。
+- **Focus mode（§9）:** ⇧⌘↩ または PDF ツールバーの Focus で、そのタブのナビゲーション・目次・注釈サイドバーを
+  隠す（ツールバーとタブストリップは残し、オンの間はボタンに「Exit focus」）。保存値（`SavedPanes`、幅）は
+  変えず、保存もしない。別のタブへ移ると終わる（`FocusMode::follow`）。
+- **注釈サイドバー（⑧）:** PDF タブでは Inspector の位置（幅・開閉・ドロワー・⌥⌘B は Inspector と共通）に
+  「Annotations」を出す。中身は Inspector の Notes & annotations と同じ関数・同じ状態（`self.ann`）をこの添付に
+  限ったもので、どちらで作成・選択・Undo しても両方が同じものを示す。「Page | All」でこのページだけに絞れる
+  （未配置の注釈は常に出す）。カードを選ぶとそのページへジャンプする（ページ履歴に入る）。
+- **選択時のフローティングツールバー:** ドラッグを終えたテキスト選択の最後の文字の下に、M6-17 の
+  `contextual_actions(Group::PdfText)`（Highlight / Add note / Copy）と Cite（`citation.copy`）を Command Registry
+  から出す（`commands::item` で可否・理由・ショートカット・取り込んだ対象。実行は `run_invocation`）。ページの
+  右端で切れないよう幅 400 を確保する。PDF ツールバーの Copy はこちらへ移した（⌘C と ⑥ の Copy は従来どおり）。
+- **計測（M6-2 / M6-3）:** フレーム記録に `tab_switch` span（タブが変わる → その後に描いた最初のフレームの終わり）を
+  足し、`scripts/benchmarks/frame_timing.py` を PDF タブに合わせた（Expand の代わりに Focus mode、ページ欄の座標、
+  `--tabs` 本の PDF タブを開く `pdf_tabs_open` と ⌃Tab で全タブを巡る `tab_switch`、GUI と papersd の `ps` RSS）。
+  結果は `docs/validation/ISSUE_94.md`。
+- **M7 拡張の接続点:** 拡張は §6.1 の `ExtensionRef` と `EXTENSIONS` への kind の登録でタブになる。表示状態は
+  `TabView` に拡張ごとの任意フィールド（`#[serde(default, skip_serializing_if)]`、数値と ID だけ、上限付き）を
+  足して持たせ、`TabView::for_object` でその kind のタブにだけ残す。ツールバー操作は M6-17 の Command Registry に
+  コマンドを登録し、`Group` を足して ⑥ とフローティングツールバーに出す。Literature Matrix / Figure Board /
+  Citation Graph / AI 連携そのものは作っていない。
+- **Split View（M6-12）との契約:** `ObjectRef::Split` と復元規則（§6.1）は変えていない。Split は左右それぞれに
+  `PdfView` を持つ想定で、M6-12 が `TabView` に追加する。今のビューアは 1 本だけ描くので、Split は 2 つ目の
+  ビューアを持つ必要がある（`renders` の規則は「表示されている面だけ」に広げる）。
+- **範囲外:** Split View の中身（M6-12）、タブのドラッグでの並べ替え（M6-19）、タブストリップがアクティブな
+  タブまで自動でスクロールすること（溢れたタブは横スクロールで探す。M6-16 のまま）、M7 機能。

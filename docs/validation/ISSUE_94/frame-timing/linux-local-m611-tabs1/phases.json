@@ -1,0 +1,148 @@
+{
+  "started_unix": 1796155481.394736,
+  "phases": {
+    "startup": {
+      "start_unix": 1796155481.394736,
+      "expect": null,
+      "end_unix": 1796155496.9096391
+    },
+    "list_wheel": {
+      "start_unix": 1796155497.0746083,
+      "expect": "list_scroll",
+      "end_unix": 1796155508.377008
+    },
+    "list_keys": {
+      "start_unix": 1796155508.3770556,
+      "expect": "list_scroll",
+      "end_unix": 1796155521.2448559
+    },
+    "list_far_wheel": {
+      "start_unix": 1796155521.2448957,
+      "expect": "list_scroll",
+      "end_unix": 1796155529.5168195
+    },
+    "list_to_end": {
+      "start_unix": 1796155529.732014,
+      "expect": "list_scroll",
+      "end_unix": 1796155551.5563076
+    },
+    "list_compact": {
+      "start_unix": 1796155554.5901039,
+      "expect": "list_scroll",
+      "end_unix": 1796155563.4980683
+    },
+    "list_cards": {
+      "start_unix": 1796155565.3743908,
+      "expect": "list_scroll",
+      "end_unix": 1796155574.3634772
+    },
+    "pdf_open": {
+      "start_unix": 1796155578.8608396,
+      "expect": "pdf_first_page",
+      "input_unix": 1796155581.9042068,
+      "input_method": "return",
+      "first_page_seen": true,
+      "end_unix": 1796155584.464798
+    },
+    "page_turn_forward": {
+      "start_unix": 1796155594.0156286,
+      "expect": "page_turn",
+      "end_unix": 1796155608.8486836
+    },
+    "page_turn_back": {
+      "start_unix": 1796155609.0141218,
+      "expect": "page_turn",
+      "end_unix": 1796155623.8487651
+    },
+    "page_jump": {
+      "start_unix": 1796155623.8487966,
+      "expect": "page_turn",
+      "end_unix": 1796155641.3603666
+    },
+    "pdf_wheel": {
+      "start_unix": 1796155642.464778,
+      "expect": "pdf_scroll",
+      "end_unix": 1796155653.8024182
+    },
+    "pdf_keys": {
+      "start_unix": 1796155653.8024588,
+      "expect": "pdf_scroll",
+      "end_unix": 1796155662.1739156
+    },
+    "pdf_tabs_open": {
+      "start_unix": 1796155665.289363,
+      "expect": "pdf_first_page",
+      "opened": [
+        {
+          "input_unix": 1796155667.7069862,
+          "input_method": "return",
+          "first_page_seen": true
+        },
+        {
+          "input_unix": 1796155672.7283103,
+          "input_method": "return",
+          "first_page_seen": true
+        },
+        {
+          "input_unix": 1796155677.720244,
+          "input_method": "return",
+          "first_page_seen": true
+        },
+        {
+          "input_unix": 1796155682.7161136,
+          "input_method": "return",
+          "first_page_seen": true
+        }
+      ],
+      "end_unix": 1796155686.2847464
+    },
+    "tab_switch": {
+      "start_unix": 1796155689.4504583,
+      "expect": "tab_switch",
+      "switches": 12,
+      "end_unix": 1796155710.8157473
+    },
+    "idle": {
+      "start_unix": 1796155713.9815872,
+      "expect": null,
+      "end_unix": 1796155718.9818304
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)"
+  ],
+  "exit_code": 0,
+  "driver": "xdotool",
+  "rss": {
+    "list_idle": {
+      "t_unix": 1796155578.8607776,
+      "gui_rss_mib": 162.0625,
+      "papersd_rss_mib": 17.09765625,
+      "total_rss_mib": null
+    },
+    "one_pdf_tab": {
+      "t_unix": 1796155589.6305943,
+      "gui_rss_mib": 179.29296875,
+      "papersd_rss_mib": 28.51171875,
+      "total_rss_mib": null
+    },
+    "one_pdf_tab_paged": {
+      "t_unix": 1796155665.289328,
+      "gui_rss_mib": 245.19921875,
+      "papersd_rss_mib": 29.00390625,
+      "total_rss_mib": null
+    },
+    "pdf_tabs_open": {
+      "t_unix": 1796155689.4504194,
+      "gui_rss_mib": 222.8046875,
+      "papersd_rss_mib": 29.01171875,
+      "total_rss_mib": null
+    },
+    "after_tab_switches": {
+      "t_unix": 1796155713.9815464,
+      "gui_rss_mib": 223.14453125,
+      "papersd_rss_mib": 29.01953125,
+      "total_rss_mib": null
+    }
+  }
+}

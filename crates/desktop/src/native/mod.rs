@@ -26,6 +26,7 @@ mod list_view_ui;
 mod menu_ui;
 mod palette_ui;
 mod pdf_export_ui;
+mod pdf_tab_ui;
 mod pdf_ui;
 mod pdf_viewer_ui;
 mod search_ui;
@@ -118,6 +119,9 @@ actions!(
         ShowCompact,
         ShowCards,
         AddPapers,
+        PdfPageBack,
+        PdfPageForward,
+        PdfFocusMode,
     ]
 );
 enum Event {
@@ -257,7 +261,7 @@ struct LibraryView {
     find: search_ui::FindState,
     pdf_export: pdf_export_ui::PdfExportState,
     /// Page to show once the viewer for that attachment is ready (from the Notes list).
-    pending_jump: Option<(AttachmentId, u32)>,
+    pending_jump: Option<crate::shell::pdf::PendingJump>,
     viewer_focus: FocusHandle,
     page_input: Entity<TextInput>,
     /// #26 API & Integrations screen.
@@ -547,6 +551,7 @@ impl LibraryView {
         view.shell_call(shell_ui::ShellOp::LoadSession);
         // #89 the unsaved drafts from the private ui-drafts.json (reads only).
         view.start_drafts(cx);
+        view.start_session_flush(cx);
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()
@@ -575,6 +580,7 @@ impl LibraryView {
                         if view.toasts.expire(view.now_ms()) {
                             cx.notify();
                         }
+                        view.session_tick();
                         view.save_session_if_due();
                         view.search_tick(cx);
                         view.save_drafts_if_due();
@@ -794,7 +800,7 @@ impl LibraryView {
                     if !self.park_draft(cx) {
                         // A Paper tab waiting for this paper shows it once the edits are
                         // saved or discarded.
-                        if *self.shell.active() == crate::shell::ObjectRef::Paper(p.id) {
+                        if crate::shell::loads::form_paper(self.shell.active()) == Some(p.id) {
                             self.shell.loads.block(p.id);
                         }
                         self.status(
@@ -854,6 +860,10 @@ impl LibraryView {
                             .open(crate::inspector::Section::Notes);
                         self.inspector.pending_scroll = Some(crate::inspector::Section::Notes);
                     }
+                    // #94 the Inspector's PDF view is the PDF tab now.
+                    if self.settings.details_tab == "PDF" {
+                        self.settings.details_tab = "Info".into();
+                    }
                     self.library.query.sort = self.settings.sort;
                     self.reload(cx);
                     if let Some(warning) = loaded.warning {
@@ -888,6 +898,8 @@ impl LibraryView {
                     if let Some(p) = &self.editor {
                         self.host.set(p.id, a);
                     }
+                    // #94 the PDF tab's document is the chosen attachment; a pending Open PDF.
+                    self.pdf_attachments_loaded(cx);
                     self.continue_open(cx);
                 }
                 Ok(_) => (),
@@ -1241,9 +1253,11 @@ impl LibraryView {
             // #107 outside the metadata fields, Tab / ⇧Tab move between the controls of
             // the context toolbar (as ←/→ do) and of the Inspector (its tabs, the PDF
             // viewer's controls and pages), so both are operable from the keyboard.
+            // #94 likewise the PDF tab: its toolbar, outline rows, pages and sidebar.
             if self.shell.toolbar_focus.contains_focused(window, cx)
                 || self.shell.inspector_focus.contains_focused(window, cx)
                 || self.inspector.full_focus.contains_focused(window, cx)
+                || self.active_pdf().is_some()
             {
                 if back {
                     window.focus_prev(cx);
@@ -1617,6 +1631,7 @@ impl Render for LibraryView {
         activate_theme(&self.settings, window);
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
+        self.focus_opened_pdf(window, cx);
         self.inspector_guard_focus(window, cx);
         self.focus_draft_dialog(window, cx);
         self.focus_add_dialog(window, cx);
@@ -1732,6 +1747,16 @@ impl Render for LibraryView {
             }))
             .on_action(cx.listener(|this, _: &ShowCards, w, cx| {
                 this.run_command(crate::commands::view_ids::CARDS, w, cx)
+            }))
+            // #94 the PDF tab (⌥← / ⌥→ are bound in the pages' context and bubble here).
+            .on_action(cx.listener(|this, _: &PdfPageBack, w, cx| {
+                this.run_command(crate::commands::pdf_ids::PAGE_BACK, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PdfPageForward, w, cx| {
+                this.run_command(crate::commands::pdf_ids::PAGE_FORWARD, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PdfFocusMode, w, cx| {
+                this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
             }))
             .child(self.header(window, cx))
             .child(body)
@@ -1863,6 +1888,9 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::ShowCompact => KeyBinding::new(k, ShowCompact, c),
                 Bound::ShowCards => KeyBinding::new(k, ShowCards, c),
                 Bound::AddPapers => KeyBinding::new(k, AddPapers, c),
+                Bound::PdfPageBack => KeyBinding::new(k, PdfPageBack, c),
+                Bound::PdfPageForward => KeyBinding::new(k, PdfPageForward, c),
+                Bound::PdfFocusMode => KeyBinding::new(k, PdfFocusMode, c),
             }
         })
         .collect()

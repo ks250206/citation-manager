@@ -1,5 +1,8 @@
-//! #17 PDF viewer in the Details › PDF slot: continuous pages, zoom/fit/rotate, page jump,
-//! bounded render cache with cancellation, and character-based text selection.
+//! #17 PDF viewer: continuous pages, zoom/fit/rotate, page jump, bounded render cache with
+//! cancellation, and character-based text selection. #94 (M6-11) it draws in the active PDF
+//! tab (it was the Inspector's PDF view before): one viewer for the active PDF tab only, built
+//! from that tab's saved view (page, zoom, rotation, page history) and saved back into the tab
+//! when the tab is left, so inactive PDF tabs keep state and no pages.
 use super::annotations_ui::page_of;
 use super::*;
 use crate::annotations::{MARKER_H, MARKER_W, is_marker, marker_origin, placement, quads_of};
@@ -17,9 +20,21 @@ use std::collections::BTreeMap;
 const MAX_IN_FLIGHT: usize = 3;
 /// Pointer travel (px) above which a press is a drag, not a click.
 const CLICK_SLOP: f32 = 3.0;
+/// #94 room kept for the floating selection toolbar (four labelled buttons) so it is never
+/// cut off at the right edge of the pages.
+const FLOAT_TOOLBAR_WIDTH: f32 = 400.0;
 
 pub(super) struct Viewer {
     attachment: AttachmentId,
+    /// #94 the PDF tab this viewer draws (two tabs on one PDF have one viewer each in turn).
+    tab: crate::shell::TabId,
+    /// #94 the tab's own page history (Back / Forward inside the document).
+    history: crate::shell::pdf::PageHistory,
+    /// #94 the tab's saved page, applied once the page count is known (not a history step).
+    restore_page: Option<u32>,
+    /// #94 the render that also asks for the document outline (one per document and session;
+    /// asked again if that render is cancelled or fails).
+    outline_key: Option<RenderKey>,
     page_count: Option<u32>,
     /// Crop box and the page's own rotation, from the first render of each page.
     geometry: HashMap<u32, (Rect, Rotation)>,
@@ -54,9 +69,23 @@ pub(super) struct Viewer {
 }
 
 impl Viewer {
-    fn new(attachment: AttachmentId) -> Self {
+    fn new(
+        attachment: AttachmentId,
+        tab: crate::shell::TabId,
+        view: crate::shell::pdf::PdfView,
+    ) -> Self {
+        use crate::shell::pdf::PdfZoom;
+        let mode = match view.zoom {
+            PdfZoom::FitWidth => ZoomMode::FitWidth,
+            PdfZoom::FitPage => ZoomMode::FitPage,
+            PdfZoom::Percent(_) => ZoomMode::Scale(view.zoom.scale().unwrap_or(1.0)),
+        };
         Self {
             attachment,
+            tab,
+            history: view.history,
+            restore_page: (view.page > 0).then_some(view.page),
+            outline_key: None,
             page_count: None,
             geometry: HashMap::new(),
             chars: HashMap::new(),
@@ -64,8 +93,8 @@ impl Viewer {
             has_text: HashMap::new(),
             failures: HashMap::new(),
             document_failure: None,
-            mode: ZoomMode::FitWidth,
-            turns: 0,
+            mode,
+            turns: view.turns % 4,
             cache: RenderCache::default(),
             in_flight: HashMap::new(),
             busy: BusyBackoff::default(),
@@ -186,6 +215,59 @@ impl Viewer {
     pub(super) fn attachment_id(&self) -> AttachmentId {
         self.attachment
     }
+    /// #94 (PR #121 review) the page history has a page on each side (for availability).
+    pub(super) fn history_sides(&self) -> (bool, bool) {
+        (self.history.can_go_back(), self.history.can_go_forward())
+    }
+    pub(super) fn tab_id(&self) -> crate::shell::TabId {
+        self.tab
+    }
+    /// #94 what the tab keeps while it is not shown. A saved page that was not applied yet
+    /// (the document had not loaded) is kept as it was, never replaced by page 1.
+    pub(super) fn view(&self) -> crate::shell::pdf::PdfView {
+        use crate::shell::pdf::{PdfView, PdfZoom};
+        PdfView {
+            page: self.shown_page(),
+            zoom: match self.mode {
+                ZoomMode::FitWidth => PdfZoom::FitWidth,
+                ZoomMode::FitPage => PdfZoom::FitPage,
+                ZoomMode::Scale(s) => PdfZoom::from_scale(s),
+            },
+            turns: self.turns,
+            history: self.history.clone(),
+        }
+    }
+    /// #94 a jump that Back can undo (outline, page field, first / last page, hits, find,
+    /// annotations, links). Paging and scrolling use `jump` / `scroll_by` and are not steps.
+    pub(super) fn jump_recorded(&mut self, page: u32) {
+        let from = self.shown_page();
+        let target = self.clamp_page(page);
+        self.history.record(from, target);
+        self.jump(target);
+    }
+    /// #94 Back (or Forward) in this tab's page history; `false` when there is nothing.
+    pub(super) fn history_step(&mut self, forward: bool) -> bool {
+        let visible = self.current_page();
+        let page = self
+            .history
+            .step_from(forward, &mut self.restore_page, visible);
+        // Not laid out yet: `jump` defers the page like a restored one.
+        page.inspect(|&page| self.jump(page)).is_some()
+    }
+    /// #94 (PR #121 review) Next / Previous Page (toolbar, keys, vim J / K, palette): from the
+    /// page shown, deferred too while the pages are not laid out; not a history step.
+    pub(super) fn turn(&mut self, forward: bool) {
+        self.jump(crate::shell::pdf::turn_target(self.shown_page(), forward));
+    }
+    /// The page count once the first page's geometry is known too: the saved / deferred page
+    /// is applied then (see `viewer_panel`); until then page moves replace it.
+    fn laid_out(&self) -> Option<u32> {
+        self.page_count.filter(|_| self.geometry.contains_key(&0))
+    }
+    fn clamp_page(&self, page: u32) -> u32 {
+        self.page_count
+            .map_or(page, |count| page.min(count.saturating_sub(1)))
+    }
     /// #107 the selected text as the Action Context sees it (first / last character).
     pub(super) fn text_span(&self) -> Option<crate::commands::TextSpan> {
         let (start, end) = pdf_viewer::ordered(self.anchor?, self.head?);
@@ -199,11 +281,16 @@ impl Viewer {
         self.scroll
             .set_offset(point(offset.x, px((f32::from(offset.y) - dy).min(0.0))));
     }
-    /// Jump to a page (clamped to the document).
+    /// Jump to a page (clamped to the document). Every page move goes through here: before
+    /// the pages are laid out, or while a deferred page waits, it replaces the deferred page
+    /// (PR #121 review: it used to be lost to the saved page).
     pub(super) fn jump(&mut self, page: u32) {
-        self.scroll_to_page(page);
-        let target = page.min(self.page_count.unwrap_or(1).saturating_sub(1));
-        crate::frame_timing::begin(crate::frame_timing::Span::PageTurn, Some(target));
+        let page = self.clamp_page(page);
+        let count = self.page_count;
+        if let Some(target) = crate::shell::pdf::move_page(&mut self.restore_page, count, page) {
+            self.scroll_to_page(target);
+            crate::frame_timing::begin(crate::frame_timing::Span::PageTurn, Some(target));
+        }
     }
     fn scroll_to_page(&mut self, page: u32) {
         let page = page.min(self.page_count.unwrap_or(1).saturating_sub(1));
@@ -216,6 +303,12 @@ impl Viewer {
     /// Page label PDFium reported for a rendered page, if any.
     pub(super) fn page_label(&self, page: u32) -> Option<String> {
         self.labels.get(&page).cloned().flatten()
+    }
+    /// #94 (PR #121 review) the page the tab shows for anything that names it (links, notes,
+    /// the page counter, the sidebar filter): the saved page while it is not laid out yet, else
+    /// the page in view. `current_page` alone reads 0 before the first render.
+    pub(super) fn shown_page(&self) -> u32 {
+        self.restore_page.unwrap_or_else(|| self.current_page())
     }
     pub(super) fn current_page(&self) -> u32 {
         let (_, h) = self.pane();
@@ -271,16 +364,22 @@ fn page_canvas(page: &PageImage<Arc<RenderImage>>, width: f32, height: f32) -> A
 }
 
 impl LibraryView {
-    /// Keep the viewer in step with the attachment chosen in the PDF host.
-    fn sync_viewer(&mut self) {
-        let wanted = self
-            .host
-            .selected
-            .filter(|_| self.editor.is_some() && self.settings.details_tab == "PDF");
+    /// #94 keep the viewer in step with the active tab: a viewer for the active PDF tab
+    /// (built from the tab's saved view), none otherwise. The viewer that goes saves its view
+    /// into its tab and gives its page images back (their textures are released from the
+    /// message pump), so inactive PDF tabs hold state only.
+    pub(super) fn sync_viewer(&mut self) {
+        let wanted = self.active_pdf();
         match (&mut self.viewer, wanted) {
-            (Some(v), Some(id)) if v.attachment == id => {}
+            (Some(v), Some((tab, pdf))) if v.tab == tab && v.attachment == pdf.attachment => {}
             (viewer, wanted) => {
-                if self.find.attachment.is_some() && self.find.attachment != wanted {
+                let wanted_attachment = wanted.map(|(_, pdf)| pdf.attachment);
+                let wanted_tab = wanted.map(|(tab, _)| tab);
+                // PR #121 review: a find belongs to its tab, not to every tab on the document.
+                if self.find.attachment.is_some()
+                    && (self.find.attachment != wanted_attachment || self.find.tab != wanted_tab)
+                {
+                    self.find.tab = None;
                     self.find.generation += 1;
                     self.find.query.clear();
                     self.find.pages.clear();
@@ -289,29 +388,63 @@ impl LibraryView {
                     self.find.attachment = None;
                     self.find.loaded_only = false;
                 }
-                if self.pending_jump.is_some_and(|(a, _)| Some(a) != wanted) {
-                    self.pending_jump = None;
-                }
+                // PR #121 review: a jump for a tab that is not the one shown now goes into that
+                // tab's saved view (after the viewer that goes has saved its own, below).
+                let parked = self
+                    .pending_jump
+                    .filter(|j| Some(j.tab) != wanted_tab)
+                    .inspect(|_| self.pending_jump = None);
                 if let Some(mut old) = viewer.take() {
                     old.cancel_all();
+                    // The tab keeps where it was (only if it still shows that PDF).
+                    let view = old.view();
+                    if let Some(t) = self.shell.workspace.tab(old.tab)
+                        && t.object.kind() == crate::shell::Kind::Pdf
+                    {
+                        let mut tab_view = t.view.clone();
+                        tab_view.pdf = Some(view);
+                        let _ = self.shell.workspace.set_view(old.tab, tab_view);
+                    }
                     self.retired_images
                         .extend(old.cache.drain().into_iter().map(PageImage::into_image));
                 }
-                *viewer = wanted.map(Viewer::new);
+                if let Some(jump) = parked
+                    && let Some(t) = self.shell.workspace.tab(jump.tab)
+                    && matches!(&t.object, crate::shell::ObjectRef::Pdf(p) if p.attachment == jump.attachment)
+                {
+                    let mut tab_view = t.view.clone();
+                    tab_view
+                        .pdf
+                        .get_or_insert_with(Default::default)
+                        .jump(jump.page);
+                    let _ = self.shell.workspace.set_view(jump.tab, tab_view);
+                }
+                *viewer = wanted.map(|(tab, pdf)| {
+                    let view = self
+                        .shell
+                        .workspace
+                        .tab(tab)
+                        .and_then(|t| t.view.pdf.clone())
+                        .unwrap_or_default();
+                    Viewer::new(pdf.attachment, tab, view)
+                });
                 if viewer.is_some() {
                     crate::frame_timing::begin(crate::frame_timing::Span::PdfFirstPage, None);
-                    // #106 reading a paper's PDF is opening it: it goes to Recents.
-                    if let Some(paper) = self.editor.as_ref().map(|p| p.id)
-                        && self
-                            .shell
-                            .recents
-                            .record(&crate::shell::ObjectRef::Paper(paper))
-                    {
-                        self.remember_names();
-                        self.session_changed();
-                    }
                 }
             }
+        }
+    }
+    /// #94 save the active PDF tab's view into the tab now (before a session save or a tab
+    /// change), without dropping the viewer.
+    pub(super) fn capture_pdf_view(&mut self) {
+        let Some(v) = &self.viewer else { return };
+        let (tab, view) = (v.tab, v.view());
+        if let Some(t) = self.shell.workspace.tab(tab)
+            && t.object.kind() == crate::shell::Kind::Pdf
+        {
+            let mut tab_view = t.view.clone();
+            tab_view.pdf = Some(view);
+            let _ = self.shell.workspace.set_view(tab, tab_view);
         }
     }
     /// Runs from the message pump, outside any window update: frees the CPU pixels of pages
@@ -329,6 +462,10 @@ impl LibraryView {
     /// Request the visible pages (± prefetch) that are not cached at the current zoom and
     /// cancel renders that scrolled out of range.
     fn schedule_renders(&mut self) {
+        let need_outline = self
+            .viewer
+            .as_ref()
+            .is_some_and(|v| !self.shell.pdf.outlines.contains_key(&v.attachment));
         let Some(v) = &mut self.viewer else { return };
         if v.document_failure.is_some() {
             return;
@@ -373,6 +510,10 @@ impl LibraryView {
             }
             keep
         });
+        // #94 the outline request went with a render that is no longer in flight: ask again.
+        if v.outline_key.is_some_and(|k| !v.in_flight.contains_key(&k)) {
+            v.outline_key = None;
+        }
         for key in wanted {
             if v.in_flight.len() >= MAX_IN_FLIGHT {
                 break;
@@ -387,11 +528,14 @@ impl LibraryView {
             let sender = self.sender.clone();
             v.serial += 1;
             let serial = v.serial;
+            // #94 the first render of a document also reads its outline.
+            let outline = need_outline && v.outline_key.is_none();
             let request = RenderRequest {
                 attachment: key.attachment,
                 page: key.page,
                 zoom: key.zoom_milli as f32 / 1000.0,
                 cancel: cancel.clone(),
+                outline,
             };
             let sent = self.client.pdf(
                 PdfRequest::Render(request),
@@ -406,6 +550,9 @@ impl LibraryView {
             );
             if sent.is_ok() {
                 v.in_flight.insert(key, (serial, cancel));
+                if outline {
+                    v.outline_key = Some(key);
+                }
             }
         }
     }
@@ -425,6 +572,31 @@ impl LibraryView {
             return;
         }
         v.in_flight.remove(&key);
+        let outline_reply = v.outline_key == Some(key);
+        if outline_reply {
+            v.outline_key = None;
+        }
+        // #94 the outline that came with this page (kept per document for this session).
+        if let Ok(PdfReply::Page(Ok(page))) = &result
+            && let Some(items) = &page.outline
+        {
+            let rows = items
+                .iter()
+                .map(|i| crate::shell::pdf::OutlineRow {
+                    title: if i.title.is_empty() {
+                        "(untitled)".into()
+                    } else {
+                        i.title.clone()
+                    },
+                    depth: i.depth,
+                    page: i.page,
+                })
+                .collect();
+            self.shell.pdf.outlines.insert(key.attachment, rows);
+        }
+        let Some(v) = &mut self.viewer else {
+            return;
+        };
         match result {
             Ok(PdfReply::Page(Ok(page))) => {
                 v.page_count = Some(page.page_count.max(1));
@@ -490,29 +662,39 @@ impl LibraryView {
     }
     fn viewer_zoom(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            let page = v.current_page();
+            // A deferred page stays deferred (applied with the new scale once laid out).
+            let page = v.restore_page.is_none().then(|| v.current_page());
             v.mode = mode;
             v.reset_attempts();
             v.scale = layout_scale(mode, v.page_points(0), v.pane(), v.scale);
-            v.scroll_to_page(page);
+            if let Some(page) = page {
+                v.scroll_to_page(page);
+            }
         }
         cx.notify();
     }
     fn viewer_rotate(&mut self, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            let page = v.current_page();
+            let page = v.restore_page.is_none().then(|| v.current_page());
             v.turns = (v.turns + 1) % 4;
             v.reset_attempts();
             // Bitmaps are rotated client-side; drop them so pages re-render rotated.
             self.retired_images
                 .extend(v.cache.drain().into_iter().map(PageImage::into_image));
-            v.scroll_to_page(page);
+            if let Some(page) = page {
+                v.scroll_to_page(page);
+            }
         }
         cx.notify();
     }
-    pub(super) fn viewer_jump(&mut self, page: u32, cx: &mut Context<Self>) {
+    /// Next / Previous Page from the toolbar, the keys and the palette (see `Viewer::turn`).
+    pub(super) fn viewer_turn(&mut self, forward: bool, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            v.jump(page);
+            v.turn(forward);
+            if v.restore_page.is_some() {
+                // The deferred page is what a tab left now keeps.
+                self.session_changed();
+            }
         }
         cx.notify();
     }
@@ -532,8 +714,9 @@ impl LibraryView {
     fn page_input_submitted(&mut self, cx: &mut Context<Self>) {
         let text = self.page_input.read(cx).content.trim().to_owned();
         match text.parse::<u32>() {
+            // #94 a typed page is a jump Back can undo.
             Ok(n) if n >= 1 => {
-                self.viewer_jump(n - 1, cx);
+                self.viewer_jump_recorded(n - 1, cx);
                 self.page_input
                     .update(cx, |f, cx| f.set_text(String::new(), cx));
             }
@@ -554,6 +737,7 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.sync_viewer();
+        let mut jumped = false;
         if let Some(v) = &mut self.viewer {
             v.device_scale = window.scale_factor();
             let pane = v.pane();
@@ -561,21 +745,47 @@ impl LibraryView {
                 v.measured = pane;
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
+            // #94 the tab's saved page first (not a history step), once the document's page
+            // count and first page are known; then a requested jump (a hit, a find match, an
+            // annotation, a link), which Back can undo.
+            if v.laid_out().is_some()
+                && let Some(page) = v.restore_page
+            {
+                v.scroll_to_page(page);
+                v.restore_page = None;
+                cx.on_next_frame(window, |_, _, cx| cx.notify());
+            }
+            if let Some(jump) = self.pending_jump
+                && jump.applies_to(v.tab, v.attachment)
+                && v.page_count.is_some()
+            {
+                v.jump_recorded(jump.page);
+                self.pending_jump = None;
+                jumped = true;
+                // The page counter and toolbar were computed from the old offset; repaint once.
+                cx.on_next_frame(window, |_, _, cx| cx.notify());
+            }
+        }
+        if jumped {
+            self.session_changed();
         }
         self.schedule_renders();
-        let Some((has_selection, current_page, attachment)) = self.viewer.as_ref().map(|v| {
-            (
-                v.anchor.zip(v.head).is_some(),
-                v.current_page(),
-                v.attachment,
-            )
-        }) else {
+        let Some((has_selection, current_page, attachment)) = self
+            .viewer
+            .as_ref()
+            .map(|v| (v.anchor.zip(v.head).is_some(), v.shown_page(), v.attachment))
+        else {
             return div()
                 .p_3()
                 .child(hint("Select an attachment above to view it."))
                 .into_any_element();
         };
         let annotation_bars = self.annotation_bars(has_selection, current_page, attachment, cx);
+        // #94 the outline beside the pages and the toolbar that floats at a text selection.
+        let outline = self.outline_panel(attachment, current_page, cx);
+        let floating = has_selection.then(|| self.floating_toolbar(cx));
+        let focus = self.focus_mode();
+        let outline_open = self.shell.pdf.outline_open;
         let marks_src: Vec<cm_protocol::annotations::Annotation> =
             self.ann.for_attachment(attachment).cloned().collect();
         let selected_ann = self.ann.selected;
@@ -595,20 +805,29 @@ impl LibraryView {
         };
         let count = v.page_count;
         let scale = v.scale;
-        let current = v.current_page();
+        let current = v.shown_page();
         let zoom = render_zoom(scale, v.device_scale);
         let layout = v.layout();
         let (pane_w, _) = v.pane();
         let selection = v.anchor.zip(v.head);
-        if let Some((attachment, page)) = self.pending_jump
-            && attachment == v.attachment
-            && v.page_count.is_some()
-        {
-            v.scroll_to_page(page);
-            self.pending_jump = None;
-            // The page counter and toolbar were computed from the old offset; repaint once.
-            cx.on_next_frame(window, |_, _, cx| cx.notify());
-        }
+        // #94 the tab's page history and the workspace toggles.
+        let (can_back, can_forward) = (v.history.can_go_back(), v.history.can_go_forward());
+        let back_to = v.history.back_pages().next();
+        let forward_to = v.history.forward_pages().next();
+        let dragging = v.dragging;
+        // #94 where the floating annotation toolbar goes: under the selection's last
+        // character (display space of the page canvas), once the drag has ended.
+        let float_at = selection.filter(|_| !dragging).and_then(|(a, b)| {
+            let (_, end) = pdf_viewer::ordered(a, b);
+            let (crop, r) = v.geometry.get(&end.page)?;
+            let vp = pdf_viewer::viewport(*crop, rotate(*r, v.turns), scale)?;
+            let c = v.chars.get(&end.page)?.get(end.index)?;
+            let q = vp.quad_to_display(c.quad).bounds();
+            let (top, _) = *layout.get(end.page as usize)?;
+            let width = v.page_points(end.page).map_or(0.0, |(w, _)| w * scale);
+            let left = ((pane_w - width) / 2.0).max(0.0);
+            Some((left + q.left, top + q.bottom.max(q.top) + 6.0))
+        });
         let toolbar = div()
             .flex()
             .flex_wrap()
@@ -625,9 +844,7 @@ impl LibraryView {
                     .enabled(current > 0)
                     .tip(Tip::command(crate::commands::pdf_ids::PREVIOUS_PAGE))
                     .build()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.viewer_jump(current.saturating_sub(1), cx)
-                    })),
+                    .on_click(cx.listener(move |this, _, _, cx| this.viewer_turn(false, cx))),
             )
             .child(div().w(px(56.)).child(self.page_input.clone()))
             .child(hint(format!(
@@ -641,7 +858,7 @@ impl LibraryView {
                     .enabled(count.is_some_and(|c| current + 1 < c))
                     .tip(Tip::command(crate::commands::pdf_ids::NEXT_PAGE))
                     .build()
-                    .on_click(cx.listener(move |this, _, _, cx| this.viewer_jump(current + 1, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.viewer_turn(true, cx))),
             )
             .child(
                 Button::icon_only("pdf-zoom-out", Icon::Minus, "Zoom out")
@@ -686,18 +903,79 @@ impl LibraryView {
                     .build()
                     .on_click(cx.listener(|this, _, _, cx| this.viewer_rotate(cx))),
             )
+            .child(toolbar_separator())
+            // #94 this tab's page history (⌥← / ⌥→), distinct from ⌘[ / ⌘].
             .child(
-                Button::new("pdf-copy", "Copy")
-                    .enabled(selection.is_some())
-                    .tip(Tip::command(crate::commands::pdf_ids::COPY_SELECTION))
+                Button::icon_only("pdf-page-back", Icon::ArrowLeft, "Previous location in PDF")
+                    .enabled(can_back)
+                    .tip(match back_to {
+                        Some(p) => Tip::command(crate::commands::pdf_ids::PAGE_BACK)
+                            .describe(format!("Back to page {}", p + 1)),
+                        None => Tip::command(crate::commands::pdf_ids::PAGE_BACK),
+                    })
                     .build()
                     .on_click(cx.listener(|this, _, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
+                        this.run_command(crate::commands::pdf_ids::PAGE_BACK, w, cx)
                     })),
             )
+            .child(
+                Button::icon_only("pdf-page-forward", Icon::ArrowRight, "Next location in PDF")
+                    .enabled(can_forward)
+                    .tip(match forward_to {
+                        Some(p) => Tip::command(crate::commands::pdf_ids::PAGE_FORWARD)
+                            .describe(format!("Forward to page {}", p + 1)),
+                        None => Tip::command(crate::commands::pdf_ids::PAGE_FORWARD),
+                    })
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::PAGE_FORWARD, w, cx)
+                    })),
+            )
+            .child(
+                Button::icon_only("pdf-outline-toggle", Icon::PanelLeft, "Outline")
+                    .ghost()
+                    .toggle(outline_open && !focus)
+                    .enabled(!focus)
+                    .tip(Tip::command(crate::commands::pdf_ids::TOGGLE_OUTLINE))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::TOGGLE_OUTLINE, w, cx)
+                    })),
+            )
+            .child(
+                // Labelled while on: the way out stays visible with every other pane hidden.
+                Button::new("pdf-focus-mode", if focus { "Exit focus" } else { "" })
+                    .icon(if focus {
+                        Icon::Minimize
+                    } else {
+                        Icon::Maximize
+                    })
+                    .aria_label(if focus {
+                        "Exit focus mode"
+                    } else {
+                        "Focus mode"
+                    })
+                    .toggle(focus)
+                    .tip(Tip::command(crate::commands::pdf_ids::FOCUS_MODE))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
+                    })),
+            )
+            .when(!focus, |el| {
+                el.child(
+                    Button::icon_only("pdf-sidebar-toggle", Icon::PanelRight, "Annotations")
+                        .ghost()
+                        .tip(Tip::command(crate::commands::shell_ids::TOGGLE_INSPECTOR))
+                        .build()
+                        .on_click(cx.listener(|this, _, w, cx| this.toggle_inspector(w, cx))),
+                )
+            })
+            // #94 Copy moved to the toolbar that floats at a text selection (and ⌘C / the
+            // context toolbar's Copy), which leaves room for Save PDF… on one row.
             .child(super::pdf_export_ui::save_pdf_button(
                 &self.pdf_export,
-                self.host.selected,
+                Some(attachment),
                 cx,
             ));
 
@@ -942,110 +1220,189 @@ impl LibraryView {
             .children(annotation_bars)
             .children(find_bar)
             .child(
-                div()
-                    .id("pdf-pages")
-                    .on_action(cx.listener(|this, _: &AnnotationUndo, _, cx| this.ann_undo(cx)))
-                    .on_action(cx.listener(|this, _: &AnnotationRedo, _, cx| this.ann_redo(cx)))
-                    .key_context("PdfViewer")
-                    .on_key_down(cx.listener(Self::viewer_key))
-                    .track_focus(&self.viewer_focus)
-                    .on_action(cx.listener(|this, _: &CopySelection, w, cx| {
-                        this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
-                    }))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_scroll()
-                    .track_scroll(&v.scroll)
-                    .bg(rgb(tok().pdf_canvas))
-                    .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                            this.viewer_focus.focus(window, cx);
-                            // Text selection always starts here; whether this was a click on
-                            // a highlight/note is decided on mouse-up.
-                            if let Some(v) = &mut this.viewer {
-                                let caret = v.caret_at(event.position);
-                                v.anchor = caret;
-                                v.head = caret;
-                                v.dragging = caret.is_some();
-                                v.press = Some(event.position);
-                                v.dragged = false;
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                        let Some(v) = &mut this.viewer else { return };
-                        if let Some(press) = v.press
-                            && event.dragging()
-                        {
-                            let (dx, dy) = (
-                                f32::from(event.position.x - press.x),
-                                f32::from(event.position.y - press.y),
-                            );
-                            if dx.abs() > CLICK_SLOP || dy.abs() > CLICK_SLOP {
-                                v.dragged = true;
-                            }
-                        }
-                        if v.dragging
-                            && event.dragging()
-                            && let Some(caret) = v.caret_at(event.position)
-                            && v.head != Some(caret)
-                        {
-                            v.head = Some(caret);
-                            cx.notify();
-                        }
-                    }))
-                    .on_mouse_up_out(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseUpEvent, _, _| {
-                            if let Some(v) = &mut this.viewer {
-                                v.dragging = false;
-                                v.press = None;
-                            }
-                        }),
-                    )
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &MouseUpEvent, _, cx| {
-                            let mut clicked = None;
-                            if let Some(v) = &mut this.viewer {
-                                v.dragging = false;
-                                let press = v.press.take();
-                                let click = !v.dragged && v.anchor == v.head;
-                                if click {
-                                    // A click without a drag clears the text selection...
-                                    v.anchor = None;
-                                    v.head = None;
-                                    // ...and selects the topmost highlight/note under it.
-                                    if !event.modifiers.shift {
-                                        clicked = press.and_then(|p| {
-                                            v.annotation_at(
-                                                this.ann.for_attachment(v.attachment),
-                                                p,
-                                            )
-                                        });
-                                    }
+                div().flex_1().min_h_0().flex().children(outline).child(
+                    div()
+                        .id("pdf-pages")
+                        .on_action(cx.listener(|this, _: &AnnotationUndo, _, cx| this.ann_undo(cx)))
+                        .on_action(cx.listener(|this, _: &AnnotationRedo, _, cx| this.ann_redo(cx)))
+                        .key_context("PdfViewer")
+                        .on_key_down(cx.listener(Self::viewer_key))
+                        .track_focus(&self.viewer_focus)
+                        .on_action(cx.listener(|this, _: &CopySelection, w, cx| {
+                            this.run_command(crate::commands::pdf_ids::COPY_SELECTION, w, cx)
+                        }))
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_scroll()
+                        .track_scroll(&v.scroll)
+                        .bg(rgb(tok().pdf_canvas))
+                        .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                                this.viewer_focus.focus(window, cx);
+                                // Text selection always starts here; whether this was a click on
+                                // a highlight/note is decided on mouse-up.
+                                if let Some(v) = &mut this.viewer {
+                                    let caret = v.caret_at(event.position);
+                                    v.anchor = caret;
+                                    v.head = caret;
+                                    v.dragging = caret.is_some();
+                                    v.press = Some(event.position);
+                                    v.dragged = false;
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                            let Some(v) = &mut this.viewer else { return };
+                            if let Some(press) = v.press
+                                && event.dragging()
+                            {
+                                let (dx, dy) = (
+                                    f32::from(event.position.x - press.x),
+                                    f32::from(event.position.y - press.y),
+                                );
+                                if dx.abs() > CLICK_SLOP || dy.abs() > CLICK_SLOP {
+                                    v.dragged = true;
                                 }
                             }
-                            if clicked.is_some() {
-                                this.ann_select(clicked, cx);
+                            if v.dragging
+                                && event.dragging()
+                                && let Some(caret) = v.caret_at(event.position)
+                                && v.head != Some(caret)
+                            {
+                                v.head = Some(caret);
+                                cx.notify();
                             }
-                            cx.notify();
-                        }),
-                    )
-                    .child(
-                        div()
-                            .relative()
-                            .w(px(canvas_width))
-                            .h(px(total_height))
-                            .children(pages),
-                    ),
+                        }))
+                        .on_mouse_up_out(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseUpEvent, _, _| {
+                                if let Some(v) = &mut this.viewer {
+                                    v.dragging = false;
+                                    v.press = None;
+                                }
+                            }),
+                        )
+                        .on_mouse_up(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseUpEvent, _, cx| {
+                                let mut clicked = None;
+                                if let Some(v) = &mut this.viewer {
+                                    v.dragging = false;
+                                    let press = v.press.take();
+                                    let click = !v.dragged && v.anchor == v.head;
+                                    if click {
+                                        // A click without a drag clears the text selection...
+                                        v.anchor = None;
+                                        v.head = None;
+                                        // ...and selects the topmost highlight/note under it.
+                                        if !event.modifiers.shift {
+                                            clicked = press.and_then(|p| {
+                                                v.annotation_at(
+                                                    this.ann.for_attachment(v.attachment),
+                                                    p,
+                                                )
+                                            });
+                                        }
+                                    }
+                                }
+                                if clicked.is_some() {
+                                    this.ann_select(clicked, cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .child(
+                            div()
+                                .relative()
+                                .w(px(canvas_width))
+                                .h(px(total_height))
+                                .children(pages)
+                                .when_some(float_at.zip(floating), |el, ((x, y), bar)| {
+                                    el.child(
+                                        bar.absolute()
+                                            .left(px(x
+                                                .min(canvas_width - FLOAT_TOOLBAR_WIDTH)
+                                                .max(4.)))
+                                            .top(px(y)),
+                                    )
+                                }),
+                        ),
+                ),
             )
             .into_any_element()
     }
+    /// #94 the floating annotation toolbar at a text selection: the M6-17 actions for
+    /// selected text (Highlight, Add note, Copy) and Cite, from the Command Registry with
+    /// their availability, captured target and shortcut (same as the context toolbar).
+    fn floating_toolbar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        use crate::commands::{self, Group, contextual_actions};
+        let action = self.action_context();
+        let hints = self.key_hints();
+        let context = self.command_context(&action);
+        let mut items: Vec<commands::ActionItem> = contextual_actions(Group::PdfText)
+            .iter()
+            .map(|a| commands::item(&self.registry, &hints, &context, a.command, Some(a.label)))
+            .collect();
+        items.push(commands::item(
+            &self.registry,
+            &hints,
+            &context,
+            crate::commands::ids::COPY,
+            Some("Cite"),
+        ));
+        div()
+            .id("pdf-float-toolbar")
+            .flex()
+            .items_center()
+            .gap_1()
+            .p_1()
+            .rounded(px(RADIUS.md))
+            .bg(rgb(tok().surface))
+            .border_1()
+            .border_color(rgb(tok().border))
+            .shadow(shadow_of(theme::Elevation::Floating))
+            .role(Role::Toolbar)
+            .aria_label("Selection actions")
+            // A press here is not the start of a new text selection.
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(items.into_iter().enumerate().map(|(i, item)| {
+                let reason = match item.availability {
+                    commands::Availability::Disabled(reason) => Some(reason),
+                    commands::Availability::Enabled => None,
+                };
+                let tip = match reason {
+                    Some(reason) => Tip::command(item.id).describe(reason.text()),
+                    None => Tip::command(item.id),
+                };
+                let mut button = Button::new(("pdf-float", i), item.label)
+                    .enabled(item.enabled())
+                    .reason(reason.is_some())
+                    .tip(tip);
+                if let Some(icon) = item.icon {
+                    button = button.icon(icon);
+                }
+                let id = item.id;
+                let invocation = item.invocation;
+                button.build().flex_none().on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        match (invocation.clone(), reason) {
+                            (Some(invocation), _) => this.run_invocation(invocation, window, cx),
+                            (None, Some(reason)) => this.refuse(id, reason, cx),
+                            (None, None) => {}
+                        }
+                        cx.notify();
+                    },
+                ))
+            }))
+    }
     fn highlight_selection(&mut self, cx: &mut Context<Self>) {
+        // PR #121 review: the highlight would join the loaded paper's list, not this PDF's.
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
+        }
         let color = self.ann.color;
         let Some(v) = &mut self.viewer else { return };
         let annotations = v.selection_annotations(color);
@@ -1068,6 +1425,8 @@ impl LibraryView {
         attachment: AttachmentId,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
+        // PR #121 review: annotation writes wait for the PDF tab's paper to load.
+        let writable = self.pdf_tab_writable();
         let mut bars = vec![
             div()
                 .flex()
@@ -1088,14 +1447,13 @@ impl LibraryView {
                     },
                 ))
                 .child(
-                    primary_button("pdf-highlight", "Highlight", has_selection).on_click(
-                        cx.listener(|this, _, w, cx| {
+                    primary_button("pdf-highlight", "Highlight", has_selection && writable)
+                        .on_click(cx.listener(|this, _, w, cx| {
                             this.run_command(crate::commands::pdf_ids::HIGHLIGHT, w, cx)
-                        }),
-                    ),
+                        })),
                 )
                 .child(
-                    icon_button("pdf-note", Icon::Plus, "Note", true).on_click(cx.listener(
+                    icon_button("pdf-note", Icon::Plus, "Note", writable).on_click(cx.listener(
                         |this, _, window, cx| {
                             this.ann.note_open = !this.ann.note_open;
                             if this.ann.note_open {
@@ -1108,14 +1466,14 @@ impl LibraryView {
                 .child(div().flex_1())
                 .child(
                     Button::icon_only("pdf-undo", Icon::Undo, "Undo annotation change")
-                        .enabled(self.ann_can_undo())
+                        .enabled(self.ann_can_undo() && self.pdf_tab_writable())
                         .tip(Tip::text("Undo annotation change").action(Bound::AnnotationUndo))
                         .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_undo(cx))),
                 )
                 .child(
                     Button::icon_only("pdf-redo", Icon::Redo, "Redo annotation change")
-                        .enabled(self.ann_can_redo())
+                        .enabled(self.ann_can_redo() && self.pdf_tab_writable())
                         .tip(Tip::text("Redo annotation change").action(Bound::AnnotationRedo))
                         .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_redo(cx))),
@@ -1257,10 +1615,48 @@ impl LibraryView {
                     })),
             )
     }
-    pub(super) fn show_pdf_tab(&mut self, cx: &mut Context<Self>) {
-        if self.settings.details_tab != "PDF" {
-            self.settings.details_tab = "PDF".into();
-            self.persist(cx);
+    /// #94 make sure a PDF tab is shown for a PDF command: the active one, else the open
+    /// paper's chosen (or first) PDF in its tab. `false` (with the reason in the status bar)
+    /// when there is no PDF to show.
+    pub(super) fn show_pdf_tab(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.active_pdf().is_some() {
+            return true;
+        }
+        let paper = self.editor.as_ref().map(|p| p.id);
+        // Only the open paper's own attachments (never a list left from another paper).
+        let attachment = if paper.is_some() && self.host.paper == paper {
+            self.host
+                .selected
+                .or_else(|| self.host.attachments.first().map(|(a, _)| a.id))
+        } else {
+            None
+        };
+        match (paper, attachment) {
+            (Some(paper), Some(attachment)) => {
+                self.open_pdf(
+                    crate::shell::PdfRef { paper, attachment },
+                    None,
+                    crate::shell::OpenMode::Reuse,
+                    cx,
+                );
+                self.active_pdf().is_some()
+            }
+            (Some(_), None) if self.host.paper != paper || self.busy(Lane::Attachments) => {
+                self.status(
+                    "The paper's attachments are still loading; try again",
+                    false,
+                    cx,
+                );
+                false
+            }
+            (Some(_), None) => {
+                self.status("No PDF is attached to this paper", true, cx);
+                false
+            }
+            (None, _) => {
+                self.status("Open a PDF attachment first", true, cx);
+                false
+            }
         }
     }
     pub(super) fn highlight_selection_command(&mut self, cx: &mut Context<Self>) {

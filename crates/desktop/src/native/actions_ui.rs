@@ -17,6 +17,8 @@ impl LibraryView {
         let browsing = self.shell.browsing();
         let papers = match self.shell.active() {
             ObjectRef::Paper(p) if self.shell.route.is_none() => vec![*p],
+            // #94 a PDF tab acts on its paper (Cite, Open) whatever the list selects.
+            ObjectRef::Pdf(pdf) if self.shell.route.is_none() => vec![pdf.paper],
             _ if browsing => {
                 let selected = self.library.selected_in_order();
                 if selected.is_empty() {
@@ -31,16 +33,33 @@ impl LibraryView {
             Scope::Collection(c) if browsing => Some(c),
             _ => None,
         };
+        // #94 the PDF tab shown, once its paper is the one loaded (annotations and notes go to
+        // that paper's list; while it loads, PDF actions are unavailable rather than aimed at
+        // the paper shown before).
         let pdf = self
             .viewer
             .as_ref()
-            .zip(open_paper)
-            .map(|(viewer, paper)| OpenPdf {
-                paper,
-                attachment: viewer.attachment_id(),
+            .zip(self.active_pdf())
+            .filter(|(viewer, (_, pdf))| {
+                // Highlight, Add note, Find, Annotate: only once the tab's paper is loaded
+                // (PR #121 review); Copy Link and Cite take the tab's paper directly.
+                self.pdf_shown()
+                    && viewer.attachment_id() == pdf.attachment
+                    && open_paper == Some(pdf.paper)
+                    && self.pdf_tab_writable()
+            })
+            .map(|(viewer, (_, pdf))| OpenPdf {
+                paper: pdf.paper,
+                attachment: pdf.attachment,
                 text: viewer.text_span(),
             });
         let (drafts, conflicts) = self.draft_facts(&papers);
+        // #94 Previous / Next Location only with a page on that side (PR #121 review).
+        let (page_back, page_forward) = self
+            .viewer
+            .as_ref()
+            .filter(|_| pdf.is_some())
+            .map_or((false, false), |v| v.history_sides());
         ActionContext {
             focus: self.action_focus,
             drafts,
@@ -50,6 +69,8 @@ impl LibraryView {
             collection,
             pdf,
             trash: browsing && self.library.query.filter.visibility == PaperVisibility::Deleted,
+            page_back,
+            page_forward,
         }
     }
     /// The facts every availability check reads, with `action` as the Action Context.
@@ -68,7 +89,7 @@ impl LibraryView {
     /// through (the Inspector or tree container itself) does not count: F6 from the list
     /// to the toolbar must not turn the toolbar into the tree's.
     pub(super) fn update_action_focus(&mut self, window: &Window, cx: &App) {
-        let pdf_shown = self.viewer.is_some() && self.settings.details_tab == "PDF";
+        let pdf_shown = self.pdf_shown();
         let focused = window.focused(cx);
         let inside = |handle: &FocusHandle| {
             handle.contains_focused(window, cx) && focused.as_ref() != Some(handle)
@@ -132,7 +153,7 @@ impl LibraryView {
         match action.group() {
             Group::Pdf => Some(format!(
                 "PDF · page {}",
-                self.viewer.as_ref().map_or(1, |v| v.current_page() + 1)
+                self.viewer.as_ref().map_or(1, |v| v.shown_page() + 1)
             )),
             Group::PdfText => Some("PDF · text selected".into()),
             Group::Collection => action.collection.and_then(|id| {

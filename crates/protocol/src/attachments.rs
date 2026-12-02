@@ -169,6 +169,23 @@ pub struct RenderRequest {
     pub page: u32,
     pub zoom: f32,
     pub cancel: Cancellation,
+    /// #94 also read the document's outline (bookmarks) for `RenderedPage::outline`. The
+    /// viewer asks once per document; every other render leaves it off.
+    pub outline: bool,
+}
+/// #94 bounds of an outline read for the viewer: entries (in document order), nesting depth
+/// and title length (Unicode scalars). Longer outlines are cut, not refused.
+pub const MAX_OUTLINE_ITEMS: usize = 2000;
+pub const MAX_OUTLINE_DEPTH: u8 = 16;
+pub const MAX_OUTLINE_TITLE: usize = 300;
+/// #94 one outline (bookmark) entry, flattened in document order (depth-first): the title as
+/// the PDF gives it, its nesting depth (0 = top level) and the zero-based page it points to
+/// in the same document (`None`: no destination, or one in another file or on a URI).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OutlineItem {
+    pub title: String,
+    pub depth: u8,
+    pub page: Option<u32>,
 }
 impl RenderRequest {
     pub fn valid(&self) -> bool {
@@ -201,6 +218,10 @@ pub struct RenderedPage {
     /// False for image-only/scanned pages: viewing works, selection does not.
     pub has_text: bool,
     pub chars: Vec<PageChar>,
+    /// #94 the document's outline when the request asked for it (`RenderRequest::outline`);
+    /// an empty list is a document without one. Absent from replies that did not ask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Vec<OutlineItem>>,
 }
 /// Why a page could not be shown. Bibliographic data is unaffected in every case.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

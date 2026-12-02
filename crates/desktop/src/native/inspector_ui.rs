@@ -269,13 +269,13 @@ impl LibraryView {
         self.session_changed();
         cx.notify();
     }
-    /// Show a PDF of `paper` in the Inspector's PDF view: `attachment`, or the one chosen
-    /// under Attachments, or the first. Refused when another paper is shown now.
+    /// #94 Open PDF: `attachment` (or the one chosen under Attachments, or the first) of
+    /// `paper` in its PDF tab; a paper without a PDF opens its Paper tab, which says so.
+    /// Refused when another paper is shown now (the target the action captured).
     pub(super) fn inspector_open_pdf(
         &mut self,
         paper: PaperId,
         attachment: Option<AttachmentId>,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.editor.as_ref().map(|p| p.id) != Some(paper) {
@@ -285,28 +285,13 @@ impl LibraryView {
                 cx,
             );
         }
-        if self.host.paper != Some(paper) {
-            return self.status("Attachments are still loading; try again", false, cx);
-        }
         let chosen = attachment
-            .or(self.host.selected)
+            .or(self
+                .host
+                .selected
+                .filter(|_| self.host.paper == Some(paper)))
             .filter(|id| self.host.attachments.iter().any(|(a, _)| a.id == *id));
-        let Some(chosen) = chosen.or_else(|| self.host.attachments.first().map(|(a, _)| a.id))
-        else {
-            return self.status(
-                "No PDF is attached to this paper (Attachments › Attach PDF…)",
-                true,
-                cx,
-            );
-        };
-        self.host.selected = Some(chosen);
-        self.show_pdf_tab(cx);
-        if self.shell.browsing() {
-            self.reveal_inspector(window, cx);
-        }
-        self.focus_layout = (self.screen, self.settings.details_tab.clone());
-        self.viewer_focus.focus(window, cx);
-        cx.notify();
+        self.open_paper_pdf(paper, chosen, cx);
     }
     /// The Inspector's commands (`commands::inspector`), from `dispatch`.
     pub(super) fn inspector_command(
@@ -319,7 +304,7 @@ impl LibraryView {
         match id {
             ins::OPEN_PDF => {
                 if let [paper] = target.papers().as_slice() {
-                    self.inspector_open_pdf(*paper, None, window, cx);
+                    self.inspector_open_pdf(*paper, None, cx);
                 }
             }
             ins::EXPAND_ALL | ins::COLLAPSE_ALL => {
@@ -701,7 +686,7 @@ impl LibraryView {
                 } else {
                     "…".into()
                 }),
-                |this, cx| div().px_3().child(this.notes_tab(cx)).into_any_element(),
+                |this, cx| div().px_3().child(this.notes_tab(None, cx)).into_any_element(),
                 cx,
             ))
             .child(self.inspector_section(
@@ -1176,19 +1161,12 @@ impl LibraryView {
                                     Button::new(("ins-open-attachment", index), "Open")
                                         .tip(
                                             Tip::text(format!("Open {}", a.original_name))
-                                                .describe(
-                                                    "Show this PDF in the Inspector's PDF view",
-                                                ),
+                                                .describe("Read this PDF in its own tab"),
                                         )
                                         .build()
                                         .flex_none()
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.inspector_open_pdf(
-                                                paper,
-                                                Some(attachment),
-                                                window,
-                                                cx,
-                                            )
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.inspector_open_pdf(paper, Some(attachment), cx)
                                         })),
                                 )
                         }),
@@ -1230,6 +1208,25 @@ impl LibraryView {
                                         cx,
                                     );
                                 }
+                            })),
+                    )
+                    // #92 / #94 the "add papers" drop target that sat under the Inspector's
+                    // former PDF view: dropped files open Add Papers.
+                    .child(
+                        div()
+                            .id("ins-register-drop")
+                            .flex_1()
+                            .min_w(px(120.))
+                            .flex()
+                            .items_center()
+                            .px_2()
+                            .py(px(3.))
+                            .rounded(px(RADIUS.md))
+                            .bg(rgb(tok().success_bg))
+                            .text_size(px(dims().font_caption))
+                            .child("Drop files to add papers")
+                            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                                this.add_open_with_paths(paths.paths().to_vec(), window, cx);
                             })),
                     ),
             )
