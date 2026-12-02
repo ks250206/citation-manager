@@ -85,6 +85,18 @@ impl LibraryView {
             }
         }
     }
+    /// PR #121 review: a page jump for the active PDF tab showing `attachment` (nothing when
+    /// another tab or document is shown); it belongs to that tab only.
+    pub(super) fn request_jump(&mut self, attachment: AttachmentId, page: u32) {
+        self.pending_jump = self
+            .active_pdf()
+            .filter(|(_, pdf)| pdf.attachment == attachment)
+            .map(|(tab, _)| crate::shell::pdf::PendingJump {
+                tab,
+                attachment,
+                page,
+            });
+    }
     /// Focus mode is on for the tab shown now.
     pub(super) fn focus_mode(&self) -> bool {
         self.active_pdf()
@@ -103,7 +115,7 @@ impl LibraryView {
         self.shell_open(ObjectRef::Pdf(pdf), mode, cx);
         if self.active_pdf().is_some_and(|(_, p)| p == pdf) {
             if let Some(page) = page {
-                self.pending_jump = Some((pdf.attachment, page));
+                self.request_jump(pdf.attachment, page);
             }
             self.shell.pdf.focus_viewer = true;
         }

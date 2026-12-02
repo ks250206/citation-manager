@@ -585,7 +585,7 @@ impl LibraryView {
                     (false, pdf::FIRST_PAGE | pdf::LAST_PAGE) => {
                         if let Some((_, p)) = self.active_pdf() {
                             let page = if id == pdf::FIRST_PAGE { 0 } else { u32::MAX };
-                            self.pending_jump = Some((p.attachment, page));
+                            self.request_jump(p.attachment, page);
                         }
                     }
                     _ => {}

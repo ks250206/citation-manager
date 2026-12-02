@@ -681,3 +681,37 @@ fn a_pdf_tab_names_its_own_paper_and_writes_only_once_that_paper_is_loaded() {
         Some(tab)
     );
 }
+
+#[test]
+fn a_pending_jump_belongs_to_the_tab_that_asked_even_on_a_duplicate() {
+    // PR #121 review: tab A asks for p. 30 (a link, an annotation, a hit); the user switches
+    // to B, a duplicate on the same PDF, before A's pages load. B keeps its own page; the jump
+    // goes into A's saved view, as a step of A's page history.
+    use cm_desktop::shell::pdf::PendingJump;
+    let mut w = Workspace::default();
+    let a = w.open(ObjectRef::Pdf(pdf(1, 1)), OpenMode::Reuse).unwrap();
+    w.set_view(a, at_page(3)).unwrap();
+    let b = w.duplicate(a).unwrap();
+    w.set_view(b, at_page(12)).unwrap();
+    let jump = PendingJump {
+        tab: a,
+        attachment: pdf(1, 1).attachment,
+        page: 29,
+    };
+    assert!(jump.applies_to(a, pdf(1, 1).attachment));
+    assert!(
+        !jump.applies_to(b, pdf(1, 1).attachment),
+        "never the duplicate"
+    );
+    assert!(!jump.applies_to(a, pdf(1, 2).attachment));
+    // Parked into A's view when A is not shown.
+    let mut view = w.tab(a).unwrap().view.pdf.clone().unwrap();
+    view.jump(jump.page);
+    w.set_view(a, TabView { pdf: Some(view) }).unwrap();
+    let a_view = w.tab(a).unwrap().view.pdf.clone().unwrap();
+    assert_eq!(a_view.page, 29);
+    assert_eq!(a_view.history.back_pages().collect::<Vec<_>>(), [3]);
+    let b_view = w.tab(b).unwrap().view.pdf.clone().unwrap();
+    assert_eq!(b_view.page, 12);
+    assert!(b_view.history.is_empty());
+}

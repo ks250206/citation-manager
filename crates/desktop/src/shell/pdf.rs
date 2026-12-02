@@ -155,9 +155,34 @@ impl PdfView {
             history: self.history.sanitized(),
         }
     }
+    /// A jump while the tab is not drawn (PR #121 review: a pending jump of a tab that was
+    /// left before its pages loaded): the page it shows next, a step of its page history.
+    pub fn jump(&mut self, page: u32) {
+        let to = page.min(MAX_SAVED_PAGE);
+        self.history.record(self.page, to);
+        self.page = to;
+    }
     /// The default view (first page, fit width) is not worth writing.
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+}
+
+/// A page jump waiting for its PDF's pages (a hit, a link, an annotation, a find match,
+/// first / last page right after opening). It belongs to the tab that asked (PR #121 review):
+/// another tab on the same attachment — a duplicate — never takes it; if its own tab is left
+/// before the pages load, the jump goes into that tab's saved view instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PendingJump {
+    pub tab: TabId,
+    pub attachment: cm_protocol::domain::AttachmentId,
+    pub page: u32,
+}
+
+impl PendingJump {
+    /// Whether the viewer of `tab` showing `attachment` takes this jump.
+    pub fn applies_to(&self, tab: TabId, attachment: cm_protocol::domain::AttachmentId) -> bool {
+        self.tab == tab && self.attachment == attachment
     }
 }
 

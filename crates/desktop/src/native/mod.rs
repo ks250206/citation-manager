@@ -261,7 +261,7 @@ struct LibraryView {
     find: search_ui::FindState,
     pdf_export: pdf_export_ui::PdfExportState,
     /// Page to show once the viewer for that attachment is ready (from the Notes list).
-    pending_jump: Option<(AttachmentId, u32)>,
+    pending_jump: Option<crate::shell::pdf::PendingJump>,
     viewer_focus: FocusHandle,
     page_input: Entity<TextInput>,
     /// #26 API & Integrations screen.

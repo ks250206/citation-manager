@@ -303,6 +303,34 @@ Discard edits the same selection enabled every action and the sidebar loaded (48
 selected text is also disabled while the paper loads (it needs the PDF Action Context); the refusal
 reads "Open a PDF first", the existing reason text, not a loading-specific one.
 
+### Pending jumps and finds belong to their tab (PR #121 review, sixth round)
+
+A page jump waiting for a PDF's pages was keyed by attachment only, so with two tabs on one PDF a
+jump asked for in tab A (a link, an annotation, a hit) and still pending when the user switched to
+the duplicate B was applied to B and recorded in B's page history. Now a jump is a
+`shell::pdf::PendingJump` with the requesting tab: only that tab's viewer takes it, and if that tab
+is left before its pages load the jump is written into its saved view (`PdfView::jump`, a step of
+its page history), so it is still there when the user comes back. Every place that asks for a jump
+goes through `request_jump` (the active PDF tab on that attachment, else nothing): open by link /
+annotation / hit, first / last page right after opening, find results and find next / previous.
+
+Audit of other per-attachment state: the PDF find (query, matches, current match) was also shared by
+duplicate tabs and its first-match jump could land in B — it now records the tab it was started in;
+switching to another tab (a duplicate included) resets it, and its jumps go only to that tab.
+Search-hit / link opens waiting for attachments are cancelled by any navigation (unchanged). Saved
+page, zoom, rotation and page history are per tab (`TabView`); the restore target lives in each tab's
+own viewer. The outline is per document on purpose (same for both tabs). The selected annotation is
+per paper (both tabs' sidebars show the same selection, a list selection, not a position). The
+"focus the pages" flag after an open only moves keyboard focus. Test:
+`a_pending_jump_belongs_to_the_tab_that_asked_even_on_a_duplicate`.
+
+In the app (fixed build): garnet tab A at p. 1, Duplicate Tab B moved to p. 2 (49, top). From the
+Library tab with the garnet paper selected, the palette's "Open paper:// Link" for p. 5 was run and
+Ctrl+Tab sent in the same xdotool call: B still showed 2 / 6 (49, middle); back on A it showed 5 / 6
+with page Back enabled (49, bottom); saved views A `page: 4, back: [0]`, B `page: 1`. Whether the jump
+was applied in A before the switch or parked into A's view depends on timing and was not
+distinguished; the pre-fix behaviour was not re-run in the app (the unit test covers the rule).
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI

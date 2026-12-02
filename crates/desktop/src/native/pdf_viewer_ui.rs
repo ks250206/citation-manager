@@ -369,7 +369,12 @@ impl LibraryView {
             (Some(v), Some((tab, pdf))) if v.tab == tab && v.attachment == pdf.attachment => {}
             (viewer, wanted) => {
                 let wanted_attachment = wanted.map(|(_, pdf)| pdf.attachment);
-                if self.find.attachment.is_some() && self.find.attachment != wanted_attachment {
+                let wanted_tab = wanted.map(|(tab, _)| tab);
+                // PR #121 review: a find belongs to its tab, not to every tab on the document.
+                if self.find.attachment.is_some()
+                    && (self.find.attachment != wanted_attachment || self.find.tab != wanted_tab)
+                {
+                    self.find.tab = None;
                     self.find.generation += 1;
                     self.find.query.clear();
                     self.find.pages.clear();
@@ -378,12 +383,12 @@ impl LibraryView {
                     self.find.attachment = None;
                     self.find.loaded_only = false;
                 }
-                if self
+                // PR #121 review: a jump for a tab that is not the one shown now goes into that
+                // tab's saved view (after the viewer that goes has saved its own, below).
+                let parked = self
                     .pending_jump
-                    .is_some_and(|(a, _)| Some(a) != wanted_attachment)
-                {
-                    self.pending_jump = None;
-                }
+                    .filter(|j| Some(j.tab) != wanted_tab)
+                    .inspect(|_| self.pending_jump = None);
                 if let Some(mut old) = viewer.take() {
                     old.cancel_all();
                     // The tab keeps where it was (only if it still shows that PDF).
@@ -397,6 +402,17 @@ impl LibraryView {
                     }
                     self.retired_images
                         .extend(old.cache.drain().into_iter().map(PageImage::into_image));
+                }
+                if let Some(jump) = parked
+                    && let Some(t) = self.shell.workspace.tab(jump.tab)
+                    && matches!(&t.object, crate::shell::ObjectRef::Pdf(p) if p.attachment == jump.attachment)
+                {
+                    let mut tab_view = t.view.clone();
+                    tab_view
+                        .pdf
+                        .get_or_insert_with(Default::default)
+                        .jump(jump.page);
+                    let _ = self.shell.workspace.set_view(jump.tab, tab_view);
                 }
                 *viewer = wanted.map(|(tab, pdf)| {
                     let view = self
@@ -725,11 +741,11 @@ impl LibraryView {
                 v.restore_page = None;
                 cx.on_next_frame(window, |_, _, cx| cx.notify());
             }
-            if let Some((attachment, page)) = self.pending_jump
-                && attachment == v.attachment
+            if let Some(jump) = self.pending_jump
+                && jump.applies_to(v.tab, v.attachment)
                 && v.page_count.is_some()
             {
-                v.jump_recorded(page);
+                v.jump_recorded(jump.page);
                 self.pending_jump = None;
                 jumped = true;
                 // The page counter and toolbar were computed from the old offset; repaint once.
