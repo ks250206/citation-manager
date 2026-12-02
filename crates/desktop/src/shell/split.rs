@@ -135,6 +135,17 @@ impl Tab {
             None => vec![],
         }
     }
+    /// #95 (PR #122 review) what this tab shows, for deciding whether a workspace change
+    /// re-enters the content: the tab, its object and its focused side. A change of the
+    /// focused side alone (a PDF put into the other side of an unchanged split, Swap sides)
+    /// is a change of what is shown: the form must follow the focused side's paper.
+    pub fn shown_key(&self) -> ShownKey {
+        ShownKey {
+            tab: self.id,
+            object: self.object.clone(),
+            focus: self.focused_pane().map(|(side, _)| side),
+        }
+    }
     /// The object whose paper the form (details, annotations, undo) loads for this tab: the
     /// focused pane's PDF for a split (so writes reach that pane's paper only), else the tab's
     /// own object. Used wherever a single object decides "the paper of this tab".
@@ -144,6 +155,14 @@ impl Tab {
             (object, _) => object.clone(),
         }
     }
+}
+
+/// See [`Tab::shown_key`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownKey {
+    pub tab: TabId,
+    pub object: ObjectRef,
+    pub focus: Option<Side>,
 }
 
 /// #95 which open PDF tab "Split View" pairs the active PDF tab with: the most recently shown

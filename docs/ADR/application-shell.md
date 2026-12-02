@@ -932,7 +932,10 @@ M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desk
   （`viewer_current`）、その側の保留ジャンプと検索も捨てて、新しい保存表示から作り直す。自分の表示の保存
   （`set_view` / `update_split`）とフォーカスの移動では世代は変わらない。フォーカスの移動は毎回、離れる側の
   ために要求した文献の読み込み（`PaperLoads::navigated`）と、添付一覧待ちのヒット・リンクの続き
-  （`find_search.open`）を無効にしてから、新しい側に読み込みが要るかを決める。
+  （`find_search.open`）を無効にしてから、新しい側に読み込みが要るかを決める。フォーカスされた側の変更は、
+  側の切替（`focus_split_side`）でも、Split の識別子が変わらない操作（同じ PDF を「Show in Right Side」で
+  入れ直す、Swap sides）でも、すべて一つの `reconcile_focused_paper` で終わる。`shell_go` はタブ・対象に加えて
+  フォーカスされた側（`Tab::shown_key`）の変化でも `enter_active` を呼ぶ。
 - **M6-19（#109）への接続点:** `Workspace::set_split_side(tab, side, pdf, view)`（純粋。指定した側をその PDF と
   表示に置き換え、もう片側は保ち、その側にフォーカス。Split 以外は `TabError::NotSplit`）と、それを呼ぶ
   `LibraryView::place_in_split(source_tab, side)`（`source_tab` が PDF タブのときだけ、その位置の表示で入れる）。

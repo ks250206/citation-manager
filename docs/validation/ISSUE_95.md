@@ -242,6 +242,20 @@ Reading:
    runs). Not reproduced in the app: in this 9-paper library every paper is on the list page, so focusing a side
    sets the form synchronously and no load is in flight.
 
+3. **A change of the focused side alone (round 2).** "Show in Right Side of Split View" with B's own PDF tab, on
+   a split A (left, focused) | B, moved the focus to B without changing the split's object, so `shell_go` (which
+   compared only the active tab and object) skipped `enter_active`: the right side was focused while the form,
+   annotations and undo stayed on A, and B's annotation actions stayed disabled. Structural fix: `shell_go` now
+   compares `Tab::shown_key` (tab, object *and focused side*), so any workspace change of the focused side
+   re-enters; and both entry points — `enter_active` (PDF and Split tabs) and `focus_split_side` — end in one
+   routine, `reconcile_focused_paper`, which invalidates the pending load, a waiting Open PDF and a waiting hit /
+   link unconditionally and then shows the focused side's paper and attachment. The paths that change the focused
+   side are therefore all covered: `focus_split_side` (click, ⌥⌘O, Other side, a side's controls, `open_pdf`),
+   and through `shell_go` Swap sides, Close split and `set_split_side` (hook / tab menu). Test:
+   `a_change_of_the_focused_side_alone_is_a_change_of_what_is_shown`. In the app: the tab menu of tanaka-main's
+   own PDF tab on "garnet.pdf | tanaka-main.pdf" (r2-04) → the right side is focused, the sidebar lists tanaka's
+   annotations, and a selection there has Highlight / Add note / Copy enabled (r2-05).
+
 Self-review for the same two classes across the split code: the parked find and the per-side selection live in
 the viewer and go with a rebuilt viewer; scroll-sync positions are reset whenever viewers are rebuilt; the
 outline, attachment lists (`attached`) and annotation lists (`notes`) are keyed by document / paper, not by slot;

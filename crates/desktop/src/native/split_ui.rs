@@ -172,7 +172,7 @@ impl LibraryView {
     /// panes show different papers the form loads the newly focused pane's paper; until it
     /// has, annotation writes are refused (`pdf_tab_writable`), as in a PDF tab.
     pub(super) fn focus_split_side(&mut self, side: Side, cx: &mut Context<Self>) {
-        let Some((tab, left, right, view)) = self.shown_split() else {
+        let Some((tab, _, _, view)) = self.shown_split() else {
             return;
         };
         if view.focus == side {
@@ -187,32 +187,9 @@ impl LibraryView {
         }
         self.capture_pdf_view();
         let _ = self.shell.workspace.update_split(tab, |s| s.focus = side);
-        // Pending work belongs to the pane that asked: a jump stays with its pane (parked into
-        // its view if it is not taken there); an Open PDF or a search hit / link waiting for
-        // attachments is dropped (as on any navigation, `enter_active`).
-        self.shell.pdf.pending_open = None;
-        self.find_search.open = None;
-        // PR #122 review: a paper load asked for the pane that loses the focus is no longer
-        // wanted, even when the form still holds the newly focused pane's paper (focus moved
-        // to B, whose load started, and back to A before it arrived): its reply must not
-        // replace the form. Invalidated first, unconditionally; the newly focused pane then
-        // starts its own load if it needs one.
-        self.shell.loads.navigated();
         self.sync_viewer();
         self.unpark_find(cx);
-        let pdf = if side == Side::Left { left } else { right };
-        if self.editor.as_ref().map(|p| p.id) != Some(pdf.paper) {
-            self.show_paper(pdf.paper, cx);
-        }
-        if self.host.paper == Some(pdf.paper)
-            && self
-                .host
-                .attachments
-                .iter()
-                .any(|(a, _)| a.id == pdf.attachment)
-        {
-            self.host.selected = Some(pdf.attachment);
-        }
+        self.reconcile_focused_paper(cx);
         self.action_focus = crate::commands::Focus::Pdf;
         self.session_changed();
         cx.notify();
@@ -232,6 +209,34 @@ impl LibraryView {
     pub(super) fn focus_other_side(&mut self, cx: &mut Context<Self>) {
         if let Some((_, _, _, view)) = self.shown_split() {
             self.focus_split_side(view.focus.other(), cx);
+        }
+    }
+    /// #95 (PR #122 review) the one routine every change of the focused pane ends in — a
+    /// focus move inside a split (`focus_split_side`) and every workspace change that alters
+    /// `Tab::shown_key` (another tab, another object, or only another focused side: Swap
+    /// sides, Close split, a PDF put into a side; `shell_go` → `enter_active`). Work started
+    /// for the pane that was focused is invalidated first and unconditionally — the paper
+    /// load (`PaperLoads::navigated`), an Open PDF or a hit / link waiting for attachments —
+    /// then the form shows the focused pane's paper (loaded if needed; until then annotation
+    /// writes are refused, `pdf_tab_writable`) and its attachment is the chosen one.
+    pub(super) fn reconcile_focused_paper(&mut self, cx: &mut Context<Self>) {
+        self.shell.loads.navigated();
+        self.shell.pdf.pending_open = None;
+        self.find_search.open = None;
+        let Some((_, pdf)) = self.shell.workspace.active().focused_pane() else {
+            return;
+        };
+        if self.editor.as_ref().map(|p| p.id) != Some(pdf.paper) {
+            self.show_paper(pdf.paper, cx);
+        }
+        if self.host.paper == Some(pdf.paper)
+            && self
+                .host
+                .attachments
+                .iter()
+                .any(|(a, _)| a.id == pdf.attachment)
+        {
+            self.host.selected = Some(pdf.attachment);
         }
     }
     /// `pdf.split_other_pane` (⌥⌘O): the other pane, with the keyboard on its pages.

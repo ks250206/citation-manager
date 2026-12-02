@@ -886,3 +886,48 @@ fn a_paper_load_for_the_side_that_lost_the_focus_is_never_applied() {
     loads.request(a);
     assert!(loads.accept(Some(a)));
 }
+
+#[test]
+fn a_change_of_the_focused_side_alone_is_a_change_of_what_is_shown() {
+    // PR #122 review round 2: A (left, focused) | B (right). "Show in Right Side" with B's own
+    // PDF tab keeps the split's object but moves the focus to B: the host re-enters the
+    // content (form, loads) on any change of `shown_key`, not only of tab or object.
+    let (a, b) = (pdf(1, 1), pdf(2, 2));
+    let mut w = Workspace::default();
+    let id = w.open_split(a, b, split_of(at(0), at(3))).unwrap();
+    let key = |w: &Workspace| w.active().shown_key();
+    let start = key(&w);
+    assert_eq!(start.focus, Some(Side::Left));
+    w.set_split_side(id, Side::Right, b, at(6)).unwrap();
+    let placed = key(&w);
+    assert_eq!(
+        placed.object, start.object,
+        "the split's identity is unchanged"
+    );
+    assert_eq!(placed.focus, Some(Side::Right));
+    assert_ne!(placed, start);
+    assert_eq!(
+        cm_desktop::shell::loads::form_paper(&w.active().focus_object()),
+        Some(b.paper)
+    );
+    // Saving a side's view or toggling sync is not a change of what is shown.
+    w.update_split(id, |s| {
+        s.left.page = 2;
+        s.sync = true;
+    })
+    .unwrap();
+    assert_eq!(key(&w), placed);
+    // Swap sides (same PDFs, focus moves to the other side) and Close split are.
+    w.swap_split(id).unwrap();
+    let swapped = key(&w);
+    assert_ne!(swapped, placed);
+    assert_eq!(swapped.focus, Some(Side::Left));
+    w.unsplit(id).unwrap();
+    assert_ne!(key(&w), swapped);
+    assert_eq!(key(&w).object, ObjectRef::Pdf(b));
+    // A PDF tab's key has its one side; a list has none.
+    let list = w
+        .open(ObjectRef::List(Scope::Library), OpenMode::Reuse)
+        .unwrap();
+    assert_eq!(w.tab(list).unwrap().shown_key().focus, None);
+}

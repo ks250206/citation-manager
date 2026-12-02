@@ -277,23 +277,20 @@ impl LibraryView {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Workspace) -> R,
     ) -> R {
-        let before = (
-            self.shell.workspace.active().id,
-            self.shell.active().clone(),
-        );
+        // #95 (PR #122 review) the focused side is part of what is shown: a change of it alone
+        // (a PDF put into the other side of an unchanged split, Swap sides) re-enters too, so
+        // the form follows the focused side's paper (`reconcile_focused_paper`).
+        let before = self.shell.workspace.active().shown_key();
         // The list shown keeps its state. Under a route the state was kept when the route
         // came up (`set_route`): the hidden list would read as scrolled to the top now.
         if self.shell.browsing() {
             let view = self.capture_view();
-            self.shell.views.insert(before.1.clone(), view);
+            self.shell.views.insert(before.object.clone(), view);
         }
         // #94 the PDF tab being left keeps its page, zoom and page history.
         self.capture_pdf_view();
         let result = change(&mut self.shell.workspace);
-        let after = (
-            self.shell.workspace.active().id,
-            self.shell.active().clone(),
-        );
+        let after = self.shell.workspace.active().shown_key();
         self.shell.route = None;
         if after != before {
             self.enter_active(cx);
@@ -303,7 +300,7 @@ impl LibraryView {
             self.shell.pdf.pending_open = None;
         }
         // #94 (M6-3 harness) another tab became active: timed to its first frame.
-        if after.0 != before.0 {
+        if after.tab != before.tab {
             crate::frame_timing::begin(crate::frame_timing::Span::TabSwitch, None);
         }
         // #94 Focus mode belongs to its tab; a PDF tab that is not shown renders nothing
@@ -342,37 +339,12 @@ impl LibraryView {
         match &object {
             ObjectRef::List(_) | ObjectRef::Search(_) => self.apply_view(&object, cx),
             ObjectRef::Paper(id) => self.show_paper(*id, cx),
-            // #94 a PDF tab shows its paper too (Inspector data, annotations, drafts kept).
-            ObjectRef::Pdf(pdf) => {
-                self.show_paper(pdf.paper, cx);
-                if self.host.paper == Some(pdf.paper)
-                    && self
-                        .host
-                        .attachments
-                        .iter()
-                        .any(|(a, _)| a.id == pdf.attachment)
-                {
-                    self.host.selected = Some(pdf.attachment);
-                }
-            }
+            // #94 a PDF tab shows its paper too (Inspector data, annotations, drafts kept);
+            // #95 a Split View its focused side's paper (the other side draws from the list
+            // last read for its paper). One routine for every focus change.
+            ObjectRef::Pdf(_) | ObjectRef::Split { .. } => self.reconcile_focused_paper(cx),
             ObjectRef::Note { paper, .. } if !self.shell.notes.contains_key(paper) => {
                 self.shell_call(ShellOp::Annotations(*paper));
-            }
-            // #95 a Split View shows its focused side's paper (that side's annotations and
-            // drafts; the other side draws from the list last read for its paper).
-            ObjectRef::Split { .. } => {
-                if let ObjectRef::Pdf(pdf) = self.shell.workspace.active().focus_object() {
-                    self.show_paper(pdf.paper, cx);
-                    if self.host.paper == Some(pdf.paper)
-                        && self
-                            .host
-                            .attachments
-                            .iter()
-                            .any(|(a, _)| a.id == pdf.attachment)
-                    {
-                        self.host.selected = Some(pdf.attachment);
-                    }
-                }
             }
             _ => {}
         }
