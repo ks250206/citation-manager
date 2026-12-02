@@ -51,6 +51,10 @@ pub(super) struct Viewer {
     tab: crate::shell::TabId,
     /// #95 which pane of that tab (a PDF tab has one, `Left`; a Split View two).
     side: Side,
+    /// #95 (PR #122 review) the tab's pane epoch this viewer was built for
+    /// (`Tab::pane_epoch`): after swap sides, close split or a PDF put into a side, the slot's
+    /// saved view is another one and this viewer is rebuilt, never reused or saved back.
+    epoch: u64,
     /// #95 this pane's find while the other pane of a split is focused.
     pub(super) parked_find: Option<ParkedFind>,
     /// #94 the tab's own page history (Back / Forward inside the document).
@@ -98,6 +102,7 @@ impl Viewer {
         attachment: AttachmentId,
         tab: crate::shell::TabId,
         side: Side,
+        epoch: u64,
         view: crate::shell::pdf::PdfView,
     ) -> Self {
         use crate::shell::pdf::PdfZoom;
@@ -110,6 +115,7 @@ impl Viewer {
             attachment,
             tab,
             side,
+            epoch,
             parked_find: None,
             history: view.history,
             restore_page: (view.page > 0).then_some(view.page),
@@ -149,14 +155,17 @@ impl Viewer {
         self.has_text = other.has_text.clone();
         self.document_failure = other.document_failure.clone();
     }
-    /// #95 whether this viewer draws pane `side` of `tab` showing `attachment`.
+    /// #95 whether this viewer draws pane `side` of `tab` showing `attachment`, built for the
+    /// tab's current pane `epoch` (PR #122 review: the same attachment in the same slot is not
+    /// enough once an operation reassigned the slot's view).
     pub(super) fn is_pane(
         &self,
         tab: crate::shell::TabId,
         side: Side,
         attachment: AttachmentId,
+        epoch: u64,
     ) -> bool {
-        self.tab == tab && self.side == side && self.attachment == attachment
+        self.tab == tab && self.side == side && self.attachment == attachment && self.epoch == epoch
     }
     pub(super) fn side(&self) -> Side {
         self.side
@@ -564,18 +573,36 @@ impl LibraryView {
     /// viewers (with their focus handle and page field), nothing is rebuilt.
     pub(super) fn sync_viewer(&mut self) {
         let active = self.shell.workspace.active();
+        let epoch = active.pane_epoch();
         let wanted: Vec<(TabId, Side, PdfRef)> =
             crate::shell::pdf::rendering_panes(active, self.shell.route.is_some())
                 .into_iter()
                 .map(|(side, pdf)| (active.id, side, pdf))
                 .collect();
         let fits = |v: &Option<Viewer>, w: Option<&(TabId, Side, PdfRef)>| match (v, w) {
-            (Some(v), Some((tab, side, pdf))) => v.is_pane(*tab, *side, pdf.attachment),
+            (Some(v), Some((tab, side, pdf))) => v.is_pane(*tab, *side, pdf.attachment, epoch),
             (None, None) => true,
             _ => false,
         };
         if fits(&self.viewer, wanted.first()) && fits(&self.split_peer, wanted.get(1)) {
             return;
+        }
+        // PR #122 review: viewers of a tab whose pane views were reassigned (swap sides, close
+        // split, a PDF put into a side) belong to no slot any more; the jump and the find they
+        // were the target of go with them (both were keyed by tab and side, which now name
+        // another view).
+        let stale: Vec<TabId> = [&self.viewer, &self.split_peer]
+            .into_iter()
+            .flatten()
+            .filter(|v| !self.viewer_current(v))
+            .map(|v| v.tab)
+            .collect();
+        if self.pending_jump.is_some_and(|j| stale.contains(&j.tab)) {
+            self.pending_jump = None;
+        }
+        if self.find.pane.is_some_and(|(t, _)| stale.contains(&t)) {
+            self.reset_find();
+            self.find.open = false;
         }
         let focused_pane = wanted
             .first()
@@ -606,7 +633,7 @@ impl LibraryView {
             let (tab, side, pdf) = want?;
             let at = pool
                 .iter()
-                .position(|(v, _)| v.is_pane(*tab, *side, pdf.attachment))?;
+                .position(|(v, _)| v.is_pane(*tab, *side, pdf.attachment, epoch))?;
             Some(pool.remove(at))
         };
         let focused = take(wanted.first());
@@ -629,7 +656,7 @@ impl LibraryView {
                     _ => t.view.pdf.clone(),
                 })
                 .unwrap_or_default();
-            let mut v = Viewer::new(pdf.attachment, tab, side, view);
+            let mut v = Viewer::new(pdf.attachment, tab, side, epoch, view);
             if let Some(other) = others.iter().find(|o| o.attachment == pdf.attachment) {
                 v.seed_from(other);
             }
@@ -667,9 +694,12 @@ impl LibraryView {
             .inspect(|_| self.pending_jump = None);
         for (mut old, _) in pool {
             old.cancel_all();
-            // The tab keeps where it was (only if it still shows that PDF in that pane).
-            let view = old.view();
-            self.store_pane_view(old.tab, old.side, old.attachment, |v| *v = view);
+            // The tab keeps where it was (only if it still shows that PDF in that pane, and
+            // that pane's view was not reassigned since: PR #122 review).
+            if self.viewer_current(&old) {
+                let view = old.view();
+                self.store_pane_view(old.tab, old.side, old.attachment, |v| *v = view);
+            }
         }
         if let Some(jump) = parked {
             self.store_pane_view(jump.tab, jump.side, jump.attachment, |v| v.jump(jump.page));
@@ -700,6 +730,15 @@ impl LibraryView {
         if built {
             crate::frame_timing::begin(crate::frame_timing::Span::PdfFirstPage, None);
         }
+    }
+    /// #95 (PR #122 review) whether `v` was built for its tab's current pane epoch: only such a
+    /// viewer's view may be written into the tab (an older one shows a slot whose view an
+    /// operation has since replaced).
+    pub(super) fn viewer_current(&self, v: &Viewer) -> bool {
+        self.shell
+            .workspace
+            .tab(v.tab)
+            .is_some_and(|t| t.pane_epoch() == v.epoch)
     }
     /// #95 change the saved view of pane `side` of `tab`, if that tab still shows `attachment`
     /// there (a PDF tab's view, or that side of a split's).
@@ -738,6 +777,7 @@ impl LibraryView {
             [&self.viewer, &self.split_peer]
                 .into_iter()
                 .flatten()
+                .filter(|v| self.viewer_current(v))
                 .map(|v| (v.tab, v.side, v.attachment, v.view()))
                 .collect();
         for (tab, side, attachment, view) in views {

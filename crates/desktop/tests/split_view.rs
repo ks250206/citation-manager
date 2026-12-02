@@ -802,3 +802,87 @@ fn a_split_invocation_is_refused_when_what_it_captured_changed() {
         Err(DisabledReason::SplitRequired)
     );
 }
+
+// ---- PR #122 review ---------------------------------------------------------------------
+
+#[test]
+fn operations_that_reassign_a_sides_view_start_a_new_pane_epoch() {
+    // Both sides on one PDF, left at p. 2, right (focused) at p. 10: the slot's attachment
+    // does not change, so only the epoch tells a live viewer that its view is not the slot's.
+    let a = pdf(1, 1);
+    let mut w = Workspace::default();
+    let id = w.open_split(a, a, split_of(at(1), at(9))).unwrap();
+    w.update_split(id, |s| s.focus = Side::Right).unwrap();
+    let epoch = |w: &Workspace| w.tab(id).unwrap().pane_epoch();
+    let start = epoch(&w);
+    // Saving the live views, moving the focus, sync, set_view: the same views, same epoch.
+    w.update_split(id, |s| {
+        s.left.page = 2;
+        s.sync = true;
+        s.focus = Side::Left;
+        s.focus = Side::Right;
+    })
+    .unwrap();
+    assert_eq!(epoch(&w), start);
+    // Swap sides on one PDF: same attachment on each side, but the pages moved.
+    w.swap_split(id).unwrap();
+    let swapped = epoch(&w);
+    assert_ne!(swapped, start);
+    let view = w.tab(id).unwrap().split_view().unwrap();
+    assert_eq!((view.left.page, view.right.page), (9, 2));
+    assert_eq!(view.focus, Side::Left, "focus stays with the p. 10 view");
+    // A PDF of the same attachment put into a side (the M6-19 hook / tab menu).
+    w.set_split_side(id, Side::Right, a, at(4)).unwrap();
+    let placed = epoch(&w);
+    assert_ne!(placed, swapped);
+    // Close split: the tab is now the focused side's PDF tab, at that side's page (p. 5).
+    w.unsplit(id).unwrap();
+    assert_ne!(epoch(&w), placed);
+    assert_eq!(
+        w.tab(id).unwrap().view.pdf.as_ref().map(|v| v.page),
+        Some(4)
+    );
+    // A replacement after a deletion too.
+    let mut live = Workspace::default();
+    let s = live
+        .open_split(a, pdf(2, 2), split_of(at(3), at(0)))
+        .unwrap();
+    let before = live.tab(s).unwrap().pane_epoch();
+    live.forget(|o| !matches!(o, ObjectRef::Pdf(p) if p.paper == paper(2)));
+    assert_ne!(live.tab(s).unwrap().pane_epoch(), before);
+    // Navigate (a list tab showing another list) as well; other tabs keep theirs.
+    let list = live
+        .open(ObjectRef::List(Scope::Library), OpenMode::Reuse)
+        .unwrap();
+    let e = live.tab(list).unwrap().pane_epoch();
+    live.open(ObjectRef::List(Scope::Trash), OpenMode::Navigate)
+        .unwrap();
+    assert_ne!(live.tab(list).unwrap().pane_epoch(), e);
+    assert_eq!(
+        live.tab(s).unwrap().pane_epoch(),
+        before + 1,
+        "only the changed tab"
+    );
+}
+
+#[test]
+fn a_paper_load_for_the_side_that_lost_the_focus_is_never_applied() {
+    // Split of two papers, A focused and in the form. Focus B (not on the list page: its load
+    // is asked for), then back to A before B arrives: the host invalidates the pending load on
+    // every focus change (`PaperLoads::navigated`), so B's late reply is refused, and A needs
+    // no load because the form still holds it.
+    use cm_desktop::shell::loads::PaperLoads;
+    let (a, b) = (paper(1), paper(2));
+    let mut loads = PaperLoads::default();
+    // Focus → B: invalidate, then B's load.
+    loads.navigated();
+    loads.request(b);
+    // Focus → A (editor still A): invalidate unconditionally, no new load.
+    loads.navigated();
+    assert_eq!(loads.expected(), None);
+    assert!(!loads.accept(Some(b)), "B's late reply does not replace A");
+    // A later load the focused side does ask for is still applied.
+    loads.navigated();
+    loads.request(a);
+    assert!(loads.accept(Some(a)));
+}

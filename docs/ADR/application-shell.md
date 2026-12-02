@@ -925,6 +925,14 @@ M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desk
   Swap sides（`pdf.split_swap`）は左右の PDF を各自の表示ごと入れ替え、キーボードは同じ PDF に残す。
   Close split（`pdf.split_close`）はそのタブをフォーカス側の PDF タブ（その表示のまま）にする。Back で Split に
   戻れる（アプリ全体の履歴に残る）。Focus mode（§22）は Split タブでも同じく働く。
+- **各側の表示の付け替え（PR #122 のレビュー）:** Swap sides・Close split・側への PDF の差し込み（M6-19 の
+  フック）・削除後の置き換え・Navigate は、タブの各側に属する保存表示そのものを付け替える。左右が同じ添付だと
+  （タブ・側・添付）の組は変わらないので、`Tab::pane_epoch`（保存しない世代番号）をこれらの操作だけで進め、
+  ビューアは作られたときの世代を持つ。世代の違うビューアはその枠に使い回さず、その表示をタブへ書き戻さず
+  （`viewer_current`）、その側の保留ジャンプと検索も捨てて、新しい保存表示から作り直す。自分の表示の保存
+  （`set_view` / `update_split`）とフォーカスの移動では世代は変わらない。フォーカスの移動は毎回、離れる側の
+  ために要求した文献の読み込み（`PaperLoads::navigated`）と、添付一覧待ちのヒット・リンクの続き
+  （`find_search.open`）を無効にしてから、新しい側に読み込みが要るかを決める。
 - **M6-19（#109）への接続点:** `Workspace::set_split_side(tab, side, pdf, view)`（純粋。指定した側をその PDF と
   表示に置き換え、もう片側は保ち、その側にフォーカス。Split 以外は `TabError::NotSplit`）と、それを呼ぶ
   `LibraryView::place_in_split(source_tab, side)`（`source_tab` が PDF タブのときだけ、その位置の表示で入れる）。

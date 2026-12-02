@@ -218,6 +218,20 @@ pub struct Tab {
     pub pinned: bool,
     /// #94 what the tab shows of its object (never part of its identity).
     pub view: TabView,
+    /// #95 (PR #122 review) bumped whenever an operation *reassigns* the saved views of this
+    /// tab's panes (swap sides, close split, a PDF put into a side, a replacement after a
+    /// deletion, Navigate): a live viewer built for an older epoch no longer belongs to its
+    /// (tab, side) slot even when it shows the same attachment, so the host rebuilds it from
+    /// the new view and never writes its stale view back. Saving a viewer's own view into the
+    /// tab (`set_view`, `update_split`) does not bump it. Not saved.
+    epoch: u64,
+}
+
+impl Tab {
+    /// See the `epoch` field: the generation of this tab's pane views.
+    pub fn pane_epoch(&self) -> u64 {
+        self.epoch
+    }
 }
 
 /// #94 (M6-11) the view state a tab keeps of its object, per tab: two tabs on one PDF keep
@@ -432,6 +446,7 @@ impl Workspace {
                 object,
                 pinned,
                 view: TabView::default(),
+                epoch: 0,
             },
         );
         id
@@ -511,6 +526,7 @@ impl Workspace {
             split: Some(split),
             ..TabView::default()
         };
+        tab.epoch += 1;
         if id == self.active {
             self.activate_tab(id);
         }
@@ -535,6 +551,7 @@ impl Workspace {
             sync: split.sync,
             focus: split.focus.other(),
         });
+        tab.epoch += 1;
         if id == self.active {
             self.activate_tab(id);
         }
@@ -563,6 +580,7 @@ impl Workspace {
             pdf: Some(view.sanitized()),
             split: None,
         };
+        tab.epoch += 1;
         if id == self.active {
             self.activate_tab(id);
         }
@@ -614,6 +632,7 @@ impl Workspace {
             let index = self.position(id).expect("the active tab exists");
             self.tabs[index].object = object;
             self.tabs[index].view = TabView::default();
+            self.tabs[index].epoch += 1;
             self.activate_tab(id);
             return Ok(id);
         }
@@ -752,6 +771,7 @@ impl Workspace {
                     notices.push(RestoreNotice::Replaced(object.clone(), o.clone()));
                     // #95 a split that lost a side keeps the other side's page and zoom.
                     self.tabs[index].view = self.tabs[index].view.for_replacement(&object, &o);
+                    self.tabs[index].epoch += 1;
                     self.tabs[index].object = o;
                     index += 1;
                 }

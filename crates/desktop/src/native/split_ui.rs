@@ -188,14 +188,20 @@ impl LibraryView {
         self.capture_pdf_view();
         let _ = self.shell.workspace.update_split(tab, |s| s.focus = side);
         // Pending work belongs to the pane that asked: a jump stays with its pane (parked into
-        // its view if it is not taken there), an Open PDF waiting for attachments is dropped.
+        // its view if it is not taken there); an Open PDF or a search hit / link waiting for
+        // attachments is dropped (as on any navigation, `enter_active`).
         self.shell.pdf.pending_open = None;
+        self.find_search.open = None;
+        // PR #122 review: a paper load asked for the pane that loses the focus is no longer
+        // wanted, even when the form still holds the newly focused pane's paper (focus moved
+        // to B, whose load started, and back to A before it arrived): its reply must not
+        // replace the form. Invalidated first, unconditionally; the newly focused pane then
+        // starts its own load if it needs one.
+        self.shell.loads.navigated();
         self.sync_viewer();
         self.unpark_find(cx);
         let pdf = if side == Side::Left { left } else { right };
         if self.editor.as_ref().map(|p| p.id) != Some(pdf.paper) {
-            // Loads asked for the other pane's paper must not replace this one.
-            self.shell.loads.navigated();
             self.show_paper(pdf.paper, cx);
         }
         if self.host.paper == Some(pdf.paper)

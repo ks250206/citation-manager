@@ -215,6 +215,40 @@ Reading:
   The split's first page arrived 141 ms after the key.
 - One run, one host, the 2,000 / 20 × 20 scale; not like for like with #85's 10,000-paper figures.
 
+## R2 review fixes (PR #122, Codex)
+
+1. **Live viewers after an operation that reassigns a side's view.** Viewers were matched to a (tab, side,
+   attachment) slot only, so on a split showing one PDF twice (left p. 2, focused right p. 10) Close split saved
+   p. 10 into the tab but kept the left viewer (same tab, side `Left`, same attachment) and showed p. 2; Swap
+   sides likewise left the pages where they were while moving the focus, and the next capture wrote those stale
+   views back. Fix: `Tab::pane_epoch` (not saved) is bumped by every operation that reassigns a pane's saved view
+   — `swap_split`, `unsplit`, `set_split_side` (the M6-19 hook and "Show in Left / Right Side"), the
+   replacement in `forget`, and Navigate. A viewer remembers the epoch it was built for; `sync_viewer` reuses it
+   only for the same epoch, a stale viewer's view is never written back (`viewer_current`: `sync_viewer`,
+   `capture_pdf_view`, the session snapshot), and a pending jump or find keyed to that tab is dropped with it.
+   Saving a viewer's own view and moving the focus do not bump it. "Split View with Current PDF" and ⌘\ create a
+   new tab or reuse an unchanged one, so they were not affected. Test:
+   `operations_that_reassign_a_sides_view_start_a_new_pane_epoch`. In the app (debug build of this fix, same
+   library): "tanaka-main.pdf twice", left p. 2, right p. 10 focused (r2-01); Swap sides → left 10 / 14 focused,
+   right 2 / 14 (r2-02); Close split → the PDF tab at 10 / 14, saved `page: 9` (r2-03).
+2. **Pending paper loads on a focus change.** `focus_split_side` invalidated the outstanding paper load only when
+   the newly focused side's paper differed from the form's, so focus B (load started) → back to A before B
+   arrived left B's load authorized, and its reply replaced the form while A was focused. Fix: every focus change
+   calls `PaperLoads::navigated` first (and drops a search hit / link waiting for attachments,
+   `find_search.open`, as navigation does), then loads the new side's paper if the form does not hold it. All
+   focus paths go through `focus_split_side` (click, ⌥⌘O, Other side, a side's toolbar or page field,
+   `open_pdf`); Swap / Close / the hook go through `shell_go` → `enter_active`, which already invalidates. Test:
+   `a_paper_load_for_the_side_that_lost_the_focus_is_never_applied` (the `PaperLoads` sequence the host now
+   runs). Not reproduced in the app: in this 9-paper library every paper is on the list page, so focusing a side
+   sets the form synchronously and no load is in flight.
+
+Self-review for the same two classes across the split code: the parked find and the per-side selection live in
+the viewer and go with a rebuilt viewer; scroll-sync positions are reset whenever viewers are rebuilt; the
+outline, attachment lists (`attached`) and annotation lists (`notes`) are keyed by document / paper, not by slot;
+render replies are matched by key and serial and their requests are cancelled when a viewer goes; find replies
+by generation (bumped by the reset); `PendingOpen` by tab and object (both change on swap / close). No other
+sibling was found.
+
 ## Not verified here
 
 - macOS and a real GPU / display: only Linux under Xvfb with lavapipe. ⌘\ on macOS (GPUI's key name for the

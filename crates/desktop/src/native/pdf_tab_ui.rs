@@ -86,7 +86,12 @@ impl LibraryView {
     /// for commands).
     pub(super) fn pdf_shown(&self) -> bool {
         match (self.active_pane(), &self.viewer) {
-            (Some((tab, side, pdf)), Some(v)) => v.is_pane(tab, side, pdf.attachment),
+            (Some((tab, side, pdf)), Some(v)) => v.is_pane(
+                tab,
+                side,
+                pdf.attachment,
+                self.shell.workspace.active().pane_epoch(),
+            ),
             _ => false,
         }
     }

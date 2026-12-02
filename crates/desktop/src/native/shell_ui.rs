@@ -1536,7 +1536,11 @@ impl LibraryView {
         let mut workspace = self.shell.workspace.snapshot();
         // #94 the PDF tab shown now: its page as the viewer has it (the tab's stored view is
         // only updated when the tab is left); #95 both panes of a split shown now.
-        for v in [&self.viewer, &self.split_peer].into_iter().flatten() {
+        for v in [&self.viewer, &self.split_peer]
+            .into_iter()
+            .flatten()
+            .filter(|v| self.viewer_current(v))
+        {
             let Some(index) = self
                 .shell
                 .workspace
