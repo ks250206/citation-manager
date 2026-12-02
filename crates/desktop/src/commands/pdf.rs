@@ -36,6 +36,9 @@ pub mod ids {
     pub const SPLIT_SAME: &str = "pdf.split_same";
     pub const SPLIT_SYNC: &str = "pdf.split_sync";
     pub const SPLIT_OTHER_PANE: &str = "pdf.split_other_pane";
+    /// #95 the split bar's Swap sides and Close split (wireframe `split-view.svg`).
+    pub const SPLIT_SWAP: &str = "pdf.split_swap";
+    pub const SPLIT_CLOSE: &str = "pdf.split_close";
 }
 
 pub fn pdf_commands() -> Vec<Command> {
@@ -186,6 +189,18 @@ pub fn pdf_commands() -> Vec<Command> {
             ids::SPLIT_OTHER_PANE,
             "Focus Other Split Pane",
             "Move the keyboard, find and annotation tools to the other side of the Split View",
+            Split,
+        ),
+        (
+            ids::SPLIT_SWAP,
+            "Swap Split View Sides",
+            "Put the left PDF on the right and the right one on the left, each with its page and zoom",
+            Split,
+        ),
+        (
+            ids::SPLIT_CLOSE,
+            "Close Split View",
+            "Show only the side with the keyboard in this tab, at its page and zoom",
             Split,
         ),
     ]);

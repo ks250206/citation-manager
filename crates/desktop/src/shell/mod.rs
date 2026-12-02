@@ -516,6 +516,58 @@ impl Workspace {
         }
         Ok(())
     }
+    /// #95 "Swap sides": the left PDF goes right and the right one left, each with its view;
+    /// the focus stays with the PDF that had it (so the form keeps its paper).
+    pub fn swap_split(&mut self, id: TabId) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = &mut self.tabs[index];
+        let ObjectRef::Split { left, right } = tab.object else {
+            return Err(TabError::NotSplit);
+        };
+        tab.object = ObjectRef::Split {
+            left: right,
+            right: left,
+        };
+        let split = tab.view.split.clone().unwrap_or_default();
+        tab.view.split = Some(split::SplitView {
+            left: split.right,
+            right: split.left,
+            sync: split.sync,
+            focus: split.focus.other(),
+        });
+        if id == self.active {
+            self.activate_tab(id);
+        }
+        Ok(())
+    }
+    /// #95 "Close split": the tab becomes a PDF tab of its focused side, with that side's page,
+    /// zoom, rotation and page history (the other side is let go; Back reopens the split).
+    pub fn unsplit(&mut self, id: TabId) -> Result<(), TabError> {
+        let index = self.position(id).ok_or(TabError::UnknownTab)?;
+        let tab = &mut self.tabs[index];
+        let Some((side, pdf)) = tab
+            .focused_pane()
+            .filter(|_| tab.object.kind() == Kind::Split)
+        else {
+            return Err(TabError::NotSplit);
+        };
+        let view = tab
+            .view
+            .split
+            .clone()
+            .unwrap_or_default()
+            .side(side)
+            .clone();
+        tab.object = ObjectRef::Pdf(pdf);
+        tab.view = TabView {
+            pdf: Some(view.sanitized()),
+            split: None,
+        };
+        if id == self.active {
+            self.activate_tab(id);
+        }
+        Ok(())
+    }
     /// #95 change a Split tab's own state (focused pane, sync) in place; `NotSplit` for any
     /// other kind of tab.
     pub fn update_split(
@@ -677,6 +729,13 @@ impl Workspace {
     /// or closed, and it leaves the history and the reopen list. The workspace never ends
     /// up empty. Returns what changed, as restore reports it.
     pub fn forget(&mut self, exists: impl Fn(&ObjectRef) -> bool) -> Vec<RestoreNotice> {
+        // #95 a split exists when both of its PDFs do (as on restore).
+        let exists = |object: &ObjectRef| match object {
+            ObjectRef::Split { left, right } => {
+                exists(&ObjectRef::Pdf(*left)) && exists(&ObjectRef::Pdf(*right))
+            }
+            _ => exists(object),
+        };
         let mut notices = vec![];
         let active = self.active;
         let mut index = 0;

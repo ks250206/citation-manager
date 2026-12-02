@@ -1012,7 +1012,13 @@ impl LibraryView {
             cx.subscribe_in(
                 &input,
                 window,
-                |this, _, _: &text_input::Submitted, _, cx| this.page_input_submitted(cx),
+                |this, input, _: &text_input::Submitted, _, cx| {
+                    // Typed into the other pane's field (reached with Tab): that pane first.
+                    if *input == this.peer_page_input {
+                        this.focus_other_side(cx);
+                    }
+                    this.page_input_submitted(cx)
+                },
             )
             .detach();
         }
@@ -1178,7 +1184,10 @@ impl LibraryView {
                     .enabled(current > 0)
                     .tip(Tip::command(crate::commands::pdf_ids::PREVIOUS_PAGE))
                     .build()
-                    .on_click(cx.listener(move |this, _, _, cx| this.viewer_turn(false, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
+                        this.viewer_turn(false, cx)
+                    })),
             )
             // #95 narrower in a split pane, so its toolbar fits half the width on one row.
             .child(
@@ -1197,7 +1206,10 @@ impl LibraryView {
                     .enabled(count.is_some_and(|c| current + 1 < c))
                     .tip(Tip::command(crate::commands::pdf_ids::NEXT_PAGE))
                     .build()
-                    .on_click(cx.listener(|this, _, _, cx| this.viewer_turn(true, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
+                        this.viewer_turn(true, cx)
+                    })),
             )
             .child(
                 Button::icon_only("pdf-zoom-out", Icon::Minus, "Zoom out")
@@ -1205,6 +1217,7 @@ impl LibraryView {
                     .tip(Tip::command(crate::commands::pdf_ids::ZOOM_OUT))
                     .build()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
                         this.viewer_zoom(ZoomMode::Scale(step_zoom(scale, false)), cx)
                     })),
             )
@@ -1219,15 +1232,17 @@ impl LibraryView {
                     .tip(Tip::command(crate::commands::pdf_ids::ZOOM_IN))
                     .build()
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
                         this.viewer_zoom(ZoomMode::Scale(step_zoom(scale, true)), cx)
                     })),
             )
             .child(
                 list_item("pdf-fit-width", "Width", v.mode == ZoomMode::FitWidth)
                     .tip(Tip::command(crate::commands::pdf_ids::FIT_WIDTH))
-                    .on_click(
-                        cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitWidth, cx)),
-                    ),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
+                        this.viewer_zoom(ZoomMode::FitWidth, cx)
+                    })),
             )
             // #95 a split pane keeps fit width and the zoom steps on its one row; Rotate stays
             // in the palette (it acts on the focused side).
@@ -1235,15 +1250,19 @@ impl LibraryView {
                 el.child(
                     list_item("pdf-fit-page", "Page", v.mode == ZoomMode::FitPage)
                         .tip(Tip::text("Fit page").describe("Show the whole page"))
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.viewer_zoom(ZoomMode::FitPage, cx)),
-                        ),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ensure_pane(me, cx);
+                            this.viewer_zoom(ZoomMode::FitPage, cx)
+                        })),
                 )
                 .child(
                     Button::icon_only("pdf-rotate", Icon::RotateCw, "Rotate")
                         .tip(Tip::command(crate::commands::pdf_ids::ROTATE))
                         .build()
-                        .on_click(cx.listener(|this, _, _, cx| this.viewer_rotate(cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ensure_pane(me, cx);
+                            this.viewer_rotate(cx)
+                        })),
                 )
             })
             .when(!split, |el| el.child(toolbar_separator()))
@@ -1259,7 +1278,10 @@ impl LibraryView {
                     .build()
                     // #95 navigation only: it works while the pane's paper loads (the command
                     // needs the loaded paper; the arrow is enabled exactly when it can step).
-                    .on_click(cx.listener(|this, _, _, cx| this.page_history_step(false, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
+                        this.page_history_step(false, cx)
+                    })),
             )
             .child(
                 Button::icon_only("pdf-page-forward", Icon::ArrowRight, "Next location in PDF")
@@ -1270,7 +1292,10 @@ impl LibraryView {
                         None => Tip::command(crate::commands::pdf_ids::PAGE_FORWARD),
                     })
                     .build()
-                    .on_click(cx.listener(|this, _, _, cx| this.page_history_step(true, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.ensure_pane(me, cx);
+                        this.page_history_step(true, cx)
+                    })),
             )
             // #95 a split pane's toolbar has the page, zoom and history controls only; Focus
             // mode, the sidebar and Sync are on the split's own bar, the outline is not shown.

@@ -33,6 +33,14 @@ links (each in its own PDF tab) and `tab_switch` cycles through every tab with C
 when it is shown, `pdf_first_page`). The GUI and its papersd are sampled with `ps` (the #30 /
 M6-2 method) throughout; `rss.json` has the RSS after one PDF, after all PDF tabs, and after
 the switches.
+
+#95 (M6-12) `--split`: after the one-PDF phases a second corpus PDF is opened by its link
+(`second_pdf_open`) and Ctrl/⌘+backslash puts the two side by side (`split_open`: Split View of the
+second PDF and the first). Each side is then paged through every page with vim `J`
+(`split_page_left` / `split_page_right`; both sides render from one shared cache), and with
+scroll sync on (Ctrl/⌘+Alt+S) the left side is wheeled up and down while the right follows
+(`split_sync_wheel`). `rss.json` adds the RSS with two PDF tabs, the split just opened, both
+sides paged and after the synced scrolling.
 """
 import argparse
 import ctypes
@@ -70,6 +78,9 @@ LIST_FORMS = {'table': '1', 'compact': '2', 'cards': '3'}
 FAR_WHEEL_TICKS = 300
 END_PRESSES = 120
 PDF_PAGE = (500, 520)  # page column of the PDF tab in Focus mode
+# #95 the two sides of a Split View (default 220 px navigation and 320 px sidebar, 1320 px window).
+SPLIT_LEFT = (420, 520)
+SPLIT_RIGHT = (805, 520)
 PAGE_FIELD = (72, 123)  # #94 the PDF tab's page number field in Focus mode
 PALETTE_FIRST = (0.5, 147)  # first Command Palette row (centred overlay)
 # Far jumps through the page field: mostly pages outside the render cache and prefetch.
@@ -201,6 +212,10 @@ class X11:
     def next_tab(self):
         self.key('ctrl+Tab')
 
+    def split_view(self):
+        # #95 Split View (Ctrl+\ off macOS).
+        self.key('ctrl+backslash')
+
     def type(self, text):
         subprocess.run(['xdotool', 'type', '--delay', '30', text], check=True)
 
@@ -221,7 +236,7 @@ class Quartz:
     CODES = dict(zip('asdfhgzxcv', (0, 1, 2, 3, 4, 5, 6, 7, 8, 9)),
                  **dict(zip('bqweryt123465', (11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23))),
                  **{'9': 25, '7': 26, '8': 28, '0': 29, 'o': 31, 'u': 32, 'i': 34, 'p': 35, 'l': 37,
-                    'j': 38, 'k': 40, ';': 41, '/': 44, 'n': 45, 'm': 46, '.': 47, ' ': 49})
+                    'j': 38, 'k': 40, ';': 41, '\\': 42, '/': 44, 'n': 45, 'm': 46, '.': 47, ' ': 49})
     SHIFTED = {':': ';'}
     SHIFT, CONTROL, COMMAND, ALT = 0x20000, 0x40000, 0x100000, 0x80000
 
@@ -368,6 +383,10 @@ class Quartz:
         # ⌃Tab on macOS too (ADR §7), not ⌘Tab (the system app switcher).
         self._stroke('Tab', self.CONTROL)
 
+    def split_view(self):
+        # #95 Split View (⌘\).
+        self._stroke('\\', self.COMMAND)
+
     def type(self, text):
         for char in text:
             self._stroke(char)
@@ -454,6 +473,13 @@ def pdf_link(seed, k, papers, pdfs):
     return f"paper://{paper}/attachment/{seed['attachments'][k]}/page/1"
 
 
+def split_partner_link(seed, papers, pdfs):
+    """#95 the PDF the Split View phases put beside the first one: the last corpus PDF, so it
+    is not one of the `--tabs` PDFs (None with a single PDF)."""
+    count = min(pdfs, len(seed['attachments']))
+    return pdf_link(seed, count - 1, papers, pdfs) if count > 1 else None
+
+
 def build_gui():
     return rep.build(['-p', 'cm-daemon', '--bin', 'citation-manager', '--features', 'desktop-bootstrap'],
                      'citation-manager')
@@ -508,7 +534,8 @@ def open_link(driver, frames_path, link, entry):
             return
 
 
-def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), library_path=None):
+def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), library_path=None,
+          split_link=None):
     frames_path = out / 'frames.json'
     runtime = Path(tempfile.mkdtemp(prefix='cmf-', dir='/tmp'))
     env = dict(os.environ, CM_FRAME_TIMING=str(frames_path), ZED_MEASUREMENTS='1', XDG_RUNTIME_DIR=str(runtime))
@@ -657,6 +684,36 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), libr
             driver.key('k', 60, 50)
         driver.screenshot(out / 'shot-pdf-end.png')
         rss_now('one_pdf_tab_paged')
+        if split_link:
+            # #95 a second PDF, then Split View of it (left) and the first PDF (right).
+            with phase('second_pdf_open', expect='pdf_first_page', tail_s=1) as entry:
+                open_link(driver, frames_path, split_link, entry)
+            time.sleep(2)
+            rss_now('two_pdf_tabs')
+            with phase('split_open', expect='pdf_first_page', tail_s=1) as entry:
+                entry['input_unix'] = time.time()
+                driver.split_view()
+                entry['first_page_seen'] = wait_span(frames_path, 'pdf_first_page', entry['input_unix'], 15)
+            time.sleep(2)
+            driver.screenshot(out / 'shot-split.png')
+            rss_now('split_view')
+            for side, point in (('left', SPLIT_LEFT), ('right', SPLIT_RIGHT)):
+                driver.click(point)  # a press in a side gives it the keyboard
+                time.sleep(1)
+                with phase(f'split_page_{side}', expect='page_turn'):
+                    driver.key('J', 19, 700)
+            driver.screenshot(out / 'shot-split-paged.png')
+            rss_now('split_view_paged')
+            driver.click(SPLIT_LEFT)
+            time.sleep(0.5)
+            driver.primary_alt('s')  # scroll sync on
+            time.sleep(1)
+            with phase('split_sync_wheel', expect='pdf_scroll'):
+                for _ in range(2):
+                    driver.wheel(SPLIT_LEFT, False, 60, 40)
+                    driver.wheel(SPLIT_LEFT, True, 60, 40)
+            driver.screenshot(out / 'shot-split-sync.png')
+            rss_now('split_view_synced')
         if links:
             # #94 more PDF tabs; only the active one renders, the others keep their state.
             with phase('pdf_tabs_open', expect='pdf_first_page', tail_s=1) as entry:
@@ -719,6 +776,8 @@ def main():
     parser.add_argument('--list-only', action='store_true', help='#93: stop after the list phases')
     parser.add_argument('--tabs', type=int, default=5,
                         help='#94: PDF tabs open for the tab-switch phase (1 = no extra tabs)')
+    parser.add_argument('--split', action='store_true',
+                        help='#95: Split View phases (a second PDF beside the first) after the PDF phases')
     args = parser.parse_args()
     if args.small:
         args.papers, args.pdfs, args.pages = 200, 20, 4
@@ -731,7 +790,7 @@ def main():
     env = rep.environment()
     env['parameters'] = dict(papers=args.papers, pdfs=args.pdfs, pages_per_pdf=args.pages, seed=30,
                              reuse=args.reuse, xvfb=args.xvfb, settle_s=args.settle,
-                             list_only=args.list_only)
+                             list_only=args.list_only, split=args.split, tabs=args.tabs)
     if args.reuse:
         source = PARENT / args.reuse
         bin_dir = next(p for p in (source / 'prefix/bin', source / 'Bench.app/Contents/MacOS') if p.exists())
@@ -757,7 +816,10 @@ def main():
     print('driving the GUI', flush=True)
     with xvfb(args.xvfb):
         env['display'] = os.environ.get('DISPLAY')
-        run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only, links, library)
+        split_link = split_partner_link(seed, env['parameters']['papers'], env['parameters']['pdfs']) \
+            if args.split else None
+        run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only, links, library,
+                          split_link)
     (out / 'environment.json').write_text(json.dumps(env, indent=2) + '\n')
     (out / 'phases.json').write_text(json.dumps(run, indent=2) + '\n')
     (out / 'gpui-frames.json').write_text(json.dumps(dict(

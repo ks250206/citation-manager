@@ -332,12 +332,14 @@ impl LibraryView {
     /// when that paper is the one loaded, else from the list last read for it this session.
     /// Unknown (never listed) is not "detached".
     pub(super) fn pane_detached(&self, pdf: PdfRef) -> bool {
-        if self.host.paper == Some(pdf.paper) && !self.busy(Lane::Attachments) {
-            return !self
-                .host
-                .attachments
-                .iter()
-                .any(|(a, _)| a.id == pdf.attachment);
+        if self.host.paper == Some(pdf.paper) {
+            // Still loading: unknown until the list arrives (never a stale "detached").
+            return !self.busy(Lane::Attachments)
+                && !self
+                    .host
+                    .attachments
+                    .iter()
+                    .any(|(a, _)| a.id == pdf.attachment);
         }
         self.shell
             .pdf

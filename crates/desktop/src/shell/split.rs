@@ -237,7 +237,10 @@ impl ScrollSync {
             _ => return None,
         };
         let (l, f) = (leader.index(), leader.other().index());
-        let (Some(from), Some(to), Some(follower)) = (last[l], now[l], now[f]) else {
+        // A follower that was not laid out on the last frame has just arrived at its own
+        // (saved or deferred) page: it is not moved on its first frame.
+        let (Some(from), Some(to), Some(_), Some(follower)) = (last[l], now[l], last[f], now[f])
+        else {
             return None;
         };
         let target = sync_target(from, to, follower, pages[f]);

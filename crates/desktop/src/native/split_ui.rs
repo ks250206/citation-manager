@@ -211,6 +211,23 @@ impl LibraryView {
         self.session_changed();
         cx.notify();
     }
+    /// A control of pane `(tab, side)` was used (a click that the press did not route, or the
+    /// keyboard: Tab into the other side's toolbar, then ↩ / Space): that side gets the focus
+    /// first, so the control acts on its own side. No-op for a PDF tab or the focused side.
+    pub(super) fn ensure_pane(&mut self, (tab, side): (TabId, Side), cx: &mut Context<Self>) {
+        if self
+            .shown_split()
+            .is_some_and(|(t, _, _, view)| t == tab && view.focus != side)
+        {
+            self.focus_split_side(side, cx);
+        }
+    }
+    /// The other side gets the focus (no keyboard move; the caller acts next).
+    pub(super) fn focus_other_side(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, _, _, view)) = self.shown_split() {
+            self.focus_split_side(view.focus.other(), cx);
+        }
+    }
     /// `pdf.split_other_pane` (⌥⌘O): the other pane, with the keyboard on its pages.
     pub(super) fn focus_other_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((_, _, _, view)) = self.shown_split() else {
@@ -239,6 +256,26 @@ impl LibraryView {
         );
         self.session_changed();
         cx.notify();
+    }
+    /// `pdf.split_swap`: the two PDFs trade sides (each keeps its page and zoom; the PDF with
+    /// the keyboard keeps it).
+    pub(super) fn swap_split_sides(&mut self, cx: &mut Context<Self>) {
+        let Some((tab, _, _)) = self.active_split() else {
+            return self.status("Open a Split View first", true, cx);
+        };
+        self.capture_pdf_view();
+        let _ = self.shell_go(cx, |w| w.swap_split(tab));
+        self.shell.pdf.focus_viewer = true;
+    }
+    /// `pdf.split_close`: this tab shows only the side with the keyboard (as a PDF tab, at its
+    /// page and zoom); Back returns to the split.
+    pub(super) fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((tab, _, _)) = self.active_split() else {
+            return self.status("Open a Split View first", true, cx);
+        };
+        self.capture_pdf_view();
+        let _ = self.shell_go(cx, |w| w.unsplit(tab));
+        self.viewer_focus.focus(window, cx);
     }
     /// The focused pane's find goes into its viewer while the other pane is focused.
     fn park_find(&mut self, cx: &mut Context<Self>) {
@@ -363,10 +400,6 @@ impl LibraryView {
             .gap_1()
             .child(icon(Icon::Columns, tok().muted))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Split View"))
-            .child(hint(match view.focus {
-                Side::Left => "Left side has the keyboard",
-                Side::Right => "Right side has the keyboard",
-            }))
             .child(div().flex_1())
             .child(
                 Button::new("split-sync", "Sync scrolling")
@@ -376,6 +409,24 @@ impl LibraryView {
                     .build()
                     .on_click(cx.listener(|this, _, w, cx| {
                         this.run_command(crate::commands::pdf_ids::SPLIT_SYNC, w, cx)
+                    })),
+            )
+            .child(
+                Button::new("split-swap", "Swap sides")
+                    .ghost()
+                    .tip(Tip::command(crate::commands::pdf_ids::SPLIT_SWAP))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::SPLIT_SWAP, w, cx)
+                    })),
+            )
+            .child(
+                Button::new("split-close", "Close split")
+                    .ghost()
+                    .tip(Tip::command(crate::commands::pdf_ids::SPLIT_CLOSE))
+                    .build()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.run_command(crate::commands::pdf_ids::SPLIT_CLOSE, w, cx)
                     })),
             )
             .child(
