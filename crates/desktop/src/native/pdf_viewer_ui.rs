@@ -1373,6 +1373,10 @@ impl LibraryView {
             }))
     }
     fn highlight_selection(&mut self, cx: &mut Context<Self>) {
+        // PR #121 review: the highlight would join the loaded paper's list, not this PDF's.
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
+        }
         let color = self.ann.color;
         let Some(v) = &mut self.viewer else { return };
         let annotations = v.selection_annotations(color);
@@ -1395,6 +1399,8 @@ impl LibraryView {
         attachment: AttachmentId,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
+        // PR #121 review: annotation writes wait for the PDF tab's paper to load.
+        let writable = self.pdf_tab_writable();
         let mut bars = vec![
             div()
                 .flex()
@@ -1415,14 +1421,13 @@ impl LibraryView {
                     },
                 ))
                 .child(
-                    primary_button("pdf-highlight", "Highlight", has_selection).on_click(
-                        cx.listener(|this, _, w, cx| {
+                    primary_button("pdf-highlight", "Highlight", has_selection && writable)
+                        .on_click(cx.listener(|this, _, w, cx| {
                             this.run_command(crate::commands::pdf_ids::HIGHLIGHT, w, cx)
-                        }),
-                    ),
+                        })),
                 )
                 .child(
-                    icon_button("pdf-note", Icon::Plus, "Note", true).on_click(cx.listener(
+                    icon_button("pdf-note", Icon::Plus, "Note", writable).on_click(cx.listener(
                         |this, _, window, cx| {
                             this.ann.note_open = !this.ann.note_open;
                             if this.ann.note_open {
@@ -1435,14 +1440,14 @@ impl LibraryView {
                 .child(div().flex_1())
                 .child(
                     Button::icon_only("pdf-undo", Icon::Undo, "Undo annotation change")
-                        .enabled(self.ann_can_undo())
+                        .enabled(self.ann_can_undo() && self.pdf_tab_writable())
                         .tip(Tip::text("Undo annotation change").action(Bound::AnnotationUndo))
                         .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_undo(cx))),
                 )
                 .child(
                     Button::icon_only("pdf-redo", Icon::Redo, "Redo annotation change")
-                        .enabled(self.ann_can_redo())
+                        .enabled(self.ann_can_redo() && self.pdf_tab_writable())
                         .tip(Tip::text("Redo annotation change").action(Bound::AnnotationRedo))
                         .build()
                         .on_click(cx.listener(|this, _, _, cx| this.ann_redo(cx))),

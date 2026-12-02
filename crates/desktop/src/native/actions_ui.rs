@@ -41,9 +41,12 @@ impl LibraryView {
             .as_ref()
             .zip(self.active_pdf())
             .filter(|(viewer, (_, pdf))| {
+                // Highlight, Add note, Find, Annotate: only once the tab's paper is loaded
+                // (PR #121 review); Copy Link and Cite take the tab's paper directly.
                 self.pdf_shown()
                     && viewer.attachment_id() == pdf.attachment
                     && open_paper == Some(pdf.paper)
+                    && self.pdf_tab_writable()
             })
             .map(|(viewer, (_, pdf))| OpenPdf {
                 paper: pdf.paper,

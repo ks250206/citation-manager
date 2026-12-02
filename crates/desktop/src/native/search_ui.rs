@@ -475,13 +475,26 @@ impl LibraryView {
         );
     }
     pub(super) fn copy_link(&mut self, cx: &mut Context<Self>) {
-        let Some(paper) = self.editor.as_ref().map(|p| p.id) else {
+        // PR #121 review: in a PDF tab the link names the tab's paper and attachment, never
+        // the paper still in the form (it can differ while the tab's paper loads).
+        let (paper, target) = match (self.active_pdf(), &self.viewer) {
+            (Some((_, pdf)), viewer) => {
+                let page = viewer
+                    .as_ref()
+                    .filter(|v| self.pdf_shown() && v.attachment_id() == pdf.attachment)
+                    .map_or(0, |v| v.current_page());
+                let paper = crate::shell::pdf::pdf_action_paper(
+                    crate::shell::pdf::PdfAction::Names,
+                    pdf.paper,
+                    self.editor.as_ref().map(|p| p.id),
+                );
+                (paper, Target::Page(pdf.attachment, page))
+            }
+            (None, _) => (self.editor.as_ref().map(|p| p.id), Target::Paper),
+        };
+        let Some(paper) = paper else {
             self.status("Select a paper first", true, cx);
             return;
-        };
-        let target = match &self.viewer {
-            Some(v) if self.pdf_shown() => Target::Page(v.attachment_id(), v.current_page()),
-            _ => Target::Paper,
         };
         let link = DeepLink { paper, target }.to_string();
         cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));

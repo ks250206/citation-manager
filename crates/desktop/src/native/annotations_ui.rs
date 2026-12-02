@@ -261,6 +261,11 @@ impl LibraryView {
     }
     /// An edit to record in the open paper's history (no paper open: nothing to edit).
     pub(super) fn ann_record(&mut self, request: AnnotationRequest) {
+        // PR #121 review: the last line of defence for every annotation write from a PDF tab
+        // (each entry point refuses earlier with its reason).
+        if !self.pdf_tab_writable() {
+            return;
+        }
         if let Some(paper) = self.ann.history.paper() {
             self.ann_send(request, AnnOp::Record(paper));
         }
@@ -291,6 +296,10 @@ impl LibraryView {
         self.ann_step(Step::Redo, cx)
     }
     fn ann_step(&mut self, step: Step, cx: &mut Context<Self>) {
+        // PR #121 review: in a PDF tab, never undo / redo another paper's annotation change.
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
+        }
         if self.ann.history.busy() {
             return self.status("Waiting for the previous undo/redo", false, cx);
         }
@@ -396,8 +405,8 @@ impl LibraryView {
         let Some((_, pdf)) = self.active_pdf() else {
             return self.status("Open the PDF to add a note to one of its pages", true, cx);
         };
-        if self.ann.history.paper() != Some(pdf.paper) {
-            return self.status("The paper is still loading; try again", false, cx);
+        if !self.pdf_tab_writable() {
+            return self.status("The PDF's paper is still loading; try again", false, cx);
         }
         let attachment = pdf.attachment;
         let text = self.ann.note.read(cx).content.to_string();

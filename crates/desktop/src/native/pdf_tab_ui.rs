@@ -64,6 +64,27 @@ impl LibraryView {
             _ => false,
         }
     }
+    /// PR #121 review: whether annotation writes (and their undo / redo) may run now. Outside
+    /// a PDF tab they act on the paper the Inspector shows, as before; in a PDF tab only once
+    /// that tab's paper is the one loaded (form, annotation list and history).
+    pub(super) fn pdf_tab_writable(&self) -> bool {
+        match self.active_pdf() {
+            None => true,
+            Some((_, pdf)) => {
+                let loaded = self
+                    .ann
+                    .history
+                    .paper()
+                    .filter(|p| self.editor.as_ref().map(|e| e.id) == Some(*p));
+                crate::shell::pdf::pdf_action_paper(
+                    crate::shell::pdf::PdfAction::Writes,
+                    pdf.paper,
+                    loaded,
+                )
+                .is_some()
+            }
+        }
+    }
     /// Focus mode is on for the tab shown now.
     pub(super) fn focus_mode(&self) -> bool {
         self.active_pdf()

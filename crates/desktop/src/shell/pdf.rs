@@ -161,6 +161,32 @@ impl PdfView {
     }
 }
 
+/// What a PDF tab's action may act on (PR #121 review). The tab's own paper and the paper
+/// loaded into the form (editor, annotation list and undo history) differ while that paper
+/// loads or while another paper's unsaved edits hold the form. An action that only *names*
+/// the PDF (a `paper://` link, citing it) takes the tab's paper and always runs; an action
+/// that *writes* or reads the loaded paper's data (highlight, note, comment, colour, delete,
+/// undo / redo of annotation changes) runs only once the loaded paper is the tab's, so it can
+/// never touch another paper's annotations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PdfAction {
+    Names,
+    Writes,
+}
+
+/// The paper `action` may use in a PDF tab of `tab_paper`, with `loaded` the paper in the
+/// form; `None`: not until that paper has loaded.
+pub fn pdf_action_paper(
+    action: PdfAction,
+    tab_paper: cm_protocol::domain::PaperId,
+    loaded: Option<cm_protocol::domain::PaperId>,
+) -> Option<cm_protocol::domain::PaperId> {
+    match action {
+        PdfAction::Names => Some(tab_paper),
+        PdfAction::Writes => (loaded == Some(tab_paper)).then_some(tab_paper),
+    }
+}
+
 /// "Open PDF" waiting for its paper's attachment list (PR #121 review). It belongs to the
 /// navigation that asked for it — the tab and the object it showed then — and is finished
 /// only while that is still what the window shows (no route over it); a late reply never

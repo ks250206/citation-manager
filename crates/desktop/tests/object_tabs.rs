@@ -661,3 +661,23 @@ fn a_list_hidden_by_a_route_or_still_restoring_is_saved_as_kept_not_empty() {
     let restored = restore_text(Some(&session.to_text()), |_| true, &[]);
     assert_eq!(restored.views[0].search.as_ref(), Some(&kept));
 }
+
+#[test]
+fn a_pdf_tab_names_its_own_paper_and_writes_only_once_that_paper_is_loaded() {
+    // PR #121 review: while the PDF tab's paper loads (or another paper's edits hold the form)
+    // the form still has the previous paper. A copied link names the tab's paper with the
+    // tab's attachment; annotation writes and their undo wait for the tab's paper.
+    use cm_desktop::shell::pdf::{PdfAction, pdf_action_paper};
+    let (tab, other) = (paper(1), paper(2));
+    assert_eq!(
+        pdf_action_paper(PdfAction::Names, tab, Some(other)),
+        Some(tab)
+    );
+    assert_eq!(pdf_action_paper(PdfAction::Names, tab, None), Some(tab));
+    assert_eq!(pdf_action_paper(PdfAction::Writes, tab, Some(other)), None);
+    assert_eq!(pdf_action_paper(PdfAction::Writes, tab, None), None);
+    assert_eq!(
+        pdf_action_paper(PdfAction::Writes, tab, Some(tab)),
+        Some(tab)
+    );
+}

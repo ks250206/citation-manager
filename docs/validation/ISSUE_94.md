@@ -268,6 +268,41 @@ Test: `a_list_hidden_by_a_route_or_still_restoring_is_saved_as_kept_not_empty`.
 With the fixed build, the same steps: under the route the file still had `Search: "garnet"` (46), and
 after Ctrl+Q and a restart the Search tab showed "garnet" with its result (47).
 
+### PDF tab actions while its paper loads (PR #121 review, fifth round)
+
+While a PDF tab's paper loads, or another paper's unsaved edits hold the form, the viewer already shows
+the new PDF but the form still has the previous paper. Copy Link paired that previous paper with the
+new PDF's attachment. Reproduced with the d38efae build (the 64 KiB blocker of the third round on "A
+review of lithium metal anodes", then the garnet PDF tab, palette "Copy Link to Paper/Page"): the
+clipboard had `paper://01a2331f-7b8f-…/attachment/01a2331f-95c8-…/page/1` — the review's paper ID with
+garnet's attachment, a link `continue_open` rejects.
+
+Fix: `shell::pdf::pdf_action_paper` decides what a PDF-tab action may use. Actions that only *name* the
+PDF take the tab's paper (Copy Link now builds the link from the tab's paper and attachment; Cite
+already acted on the tab's paper). Actions that *write* or use the loaded paper's annotation data run
+only when the loaded paper (form and annotation history) is the tab's: Highlight, Add note (floating
+toolbar, annotation bar, palette, vim `h`), Find / Annotate (the PDF Action Context), the annotation
+bar's Note, Undo / Redo (buttons and ⌘Z / ⇧⌘Z in the pages), and — as the last line —
+`ann_record`, through which every annotation create / update / delete / confirm / place goes.
+
+Audit (everything the PDF tab enables): Copy Link — fixed (tab's paper); Cite, Open in Tab — tab's
+paper (`papers = [pdf.paper]`), Edit — refused (`TargetChanged`) until the form shows it; Highlight /
+Add note / Copy selected text, Find, Annotate, Place note — disabled (Action Context without a PDF);
+selected-annotation bar (comment, colour, delete, place) — only for annotations of the tab's
+attachment, which the other paper's list cannot contain; annotation Undo / Redo — disabled and refused
+(they would have undone the *other* paper's change); sidebar — "Loading annotations…"; Save PDF… — the
+viewer's attachment (no paper); Note tab's Show in PDF — the note's own paper; draft actions — the
+tab's paper's draft. Open in Finder does not exist in this app. Test:
+`a_pdf_tab_names_its_own_paper_and_writes_only_once_that_paper_is_loaded`.
+
+In the app with the fixed build and the same blocker: Copy Link gave
+`paper://01a2331f-7b84-…/attachment/01a2331f-95c8-…/page/1` (garnet's paper and attachment); a text
+selection showed Highlight / Add note / Copy disabled and Cite enabled, Cite copied the garnet
+citation, the annotation bar's Highlight / Note were disabled, vim `h` was refused (48, top). After
+Discard edits the same selection enabled every action and the sidebar loaded (48, bottom). Copy
+selected text is also disabled while the paper loads (it needs the PDF Action Context); the refusal
+reads "Open a PDF first", the existing reason text, not a loading-specific one.
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI
