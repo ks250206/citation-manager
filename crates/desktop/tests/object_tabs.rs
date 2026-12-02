@@ -621,3 +621,43 @@ fn a_pending_open_pdf_is_finished_only_where_it_was_asked() {
     let asked_in_list = PendingOpen::new(paper(1), list, ObjectRef::List(Scope::Library));
     assert!(!asked_in_list.still_wanted(list, &ObjectRef::List(Scope::Trash), false));
 }
+
+#[test]
+fn a_list_hidden_by_a_route_or_still_restoring_is_saved_as_kept_not_empty() {
+    // PR #121 review: an Import / Add PDFs / report route over the active Search tab made the
+    // snapshot read the hidden (empty) live list and save the search without its query.
+    use cm_desktop::list_layout::saved_top;
+    use cm_desktop::shell::session::{ListStateSource, list_state_source};
+    assert_eq!(list_state_source(true, true), ListStateSource::Live);
+    assert_eq!(
+        list_state_source(true, false),
+        ListStateSource::Kept,
+        "the active tab under a route is read from the view kept when the route came up"
+    );
+    assert_eq!(list_state_source(false, true), ListStateSource::Kept);
+    assert_eq!(list_state_source(false, false), ListStateSource::Kept);
+    // While a restored scroll position is still loading, the saved one is kept, not the top
+    // the half-loaded list shows.
+    assert_eq!(saved_top(Some(420), 0), 420);
+    assert_eq!(saved_top(None, 37), 37);
+    // The kept search state is what the session writes and restores.
+    let search = ObjectRef::Search(Scope::Library);
+    let mut w = Workspace::default();
+    w.open(search.clone(), OpenMode::Reuse).unwrap();
+    let kept = SearchViewState {
+        spec: SearchSpec::text("interphase"),
+        ..Default::default()
+    };
+    let session = UiSession {
+        workspace: w.snapshot(),
+        views: vec![SavedListView {
+            object: search,
+            sort: None,
+            search: Some(kept.clone()),
+            confirmed: true,
+        }],
+        ..Default::default()
+    };
+    let restored = restore_text(Some(&session.to_text()), |_| true, &[]);
+    assert_eq!(restored.views[0].search.as_ref(), Some(&kept));
+}

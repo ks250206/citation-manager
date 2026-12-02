@@ -278,7 +278,9 @@ impl LibraryView {
             self.shell.workspace.active().id,
             self.shell.active().clone(),
         );
-        if self.shell.browsing() || (self.shell.route.is_some() && before.1.navigable()) {
+        // The list shown keeps its state. Under a route the state was kept when the route
+        // came up (`set_route`): the hidden list would read as scrolled to the top now.
+        if self.shell.browsing() {
             let view = self.capture_view();
             self.shell.views.insert(before.1.clone(), view);
         }
@@ -396,7 +398,7 @@ impl LibraryView {
                 .filter(|_| search && self.find_search.fulltext)
                 .map(crate::search::first_page),
             selected: self.library.selected.clone(),
-            scroll_row: self.list_top(),
+            scroll_row: self.saved_list_top(),
             sort: Some(self.library.query.sort),
         }
     }
@@ -583,6 +585,13 @@ impl LibraryView {
     }
     pub(super) fn set_route(&mut self, route: Option<Screen>) {
         self.capture_pdf_view();
+        // PR #121 review: a route (Import review, Add PDFs, a report) hides the list or search
+        // shown: keep its live state now, so the session and a later tab switch still have its
+        // query, chips, cursor, sort, selection and scroll while the route is shown.
+        if route.is_some() && self.shell.browsing() {
+            let view = self.capture_view();
+            self.shell.views.insert(self.shell.active().clone(), view);
+        }
         if route.is_some() {
             self.shell.pdf.pending_open = None;
         }
@@ -1388,7 +1397,11 @@ impl LibraryView {
             {
                 continue;
             }
-            let papers = if tab.object == *self.shell.active() && self.shell.browsing() {
+            let live = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            ) == crate::shell::session::ListStateSource::Live;
+            let papers = if live {
                 self.library.selected.clone()
             } else {
                 self.shell
@@ -1415,8 +1428,12 @@ impl LibraryView {
             if !tab.object.navigable() || scroll.iter().any(|s| s.object == tab.object) {
                 continue;
             }
-            let row = if tab.object == *self.shell.active() && self.shell.browsing() {
-                self.list_top()
+            let live = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            ) == crate::shell::session::ListStateSource::Live;
+            let row = if live {
+                self.saved_list_top()
             } else {
                 self.shell
                     .views
@@ -1440,10 +1457,15 @@ impl LibraryView {
             if !tab.object.navigable() || views.iter().any(|v| v.object == tab.object) {
                 continue;
             }
-            let view = if tab.object == *self.shell.active() {
-                shown.as_ref()
-            } else {
-                self.shell.views.get(&tab.object)
+            // The list shown now is read live; any other one (or the active one under a route,
+            // kept when the route came up) from its kept view: never dropped while hidden.
+            let source = crate::shell::session::list_state_source(
+                tab.object == *self.shell.active(),
+                self.shell.browsing(),
+            );
+            let view = match (source, &shown) {
+                (crate::shell::session::ListStateSource::Live, Some(live)) => Some(live),
+                _ => self.shell.views.get(&tab.object),
             };
             let Some(view) = view else { continue };
             let search = matches!(tab.object, ObjectRef::Search(_));

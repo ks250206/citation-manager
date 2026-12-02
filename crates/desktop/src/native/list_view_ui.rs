@@ -841,6 +841,16 @@ impl LibraryView {
             self.lists.restore = Some(lv::ScrollRestore::new(row));
         }
     }
+    /// #94 (PR #121 review) the first visible paper to keep for the list shown: the saved
+    /// position while it is still being restored, else `list_top`.
+    pub(super) fn saved_list_top(&self) -> usize {
+        let restoring = match (&self.lists.restore, self.lists.pending_scroll) {
+            (Some(r), _) => Some(r.row),
+            (None, Some((row, _, true))) => Some(row),
+            _ => None,
+        };
+        crate::list_layout::saved_top(restoring.filter(|_| self.shell.browsing()), self.list_top())
+    }
     /// The first visible paper of the list shown (0 when no list is shown).
     pub(super) fn list_top(&self) -> usize {
         if self.shell.browsing() && !self.find_search.fulltext {

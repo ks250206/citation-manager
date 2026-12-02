@@ -260,6 +260,25 @@ impl Default for UiSession {
     }
 }
 
+/// #94 (PR #121 review) where a session snapshot reads an open list or search tab's state
+/// (its selection, scroll, sort and search): the window's live list only for the active tab
+/// while it is shown (`browsing`: no route such as Import review, Add PDFs or a report covers
+/// it); every other open list, and the active one under a route, from the view the host kept
+/// for it. A list that is only hidden for a moment is never written as empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListStateSource {
+    Live,
+    Kept,
+}
+
+pub fn list_state_source(is_active: bool, browsing: bool) -> ListStateSource {
+    if is_active && browsing {
+        ListStateSource::Live
+    } else {
+        ListStateSource::Kept
+    }
+}
+
 /// #94 (PR #121 review) what the session file would contain now, as a hash of its text, to
 /// find every change that is not saved yet. Each persisted value (tabs and their PDF views,
 /// history, Recents, Favorites, tree, selections, scroll, panes, search history, Inspector

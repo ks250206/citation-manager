@@ -246,6 +246,28 @@ store the outline; a pending page jump is dropped when the viewer shows another 
 `ObjectRef::Paper`-only matches decide display (Inspector mode, Edit's target, inline-edit focus)
 and are right for PDF tabs as they are.
 
+### A route over the active list or search (PR #121 review, fourth round)
+
+With Import review, Add PDFs or a report shown over the active Search (or list) tab, the snapshot read
+the hidden list as "not shown" and wrote the tab without its query, chips, cursor and sort, so a quit
+under the route restored an empty search. Reproduced with the f82d582 build: "garnet" searched in a
+Search tab (file: `Search: "garnet"`), Ctrl+Shift+I (Import review, 44) → after 3 s the file had no
+search state; after Ctrl+Q and a restart the Search tab was empty (45).
+
+Fix: entering a route keeps the active list's live state (as switching tabs does), and the snapshot
+reads an open list's selection, scroll, sort and search live only for the active tab while it is shown
+(`shell::session::list_state_source`), otherwise from the kept view. Audit of the same kind in the
+snapshot: (a) the tab-switch path under a route re-read the hidden list and kept scroll position 0 —
+it now keeps the state taken when the route came up; (b) while a restored scroll position is still
+loading, the list reported its top (0), so a save in that window dropped the position — it now keeps
+the position being restored (`list_layout::saved_top`); (c) PDF views were already safe (a route
+saves the viewer's view into its tab before the viewer goes; a page not yet laid out is kept as the
+saved one); Inspector sections, Recents, Favorites, the tree and panes do not depend on what is shown.
+Test: `a_list_hidden_by_a_route_or_still_restoring_is_saved_as_kept_not_empty`.
+
+With the fixed build, the same steps: under the route the file still had `Search: "garnet"` (46), and
+after Ctrl+Q and a restart the Search tab showed "garnet" with its result (47).
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI
