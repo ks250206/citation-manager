@@ -227,7 +227,7 @@ impl Viewer {
     pub(super) fn view(&self) -> crate::shell::pdf::PdfView {
         use crate::shell::pdf::{PdfView, PdfZoom};
         PdfView {
-            page: self.restore_page.unwrap_or_else(|| self.current_page()),
+            page: self.shown_page(),
             zoom: match self.mode {
                 ZoomMode::FitWidth => PdfZoom::FitWidth,
                 ZoomMode::FitPage => PdfZoom::FitPage,
@@ -240,17 +240,8 @@ impl Viewer {
     /// #94 a jump that Back can undo (outline, page field, first / last page, hits, find,
     /// annotations, links). Paging and scrolling use `jump` / `scroll_by` and are not steps.
     pub(super) fn jump_recorded(&mut self, page: u32) {
-        let from = self
-            .restore_page
-            .take()
-            .unwrap_or_else(|| self.current_page());
-        let Some(count) = self.page_count else {
-            // Not laid out yet (the tab was just shown): go there once the pages are known.
-            self.history.record(from, page);
-            self.restore_page = Some(page);
-            return;
-        };
-        let target = page.min(count.saturating_sub(1));
+        let from = self.shown_page();
+        let target = self.clamp_page(page);
         self.history.record(from, target);
         self.jump(target);
     }
@@ -260,18 +251,22 @@ impl Viewer {
         let page = self
             .history
             .step_from(forward, &mut self.restore_page, visible);
-        match page {
-            // Not laid out yet: the page is applied with the document, like a restored one.
-            Some(page) if self.page_count.is_none() => {
-                self.restore_page = Some(page);
-                true
-            }
-            Some(page) => {
-                self.jump(page);
-                true
-            }
-            None => false,
-        }
+        // Not laid out yet: `jump` defers the page like a restored one.
+        page.inspect(|&page| self.jump(page)).is_some()
+    }
+    /// #94 (PR #121 review) Next / Previous Page (toolbar, keys, vim J / K, palette): from the
+    /// page shown, deferred too while the pages are not laid out; not a history step.
+    pub(super) fn turn(&mut self, forward: bool) {
+        self.jump(crate::shell::pdf::turn_target(self.shown_page(), forward));
+    }
+    /// The page count once the first page's geometry is known too: the saved / deferred page
+    /// is applied then (see `viewer_panel`); until then page moves replace it.
+    fn laid_out(&self) -> Option<u32> {
+        self.page_count.filter(|_| self.geometry.contains_key(&0))
+    }
+    fn clamp_page(&self, page: u32) -> u32 {
+        self.page_count
+            .map_or(page, |count| page.min(count.saturating_sub(1)))
     }
     /// #107 the selected text as the Action Context sees it (first / last character).
     pub(super) fn text_span(&self) -> Option<crate::commands::TextSpan> {
@@ -286,11 +281,16 @@ impl Viewer {
         self.scroll
             .set_offset(point(offset.x, px((f32::from(offset.y) - dy).min(0.0))));
     }
-    /// Jump to a page (clamped to the document).
+    /// Jump to a page (clamped to the document). Every page move goes through here: before
+    /// the pages are laid out, or while a deferred page waits, it replaces the deferred page
+    /// (PR #121 review: it used to be lost to the saved page).
     pub(super) fn jump(&mut self, page: u32) {
-        self.scroll_to_page(page);
-        let target = page.min(self.page_count.unwrap_or(1).saturating_sub(1));
-        crate::frame_timing::begin(crate::frame_timing::Span::PageTurn, Some(target));
+        let page = self.clamp_page(page);
+        let count = self.page_count;
+        if let Some(target) = crate::shell::pdf::move_page(&mut self.restore_page, count, page) {
+            self.scroll_to_page(target);
+            crate::frame_timing::begin(crate::frame_timing::Span::PageTurn, Some(target));
+        }
     }
     fn scroll_to_page(&mut self, page: u32) {
         let page = page.min(self.page_count.unwrap_or(1).saturating_sub(1));
@@ -662,29 +662,39 @@ impl LibraryView {
     }
     fn viewer_zoom(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            let page = v.current_page();
+            // A deferred page stays deferred (applied with the new scale once laid out).
+            let page = v.restore_page.is_none().then(|| v.current_page());
             v.mode = mode;
             v.reset_attempts();
             v.scale = layout_scale(mode, v.page_points(0), v.pane(), v.scale);
-            v.scroll_to_page(page);
+            if let Some(page) = page {
+                v.scroll_to_page(page);
+            }
         }
         cx.notify();
     }
     fn viewer_rotate(&mut self, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            let page = v.current_page();
+            let page = v.restore_page.is_none().then(|| v.current_page());
             v.turns = (v.turns + 1) % 4;
             v.reset_attempts();
             // Bitmaps are rotated client-side; drop them so pages re-render rotated.
             self.retired_images
                 .extend(v.cache.drain().into_iter().map(PageImage::into_image));
-            v.scroll_to_page(page);
+            if let Some(page) = page {
+                v.scroll_to_page(page);
+            }
         }
         cx.notify();
     }
-    pub(super) fn viewer_jump(&mut self, page: u32, cx: &mut Context<Self>) {
+    /// Next / Previous Page from the toolbar, the keys and the palette (see `Viewer::turn`).
+    pub(super) fn viewer_turn(&mut self, forward: bool, cx: &mut Context<Self>) {
         if let Some(v) = &mut self.viewer {
-            v.jump(page);
+            v.turn(forward);
+            if v.restore_page.is_some() {
+                // The deferred page is what a tab left now keeps.
+                self.session_changed();
+            }
         }
         cx.notify();
     }
@@ -738,9 +748,8 @@ impl LibraryView {
             // #94 the tab's saved page first (not a history step), once the document's page
             // count and first page are known; then a requested jump (a hit, a find match, an
             // annotation, a link), which Back can undo.
-            if v.page_count.is_some()
+            if v.laid_out().is_some()
                 && let Some(page) = v.restore_page
-                && v.geometry.contains_key(&0)
             {
                 v.scroll_to_page(page);
                 v.restore_page = None;
@@ -835,9 +844,7 @@ impl LibraryView {
                     .enabled(current > 0)
                     .tip(Tip::command(crate::commands::pdf_ids::PREVIOUS_PAGE))
                     .build()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.viewer_jump(current.saturating_sub(1), cx)
-                    })),
+                    .on_click(cx.listener(move |this, _, _, cx| this.viewer_turn(false, cx))),
             )
             .child(div().w(px(56.)).child(self.page_input.clone()))
             .child(hint(format!(
@@ -851,7 +858,7 @@ impl LibraryView {
                     .enabled(count.is_some_and(|c| current + 1 < c))
                     .tip(Tip::command(crate::commands::pdf_ids::NEXT_PAGE))
                     .build()
-                    .on_click(cx.listener(move |this, _, _, cx| this.viewer_jump(current + 1, cx))),
+                    .on_click(cx.listener(|this, _, _, cx| this.viewer_turn(true, cx))),
             )
             .child(
                 Button::icon_only("pdf-zoom-out", Icon::Minus, "Zoom out")

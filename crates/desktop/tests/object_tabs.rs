@@ -7,7 +7,7 @@ use cm_desktop::shell::{
     Kind, ObjectRef, OpenMode, PdfRef, RestoreNotice, Scope, TabView, Workspace,
     pdf::{
         FocusMode, MAX_PAGE_HISTORY, MAX_SAVED_PAGE, OutlineRow, PageHistory, PdfView, PdfZoom,
-        current_section, renders,
+        current_section, move_page, renders, turn_target,
     },
     session::{SavedListView, UiSession, restore_text},
 };
@@ -730,4 +730,35 @@ fn a_page_history_step_keeps_the_deferred_page_when_that_side_is_empty() {
     assert_eq!(h.step_from(false, &mut deferred, 0), Some(3));
     assert_eq!(deferred, None);
     assert_eq!(h.forward_pages().collect::<Vec<_>>(), [17]);
+}
+
+#[test]
+fn a_page_turn_before_the_pages_are_laid_out_moves_the_deferred_page() {
+    // PR #121 review: Previous Page clicked before the first render scrolled a pane with no
+    // pages and left the saved page in place, so the turn was lost; keys and vim J / K also
+    // turned from page 0 (the pane's page before layout) instead of the saved page.
+    let mut deferred = Some(5);
+    // No page count yet: the turn starts from the deferred page and replaces it.
+    let shown = deferred.unwrap_or(0);
+    assert_eq!(
+        move_page(&mut deferred, None, turn_target(shown, false)),
+        None
+    );
+    assert_eq!(deferred, Some(4));
+    assert_eq!(move_page(&mut deferred, None, turn_target(4, true)), None);
+    assert_eq!(deferred, Some(5), "page count unknown: kept until it is");
+    assert_eq!(turn_target(0, false), 0);
+    assert_eq!(turn_target(MAX_SAVED_PAGE, true), MAX_SAVED_PAGE);
+    // Page count known while the deferred page still waits for the first page's geometry:
+    // replaced and clamped to the document, nothing scrolled now.
+    assert_eq!(move_page(&mut deferred, Some(3), 9), None);
+    assert_eq!(deferred, Some(2));
+    // Count known with nothing deferred: the move happens now, clamped, and nothing is deferred.
+    let mut deferred = None;
+    assert_eq!(move_page(&mut deferred, Some(6), 9), Some(5));
+    assert_eq!(move_page(&mut deferred, Some(6), 2), Some(2));
+    assert_eq!(deferred, None);
+    // Before the count is known no page is kept beyond the saved-page bound.
+    assert_eq!(move_page(&mut deferred, None, u32::MAX), None);
+    assert_eq!(deferred, Some(MAX_SAVED_PAGE));
 }

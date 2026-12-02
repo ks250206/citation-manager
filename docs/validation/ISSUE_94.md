@@ -362,9 +362,9 @@ Checked and left as is: the outline reply is applied only after the stale-reply 
 document; `PendingOpen` is cancelled by any navigation (third round); jumps are tab-bound (sixth
 round); `jump_recorded` has no bail-out; vim `gg` / `G` and the page field go through the same jump
 path; zoom / rotation changes before layout keep the pending page; the note tab's "Show in PDF" goes
-through `request_jump`. Known and not changed: J / K paging pressed before the first layout is
-overridden by the saved page (the saved page wins); while a PDF tab's paper is still loading, the
-PDF actions (page history and Find included) are disabled, as in the fifth round.
+through `request_jump`. Known and not changed in this round: J / K paging pressed before the first
+layout is overridden by the saved page (fixed in the eighth round below); while a PDF tab's paper is
+still loading, the PDF actions (page history and Find included) are disabled, as in the fifth round.
 
 In the app (debug build, Xvfb, `lib.final`, garnet tab saved at page 5 with one Back entry and an
 empty forward side): the app was started and ⌥→ sent 125 times during the first 4 s, starting as
@@ -373,7 +373,48 @@ Forward arrow disabled. The palette filtered to "location" showed "Next Location
 with "No other location in this PDF's history yet" and "Previous Location in PDF" enabled; after ⌥←
 (to page 1) the palette showed the opposite. Whether any of the 125 key presses arrived before the
 first layout was not observed directly; the pre-fix build was not re-run in the app (the unit test
-covers the rule).
+covers the rule). Correction found in the eighth round: during that run an earlier instance of the
+app (started by hand, not stopped by the driver's stop command) was still running on the same
+display, so the ⌥→ presses and the palette check may have reached that older, already laid-out
+window. The ⌥→ check was repeated with a single instance in the eighth round (below); the palette
+availability result is still covered by `previous_and_next_location_are_available_only_with_a_page_on_that_side`.
+
+### Page turns before the pages are laid out (PR #121 review, eighth round)
+
+Next / Previous Page used before a reopened PDF tab's first render was lost: the toolbar enabled
+Previous from the saved page (`shown_page()`), but the turn went to `Viewer::jump`, which scrolled a
+pane with no pages and left the saved page in place, so the saved page was then restored; the
+palette, the keymap and vim J / K also turned from `current_page()`, which is 0 before layout.
+
+Option (a) of the review was taken: a page move made before the document's page count is known (or
+while the saved page still waits for the first page) moves the deferred page instead. Option (b)
+(refusing page turns until the count is known) would need another disabled reason threaded through
+the toolbar, the palette, the keymap and vim for a window of well under a second, and still leave
+the page field, outline, first / last and history steps with the same problem; (a) fixes all of them
+in one place and keeps the inputs working. All page moves now go through `Viewer::jump`, which uses
+`shell::pdf::move_page`: with the count known and nothing deferred it scrolls now (clamped);
+otherwise it replaces the deferred page (clamped to the count when known, else to the saved-page
+bound), applied once the pages are laid out. Turns go through `Viewer::turn` / `viewer_turn`
+(`shell::pdf::turn_target` from `shown_page()`, not a history step): toolbar ‹ / ›, the palette and
+keymap's Next / Previous Page, vim J / K. Recorded jumps (`jump_recorded`: page field, outline, first
+/ last, vim gg / G, hits, finds, annotations, links) record from `shown_page()` and then use `jump`;
+Back / Forward use `step_from` and then `jump`. Zoom and rotation keep a deferred page deferred
+instead of scrolling to `current_page()`. No page-moving input reads `current_page()` now; it remains
+only as the fallback of `shown_page()` (nothing deferred) and in zoom / rotation when nothing is
+deferred. (There are no default arrow / PgUp / PgDn / Space bindings for page turns; a user keymap
+binding to `pdf.next_page` / `pdf.previous_page` takes the same palette path. vim j / k scroll by
+pixels and are not page moves.) Test: `a_page_turn_before_the_pages_are_laid_out_moves_the_deferred_page`.
+
+In the app (debug build, Xvfb, `lib.final`, one instance, garnet tab saved at page 5): the app was
+started and ‹ (Previous Page) clicked as soon as the PDF tab's toolbar was painted. The screenshot
+taken right after the click showed "4 / …" (page count not known yet), no page drawn and "Reading
+the outline…"; 8 s later the tab showed 4 / 6 with "Page 4 of 6" in view, and the saved session
+then held `page: 3` (0-based). Before the fix the click would have been overridden by the saved page 5;
+the pre-fix build was not re-run in the app. Repeat of the seventh-round check with a single
+instance (saved page 4, empty forward side): a click on the pages and three ⌥→ sent as soon as the
+toolbar was painted (the screenshot then showed 4 / 6 with no page drawn yet, so the count was known
+but whether the saved page had been applied was not observed); 8 s later the tab showed 4 / 6 with
+"Page 4 of 6" and Forward disabled.
 
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 

@@ -571,16 +571,7 @@ impl LibraryView {
                 match (self.pdf_shown(), id) {
                     (true, pdf::FIRST_PAGE) => self.viewer_jump_recorded(0, cx),
                     (true, pdf::LAST_PAGE) => self.viewer_jump_recorded(u32::MAX, cx),
-                    (true, _) => {
-                        if let Some(v) = &mut self.viewer {
-                            let current = v.current_page();
-                            v.jump(if id == pdf::NEXT_PAGE {
-                                current + 1
-                            } else {
-                                current.saturating_sub(1)
-                            });
-                        }
-                    }
+                    (true, _) => self.viewer_turn(id == pdf::NEXT_PAGE, cx),
                     // Just opened: first / last once its pages are known.
                     (false, pdf::FIRST_PAGE | pdf::LAST_PAGE) => {
                         if let Some((_, p)) = self.active_pdf() {

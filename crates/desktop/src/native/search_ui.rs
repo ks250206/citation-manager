@@ -741,15 +741,7 @@ impl LibraryView {
                 true
             }
             (_, Some(id @ (pdf::NEXT_PAGE | pdf::PREVIOUS_PAGE))) => {
-                if let Some(v) = &mut self.viewer {
-                    let page = v.current_page();
-                    let target = if id == pdf::NEXT_PAGE {
-                        page + 1
-                    } else {
-                        page.saturating_sub(1)
-                    };
-                    v.jump(target);
-                }
+                self.viewer_turn(id == pdf::NEXT_PAGE, cx);
                 true
             }
             // #94 gg / G jump (Back returns); j / k / J / K only page through.

@@ -153,6 +153,37 @@ impl PageHistory {
     }
 }
 
+/// #94 (PR #121 review) the page a Next / Previous Page turn goes to from the page the tab
+/// shows (its deferred page while the pages are not laid out yet, else the page in view).
+/// A turn is not a step of the page history.
+pub fn turn_target(shown: u32, forward: bool) -> u32 {
+    if forward {
+        shown.saturating_add(1).min(MAX_SAVED_PAGE)
+    } else {
+        shown.saturating_sub(1)
+    }
+}
+
+/// #94 (PR #121 review) every page move of a PDF tab (a turn, a jump, a history step) goes
+/// through this. `count` is the document's page count, `None` before the first page
+/// arrives. Known and with nothing deferred, the move happens now: the page to scroll to is
+/// returned, clamped to the document. Otherwise it replaces the deferred page (clamped when
+/// the count is known, else to the saved-page bound), which the viewer applies once the pages
+/// are laid out, so a move made before the first render is not lost to the saved page.
+pub fn move_page(deferred: &mut Option<u32>, count: Option<u32>, page: u32) -> Option<u32> {
+    match count {
+        Some(count) if deferred.is_none() => Some(page.min(count.saturating_sub(1))),
+        Some(count) => {
+            *deferred = Some(page.min(count.saturating_sub(1)));
+            None
+        }
+        None => {
+            *deferred = Some(page.min(MAX_SAVED_PAGE));
+            None
+        }
+    }
+}
+
 /// What a PDF tab shows, kept while the tab is inactive (its pages are not rendered then)
 /// and saved with the tab in `ui-session.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
