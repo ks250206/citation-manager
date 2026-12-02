@@ -293,6 +293,10 @@ impl LibraryView {
         if after != before {
             self.enter_active(cx);
         }
+        // PR #121 review: an Open PDF still waiting for attachments belonged to what was shown.
+        if after != before {
+            self.shell.pdf.pending_open = None;
+        }
         // #94 (M6-3 harness) another tab became active: timed to its first frame.
         if after.0 != before.0 {
             crate::frame_timing::begin(crate::frame_timing::Span::TabSwitch, None);
@@ -579,6 +583,9 @@ impl LibraryView {
     }
     pub(super) fn set_route(&mut self, route: Option<Screen>) {
         self.capture_pdf_view();
+        if route.is_some() {
+            self.shell.pdf.pending_open = None;
+        }
         self.shell.route = route;
         self.sync_screen();
         // #94 a route over a PDF tab hides it: its pages are released like an inactive tab's.

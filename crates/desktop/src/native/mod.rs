@@ -800,7 +800,7 @@ impl LibraryView {
                     if !self.park_draft(cx) {
                         // A Paper tab waiting for this paper shows it once the edits are
                         // saved or discarded.
-                        if *self.shell.active() == crate::shell::ObjectRef::Paper(p.id) {
+                        if crate::shell::loads::form_paper(self.shell.active()) == Some(p.id) {
                             self.shell.loads.block(p.id);
                         }
                         self.status(

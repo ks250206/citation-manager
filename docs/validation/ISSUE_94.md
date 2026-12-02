@@ -217,6 +217,35 @@ list (inactive) also had Year, so both equalled the default; the file now listed
 restart the Library was sorted by Title first (the default became Title), then the Reading list was
 shown: it was still Year (37, top: Library by Title; below: Reading list by Year).
 
+### Late attachment replies and blocked PDF tabs (PR #121 review, third round)
+
+1. **Open PDF while the attachments load, then another tab / Settings.** The pending open was only
+   matched by paper, so its late reply activated the PDF anyway. It is now a `shell::pdf::PendingOpen`
+   tied to the tab and object shown when it was asked; it is dropped when the active tab or its object
+   changes or a route is shown, and any attachment list of another paper settles it (unless the
+   requested paper's load is still outstanding). Test:
+   `a_pending_open_pdf_is_finished_only_where_it_was_asked`.
+   In the app: a double click on the garnet row immediately followed by Ctrl+, (xdotool, no delay).
+   With the previous build the second of three tries ended on the garnet PDF tab although Settings
+   had been opened after it (38, middle row). With the fixed build, after selecting another paper
+   first each time, five tries all stayed on Settings (39); the status bar's "Opening the PDF…" left
+   after the last try (40) shows that the waiting path was taken there. The race is timing-dependent:
+   not every try reaches the waiting path, so the unit test is the deterministic evidence.
+2. **A PDF tab held back by edits that cannot be kept as a draft** was only resumed for Paper tabs, and
+   the reply that held it back only blocked Paper tabs. Both now use `shell::loads::form_paper` (a
+   Paper tab's paper or a PDF tab's paper). Test:
+   `shell_loads::a_pdf_tab_blocked_by_other_edits_is_resumed_like_a_paper_tab`. In the app (the 64 KiB
+   draft size limit instead of the 100-draft limit): a 70,000-character abstract pasted into "A review
+   of lithium metal anodes" (41, "Not kept as a draft"), then the garnet PDF tab: the sidebar showed
+   "Loading annotations…" (42); Discard edits → the tab got its paper and the sidebar its list (43).
+   The 100-drafts limit and an IME composition were not tried.
+
+Audit of the same kind of assumption: search-hit / link opens (`find_search.open`) are cleared by
+every navigation (`enter_active`) and do not navigate when their reply comes; outline replies only
+store the outline; a pending page jump is dropped when the viewer shows another attachment. The other
+`ObjectRef::Paper`-only matches decide display (Inspector mode, Edit's target, inline-edit focus)
+and are right for PDF tabs as they are.
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI

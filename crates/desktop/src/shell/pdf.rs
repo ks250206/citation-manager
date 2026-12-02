@@ -161,6 +161,27 @@ impl PdfView {
     }
 }
 
+/// "Open PDF" waiting for its paper's attachment list (PR #121 review). It belongs to the
+/// navigation that asked for it — the tab and the object it showed then — and is finished
+/// only while that is still what the window shows (no route over it); a late reply never
+/// takes the user away from where they went since.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingOpen {
+    pub paper: cm_protocol::domain::PaperId,
+    tab: TabId,
+    object: super::ObjectRef,
+}
+
+impl PendingOpen {
+    pub fn new(paper: cm_protocol::domain::PaperId, tab: TabId, object: super::ObjectRef) -> Self {
+        Self { paper, tab, object }
+    }
+    /// Whether the window still shows the navigation that asked.
+    pub fn still_wanted(&self, tab: TabId, object: &super::ObjectRef, route_shown: bool) -> bool {
+        self.tab == tab && self.object == *object && !route_shown
+    }
+}
+
 /// Focus mode (ADR §9): while on, a PDF tab hides every pane that is not the PDF (navigation,
 /// outline, annotation sidebar). It belongs to the tab it was turned on in and ends when
 /// another tab becomes active; it is never saved and never changes the saved pane state

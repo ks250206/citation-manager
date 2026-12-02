@@ -601,3 +601,23 @@ fn a_list_sort_equal_to_the_default_is_still_written() {
     let parsed = UiSession::parse(&session.to_text()).unwrap();
     assert_eq!(parsed.views[0].sort, Some(LibrarySort::default()));
 }
+
+#[test]
+fn a_pending_open_pdf_is_finished_only_where_it_was_asked() {
+    // PR #121 review: "Open PDF" while the attachments load, then another tab, Settings or a
+    // route: the late reply must not pull the user back.
+    use cm_desktop::shell::pdf::PendingOpen;
+    let mut w = Workspace::default();
+    let paper_tab = w.open(ObjectRef::Paper(paper(1)), OpenMode::Reuse).unwrap();
+    let pending = PendingOpen::new(paper(1), paper_tab, ObjectRef::Paper(paper(1)));
+    assert!(pending.still_wanted(paper_tab, &ObjectRef::Paper(paper(1)), false));
+    // A route (Import review, Add PDFs) over the tab.
+    assert!(!pending.still_wanted(paper_tab, &ObjectRef::Paper(paper(1)), true));
+    // Settings (or any other tab) became active.
+    let settings = w.open(ObjectRef::Settings, OpenMode::Reuse).unwrap();
+    assert!(!pending.still_wanted(settings, &ObjectRef::Settings, false));
+    // The same list tab navigated to another collection.
+    let list = w.tabs()[0].id;
+    let asked_in_list = PendingOpen::new(paper(1), list, ObjectRef::List(Scope::Library));
+    assert!(!asked_in_list.still_wanted(list, &ObjectRef::List(Scope::Trash), false));
+}

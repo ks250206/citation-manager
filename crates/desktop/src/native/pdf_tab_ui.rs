@@ -22,7 +22,7 @@ pub(super) struct PdfWorkspace {
     /// window closes; a document without bookmarks has an empty list).
     pub(super) outlines: HashMap<AttachmentId, Vec<crate::shell::pdf::OutlineRow>>,
     /// "Open PDF" for a paper whose attachments were still loading.
-    pub(super) pending_open: Option<PaperId>,
+    pub(super) pending_open: Option<crate::shell::pdf::PendingOpen>,
     /// File names of attachments seen this session, for PDF tab titles and breadcrumbs
     /// (display only: the saved session keeps IDs).
     pub(super) names: HashMap<AttachmentId, String>,
@@ -136,11 +136,17 @@ impl LibraryView {
             }
             return;
         }
-        // Not loaded yet: show the paper (it loads its attachments) and decide then.
-        self.shell.pdf.pending_open = Some(paper);
+        // Not loaded yet: show the paper (it loads its attachments) and decide then, if the
+        // window still shows that navigation (PR #121 review).
         if self.editor.as_ref().map(|p| p.id) != Some(paper) {
             self.open_paper_tab_for(paper, cx);
         }
+        let tab = self.shell.workspace.active();
+        self.shell.pdf.pending_open = Some(crate::shell::pdf::PendingOpen::new(
+            paper,
+            tab.id,
+            tab.object.clone(),
+        ));
         self.status("Opening the PDF…", false, cx);
     }
     /// The open paper's attachments arrived: finish a pending "Open PDF", and point the
@@ -159,11 +165,20 @@ impl LibraryView {
         {
             self.host.selected = Some(pdf.attachment);
         }
-        if let Some(paper) = self.shell.pdf.pending_open
-            && self.host.paper == Some(paper)
-        {
-            self.shell.pdf.pending_open = None;
-            self.open_paper_pdf(paper, None, cx);
+        // Any attachment list settles it: this paper's (open it if the window still shows the
+        // navigation that asked), or another paper's (the editor moved on: drop it).
+        if let Some(pending) = self.shell.pdf.pending_open.take() {
+            let tab = self.shell.workspace.active();
+            let wanted = self.host.paper == Some(pending.paper)
+                && pending.still_wanted(tab.id, &tab.object, self.shell.route.is_some());
+            if wanted {
+                self.open_paper_pdf(pending.paper, None, cx);
+            } else if self.host.paper != Some(pending.paper)
+                && self.shell.loads.expected() == Some(pending.paper)
+            {
+                // The previous paper's list, while the paper asked for is still loading.
+                self.shell.pdf.pending_open = Some(pending);
+            }
         }
     }
     /// The page field, the outline, first / last page: a jump Back can undo.

@@ -55,6 +55,17 @@ impl PaperLoads {
     /// tab is still the active one and the editor does not already show it.
     pub fn resume(&mut self, active: &ObjectRef, editor: Option<PaperId>) -> Option<PaperId> {
         let paper = self.blocked.take()?;
-        (*active == ObjectRef::Paper(paper) && editor != Some(paper)).then_some(paper)
+        (form_paper(active) == Some(paper) && editor != Some(paper)).then_some(paper)
+    }
+}
+
+/// The paper whose form (editor, attachments, annotations) the active tab loads: a Paper tab
+/// and, #94, a PDF tab (PR #121 review: a PDF tab blocked by another paper's edits must be
+/// resumed like a Paper tab). Lists show their selection; Note tabs read their note only.
+pub fn form_paper(active: &ObjectRef) -> Option<PaperId> {
+    match active {
+        ObjectRef::Paper(p) => Some(*p),
+        ObjectRef::Pdf(pdf) => Some(pdf.paper),
+        _ => None,
     }
 }
