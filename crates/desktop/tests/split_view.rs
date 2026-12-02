@@ -505,7 +505,8 @@ fn every_split_view_change_is_seen_by_the_session_fingerprint() {
     };
     let mut fp = SessionFingerprint::default();
     fp.record(&text(&w));
-    let changes: Vec<Box<dyn Fn(&mut SplitView)>> = vec![
+    type Change = Box<dyn Fn(&mut SplitView)>;
+    let changes: Vec<Change> = vec![
         Box::new(|s| s.left.page = 3),
         Box::new(|s| s.right.page = 5),
         Box::new(|s| s.right.zoom = PdfZoom::Percent(150)),
