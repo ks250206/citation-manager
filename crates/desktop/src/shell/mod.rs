@@ -765,7 +765,7 @@ impl Workspace {
             }
         }
         self.closed.retain(|c| exists(&c.object));
-        self.history.retain(&exists);
+        self.history.retain(exists);
         if self.tabs.is_empty() {
             self.insert(0, ObjectRef::List(Scope::Library), false);
         }

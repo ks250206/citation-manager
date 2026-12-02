@@ -591,6 +591,8 @@ impl LibraryView {
                 != focused_pane
         {
             self.reset_find();
+            // #95 its bar goes with it (it would show the other pane's query with no matches).
+            self.find.open = false;
         }
         // The viewers there are, and whether each was the focused one.
         let mut pool: Vec<(Viewer, bool)> = [
