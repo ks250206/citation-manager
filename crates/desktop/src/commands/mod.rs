@@ -66,6 +66,8 @@ pub enum DisabledReason {
     NoDraft,
     /// #89 Resolve on a draft that no newer stored version conflicts with.
     NoConflict,
+    /// #94 Previous / Next Location with nothing on that side of the PDF's page history.
+    NoPageHistory,
 }
 
 impl DisabledReason {
@@ -87,6 +89,7 @@ impl DisabledReason {
             TargetChanged => "The selection changed; nothing was done".into(),
             NoDraft => "This paper has no unsaved edits".into(),
             NoConflict => "The paper did not change elsewhere; nothing to resolve".into(),
+            NoPageHistory => "No other location in this PDF's history yet".into(),
         }
     }
 }
@@ -152,6 +155,10 @@ pub enum Requirement {
     Pdf,
     /// #107 text selected in the open PDF.
     PdfText,
+    /// #94 a PDF open in its tab whose page history has a page on that side (Back / Forward).
+    PdfHistory {
+        forward: bool,
+    },
     /// #89 one paper (selected or shown) that has an unsaved draft. The paper need not be
     /// open: the action acts on the draft kept for it.
     Draft,
@@ -243,7 +250,14 @@ impl Command {
             Requirement::OnePaper => Ok(()),
             Requirement::Filing if action.trash => Err(InTrash),
             Requirement::Filing => Ok(()),
-            Requirement::Pdf | Requirement::PdfText if pdf.is_none() => Err(PdfRequired),
+            Requirement::Pdf | Requirement::PdfText | Requirement::PdfHistory { .. }
+                if pdf.is_none() =>
+            {
+                Err(PdfRequired)
+            }
+            Requirement::PdfHistory { forward: false } if !action.page_back => Err(NoPageHistory),
+            Requirement::PdfHistory { forward: true } if !action.page_forward => Err(NoPageHistory),
+            Requirement::PdfHistory { .. } => Ok(()),
             Requirement::PdfText if pdf.is_some_and(|p| p.text.is_none()) => Err(TextRequired),
             Requirement::Pdf | Requirement::PdfText => Ok(()),
         }

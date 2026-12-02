@@ -300,7 +300,11 @@ its paper loaded) and connected through `dispatch`: `pdf.page_back` ("Previous L
 and `pdf.page_forward` ("Next Location in PDF") — the PDF tab's own page history, which records
 jumps (outline, page field, first / last page, vim `gg` / `G`, search hits, find matches,
 annotations, links) but not paging or scrolling — `pdf.toggle_outline` ("Show / Hide Outline")
-and `pdf.focus_mode` ("Focus Mode": only the PDF; saved panes untouched).
+and `pdf.focus_mode` ("Focus Mode": only the PDF; saved panes untouched). The two page-history
+commands use `Requirement::PdfHistory { forward }`: besides `Pdf` they need a page on that side of
+the active tab's history (`ActionContext::page_back` / `page_forward`), else they are disabled with
+`DisabledReason::NoPageHistory` ("No other location in this PDF's history yet") in the palette and
+refused from the keys, matching the toolbar arrows.
 
 Fixed bindings appended to `ui::shortcuts::FIXED` after the #93 list forms: **⌥← / ⌥→**
 (`Alt+Left` / `Alt+Right`, Alt off macOS too) in the `PdfViewer` context for the page history

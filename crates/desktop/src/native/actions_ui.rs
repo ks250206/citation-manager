@@ -54,6 +54,12 @@ impl LibraryView {
                 text: viewer.text_span(),
             });
         let (drafts, conflicts) = self.draft_facts(&papers);
+        // #94 Previous / Next Location only with a page on that side (PR #121 review).
+        let (page_back, page_forward) = self
+            .viewer
+            .as_ref()
+            .filter(|_| pdf.is_some())
+            .map_or((false, false), |v| v.history_sides());
         ActionContext {
             focus: self.action_focus,
             drafts,
@@ -63,6 +69,8 @@ impl LibraryView {
             collection,
             pdf,
             trash: browsing && self.library.query.filter.visibility == PaperVisibility::Deleted,
+            page_back,
+            page_forward,
         }
     }
     /// The facts every availability check reads, with `action` as the Action Context.
@@ -145,7 +153,7 @@ impl LibraryView {
         match action.group() {
             Group::Pdf => Some(format!(
                 "PDF · page {}",
-                self.viewer.as_ref().map_or(1, |v| v.current_page() + 1)
+                self.viewer.as_ref().map_or(1, |v| v.shown_page() + 1)
             )),
             Group::PdfText => Some("PDF · text selected".into()),
             Group::Collection => action.collection.and_then(|id| {

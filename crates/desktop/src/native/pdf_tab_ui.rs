@@ -412,7 +412,7 @@ impl LibraryView {
             .viewer
             .as_ref()
             .filter(|v| v.attachment_id() == pdf.attachment)
-            .map(|v| v.current_page());
+            .map(|v| v.shown_page());
         let page_only = self.shell.pdf.sidebar_page_only;
         let loading = self.editor.as_ref().map(|p| p.id) != Some(pdf.paper);
         let body = if loading {

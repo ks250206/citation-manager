@@ -352,7 +352,14 @@ impl LibraryView {
                 crate::shell::OpenMode::Reuse,
                 cx,
             );
-            // Opening the tab ends earlier opens; this one continues when the list arrives.
+            // Opening the tab ends earlier opens; this one continues when the list arrives —
+            // only if the tab is shown (PR #121 review: a full strip leaves another tab active,
+            // and the later reply must not start a find or a jump there).
+            if self.active_pdf().map(|(_, p)| p) != Some(crate::shell::PdfRef { paper, attachment })
+            {
+                cx.notify();
+                return;
+            }
             self.find_search.open = Some(target);
             if self.editor.as_ref().map(|p| p.id) == Some(paper)
                 && self.host.paper == Some(paper)
@@ -485,7 +492,7 @@ impl LibraryView {
                 let page = viewer
                     .as_ref()
                     .filter(|v| self.pdf_shown() && v.attachment_id() == pdf.attachment)
-                    .map_or(0, |v| v.current_page());
+                    .map_or(0, |v| v.shown_page());
                 let paper = crate::shell::pdf::pdf_action_paper(
                     crate::shell::pdf::PdfAction::Names,
                     pdf.paper,

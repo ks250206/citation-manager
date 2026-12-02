@@ -483,7 +483,7 @@ impl LibraryView {
             .viewer
             .as_ref()
             .filter(|v| v.attachment_id() == attachment && self.pdf_shown())
-            .map(|v| v.current_page());
+            .map(|v| v.shown_page());
         match page {
             Some(page) => {
                 self.ann_place_on_page(id, page, cx);
@@ -517,7 +517,7 @@ impl LibraryView {
             self.viewer
                 .as_ref()
                 .filter(|v| v.attachment_id() == a.attachment_id)
-                .map_or(0, |v| v.current_page())
+                .map_or(0, |v| v.shown_page())
         });
         let pdf = crate::shell::PdfRef {
             paper,
@@ -546,7 +546,7 @@ impl LibraryView {
             &self.ann.note,
             window,
             |this, _, _: &text_input::Submitted, _, cx| {
-                let page = this.viewer.as_ref().map_or(0, |v| v.current_page());
+                let page = this.viewer.as_ref().map_or(0, |v| v.shown_page());
                 this.ann_save_note(page, cx)
             },
         )

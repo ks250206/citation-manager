@@ -331,6 +331,50 @@ with page Back enabled (49, bottom); saved views A `page: 4, back: [0]`, B `page
 was applied in A before the switch or parked into A's view depends on timing and was not
 distinguished; the pre-fix behaviour was not re-run in the app (the unit test covers the rule).
 
+### Deferred page and page-history availability (PR #121 review, seventh round)
+
+A PDF tab opened with a saved page keeps that page in its viewer (`restore_page`) until the pages
+are laid out. Back / Forward took it as "the current page" before checking whether that side of the
+history had an entry, so ⌥→ (or "Next Location in PDF") pressed in that window with an empty forward
+side dropped the saved page and the tab opened at page 1. Now `PageHistory::step_from` consumes the
+deferred page only when the step has a destination; otherwise it is left in place. The two commands
+are also only available with a page on that side: `Requirement::PdfHistory { forward }` reads
+`ActionContext::page_back` / `page_forward` (the active PDF tab's viewer), so the palette shows them
+disabled with "No other location in this PDF's history yet" and the keys are refused, as the toolbar
+arrows already were. Tests: `a_page_history_step_keeps_the_deferred_page_when_that_side_is_empty`,
+`previous_and_next_location_are_available_only_with_a_page_on_that_side`.
+
+Self-review of the whole M6-11 diff (`git diff origin/main...HEAD -- crates/`) for state consumed on
+a path that then bails out, availability that does not match, async replies applied after the
+context changed, and state keyed by attachment / paper that belongs to a tab. Fixed:
+
+- The Back / Forward case above (state consumed, then bail-out; availability mismatch).
+- Code that names "the page shown" read the viewer's laid-out page (0, i.e. page 1, until the first
+  layout) while a saved page was still pending: Copy Link's page, the page of a new note / a note
+  placed from a selection / the annotation-open fallback, the page counter and the action context
+  summary, the sidebar's "Page" filter and the outline's current section. These now use
+  `shown_page()` (the pending saved page if any, else the laid-out page).
+- A search-hit / link open whose PDF tab could not be opened (tab strip full) still armed the
+  "find this hit once the attachments arrive" state, so a later attachments reply could start a find
+  and jump in whatever PDF tab was active. It now returns when the requested PDF is not the active tab.
+
+Checked and left as is: the outline reply is applied only after the stale-reply check and keyed by
+document; `PendingOpen` is cancelled by any navigation (third round); jumps are tab-bound (sixth
+round); `jump_recorded` has no bail-out; vim `gg` / `G` and the page field go through the same jump
+path; zoom / rotation changes before layout keep the pending page; the note tab's "Show in PDF" goes
+through `request_jump`. Known and not changed: J / K paging pressed before the first layout is
+overridden by the saved page (the saved page wins); while a PDF tab's paper is still loading, the
+PDF actions (page history and Find included) are disabled, as in the fifth round.
+
+In the app (debug build, Xvfb, `lib.final`, garnet tab saved at page 5 with one Back entry and an
+empty forward side): the app was started and ⌥→ sent 125 times during the first 4 s, starting as
+soon as the window existed; the tab showed 5 / 6 with "Page 5 of 6" in view and the toolbar's
+Forward arrow disabled. The palette filtered to "location" showed "Next Location in PDF" disabled
+with "No other location in this PDF's history yet" and "Previous Location in PDF" enabled; after ⌥←
+(to page 1) the palette showed the opposite. Whether any of the 125 key presses arrived before the
+first layout was not observed directly; the pre-fix build was not re-run in the app (the unit test
+covers the rule).
+
 ## Memory and tab-switch time (the M6-2 / M6-3 methods)
 
 `scripts/benchmarks/frame_timing.py` (#86's harness, release build, recorder `CM_FRAME_TIMING` + GPUI

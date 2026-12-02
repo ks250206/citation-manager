@@ -715,3 +715,19 @@ fn a_pending_jump_belongs_to_the_tab_that_asked_even_on_a_duplicate() {
     assert_eq!(b_view.page, 12);
     assert!(b_view.history.is_empty());
 }
+
+#[test]
+fn a_page_history_step_keeps_the_deferred_page_when_that_side_is_empty() {
+    // PR #121 review: Back before the first render, with nothing behind, used to consume the
+    // tab's saved page, and the tab then opened at page 1.
+    let mut h = PageHistory::default();
+    let mut deferred = Some(17);
+    assert_eq!(h.step_from(false, &mut deferred, 0), None);
+    assert_eq!(h.step_from(true, &mut deferred, 0), None);
+    assert_eq!(deferred, Some(17), "kept for when the pages are laid out");
+    // With a page behind, the deferred page is where Back leaves from.
+    h.record(3, 17);
+    assert_eq!(h.step_from(false, &mut deferred, 0), Some(3));
+    assert_eq!(deferred, None);
+    assert_eq!(h.forward_pages().collect::<Vec<_>>(), [17]);
+}

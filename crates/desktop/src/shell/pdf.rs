@@ -115,6 +115,31 @@ impl PageHistory {
         }
         Some(page)
     }
+    /// Back (or Forward) for a tab whose shown page may still be deferred (saved, not yet laid
+    /// out): `deferred` is that page, `visible` the page the pane shows. The deferred page is
+    /// consumed only when there is a page to go to (PR #121 review: a step with nothing on that
+    /// side used to drop it, and the tab then opened at page 1).
+    pub fn step_from(
+        &mut self,
+        forward: bool,
+        deferred: &mut Option<u32>,
+        visible: u32,
+    ) -> Option<u32> {
+        let available = if forward {
+            self.can_go_forward()
+        } else {
+            self.can_go_back()
+        };
+        if !available {
+            return None;
+        }
+        let current = deferred.take().unwrap_or(visible);
+        if forward {
+            self.forward(current)
+        } else {
+            self.back(current)
+        }
+    }
     fn sanitized(mut self) -> Self {
         for side in [&mut self.back, &mut self.forward] {
             if side.len() > MAX_PAGE_HISTORY {

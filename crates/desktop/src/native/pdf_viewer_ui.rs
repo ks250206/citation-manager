@@ -215,6 +215,10 @@ impl Viewer {
     pub(super) fn attachment_id(&self) -> AttachmentId {
         self.attachment
     }
+    /// #94 (PR #121 review) the page history has a page on each side (for availability).
+    pub(super) fn history_sides(&self) -> (bool, bool) {
+        (self.history.can_go_back(), self.history.can_go_forward())
+    }
     pub(super) fn tab_id(&self) -> crate::shell::TabId {
         self.tab
     }
@@ -252,15 +256,10 @@ impl Viewer {
     }
     /// #94 Back (or Forward) in this tab's page history; `false` when there is nothing.
     pub(super) fn history_step(&mut self, forward: bool) -> bool {
-        let current = self
-            .restore_page
-            .take()
-            .unwrap_or_else(|| self.current_page());
-        let page = if forward {
-            self.history.forward(current)
-        } else {
-            self.history.back(current)
-        };
+        let visible = self.current_page();
+        let page = self
+            .history
+            .step_from(forward, &mut self.restore_page, visible);
         match page {
             // Not laid out yet: the page is applied with the document, like a restored one.
             Some(page) if self.page_count.is_none() => {
@@ -304,6 +303,12 @@ impl Viewer {
     /// Page label PDFium reported for a rendered page, if any.
     pub(super) fn page_label(&self, page: u32) -> Option<String> {
         self.labels.get(&page).cloned().flatten()
+    }
+    /// #94 (PR #121 review) the page the tab shows for anything that names it (links, notes,
+    /// the page counter, the sidebar filter): the saved page while it is not laid out yet, else
+    /// the page in view. `current_page` alone reads 0 before the first render.
+    pub(super) fn shown_page(&self) -> u32 {
+        self.restore_page.unwrap_or_else(|| self.current_page())
     }
     pub(super) fn current_page(&self) -> u32 {
         let (_, h) = self.pane();
@@ -756,13 +761,11 @@ impl LibraryView {
             self.session_changed();
         }
         self.schedule_renders();
-        let Some((has_selection, current_page, attachment)) = self.viewer.as_ref().map(|v| {
-            (
-                v.anchor.zip(v.head).is_some(),
-                v.current_page(),
-                v.attachment,
-            )
-        }) else {
+        let Some((has_selection, current_page, attachment)) = self
+            .viewer
+            .as_ref()
+            .map(|v| (v.anchor.zip(v.head).is_some(), v.shown_page(), v.attachment))
+        else {
             return div()
                 .p_3()
                 .child(hint("Select an attachment above to view it."))
@@ -793,7 +796,7 @@ impl LibraryView {
         };
         let count = v.page_count;
         let scale = v.scale;
-        let current = v.current_page();
+        let current = v.shown_page();
         let zoom = render_zoom(scale, v.device_scale);
         let layout = v.layout();
         let (pane_w, _) = v.pane();

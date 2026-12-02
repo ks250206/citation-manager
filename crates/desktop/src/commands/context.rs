@@ -67,6 +67,19 @@ pub struct ActionContext {
     pub drafts: Vec<PaperId>,
     /// … and those whose draft conflicts with a newer stored version.
     pub conflicts: Vec<PaperId>,
+    /// #94 (PR #121 review) the PDF tab shown has an earlier / a later page in its own page
+    /// history (Previous / Next Location are available only then).
+    pub page_back: bool,
+    pub page_forward: bool,
+}
+
+/// #94 whether the shown PDF tab's page history has a page on that side.
+fn history_side(action: &ActionContext, forward: bool) -> bool {
+    if forward {
+        action.page_forward
+    } else {
+        action.page_back
+    }
 }
 
 /// Which actions the toolbar offers (#107 acceptance criterion 2).
@@ -94,6 +107,8 @@ impl ActionContext {
         trash: false,
         drafts: Vec::new(),
         conflicts: Vec::new(),
+        page_back: false,
+        page_forward: false,
     };
     /// The papers an action on "the selection" acts on.
     pub fn selected(&self) -> Vec<PaperId> {
@@ -149,10 +164,12 @@ impl ActionContext {
                 _ => Target::None,
             },
             Requirement::Collection => self.collection.map_or(Target::None, Target::Collection),
-            Requirement::Pdf => self.pdf.map_or(Target::None, |p| Target::Pdf {
-                paper: p.paper,
-                attachment: p.attachment,
-            }),
+            Requirement::Pdf | Requirement::PdfHistory { .. } => {
+                self.pdf.map_or(Target::None, |p| Target::Pdf {
+                    paper: p.paper,
+                    attachment: p.attachment,
+                })
+            }
             Requirement::PdfText => match self.pdf {
                 Some(OpenPdf {
                     paper,
@@ -271,6 +288,18 @@ pub fn verify(
         (Requirement::Draft | Requirement::DraftConflict, _) => Err(SelectionRequired),
         (Requirement::Collection, Target::Collection(_)) => Ok(()),
         (Requirement::Collection, _) => Err(CollectionRequired),
+        // #94 a page-history step acts on the PDF it captured, if that side still has a page.
+        (Requirement::PdfHistory { forward }, Target::Pdf { paper, attachment }) => {
+            match action.pdf {
+                None => Err(PdfRequired),
+                Some(pdf) if pdf.paper != *paper || pdf.attachment != *attachment => {
+                    Err(TargetChanged)
+                }
+                Some(_) if !history_side(action, forward) => Err(NoPageHistory),
+                Some(_) => Ok(()),
+            }
+        }
+        (Requirement::PdfHistory { .. }, _) => Err(PdfRequired),
         (Requirement::Pdf, Target::Pdf { paper, attachment }) => match action.pdf {
             None => Err(PdfRequired),
             Some(pdf) if pdf.paper == *paper && pdf.attachment == *attachment => Ok(()),

@@ -32,7 +32,7 @@ pub mod ids {
 }
 
 pub fn pdf_commands() -> Vec<Command> {
-    use Requirement::{Library, Pdf, PdfText, Selection};
+    use Requirement::{Library, Pdf, PdfHistory, PdfText, Selection};
     let commands = super::rows([
         (
             ids::NEXT_PAGE,
@@ -137,13 +137,13 @@ pub fn pdf_commands() -> Vec<Command> {
             ids::PAGE_BACK,
             "Previous Location in PDF",
             "Go back to the page this PDF tab showed before the last jump (outline, hit, note, link)",
-            Pdf,
+            PdfHistory { forward: false },
         ),
         (
             ids::PAGE_FORWARD,
             "Next Location in PDF",
             "Go forward again in this PDF tab's page history",
-            Pdf,
+            PdfHistory { forward: true },
         ),
         (
             ids::TOGGLE_OUTLINE,
