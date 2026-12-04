@@ -363,3 +363,49 @@ bounds the #94 slice and checks the new one, and no two bindings share keys and 
 bar, the PDF toolbar). The contextual action "Split" of `Group::Pdf` (#107) is now runnable.
 Design: [application-shell §23](application-shell.md#23-m6-1295split-view); evidence:
 [ISSUE_95](../validation/ISSUE_95.md).
+
+## #96: Smart collections
+
+`commands::smart` adds four commands (`smart_commands()`, in the registry after the #95 PDF rows),
+dispatched by the native host through `smart_command` (`palette_ui::CONNECTED`):
+
+| ID | Title | Requirement | Disabled reasons |
+|---|---|---|---|
+| `search.save_smart` | Save as Smart Collection… | `SearchSave` | `SearchRequired` ("Open a Search tab first"), `EmptySearch` ("Type a search or add a filter first"), `SearchInTrash` ("Searches of the Trash cannot be saved: smart collections list active papers"), `InvalidSearch` ("Fix the search text first") |
+| `smart.edit_query` | Edit Smart Collection Query | `SmartEditable` | `SmartRequired` ("Open a smart collection first"), `SmartNotEditable` ("This saved query cannot be shown in the Search tab; delete it and save a new search") |
+| `smart.rename` | Rename Smart Collection… | `SmartValid` | `SmartRequired`, `SmartBroken` ("This smart collection's query cannot be evaluated: edit its query or delete it") |
+| `smart.delete` | Delete Smart Collection… | `Smart` | `SmartRequired` |
+
+How the requirements are decided:
+
+- `ActionContext::search_save` (`SearchSave`) is computed by the pure `smart::search_save` from
+  the Search tab's spec and scope.
+- `ActionContext::smart` is the smart collection whose list is shown. `smart_valid` means its
+  stored definition has no `error`.
+- `smart_editable` means `smart::edit` can lay the definition out in the Search tab.
+  - A definition whose tag or collection was deleted is still editable: the missing condition is
+    dropped and the edit banner says so. This lets the owner repair it.
+  - Rename is disabled for a broken definition, because an update re-validates the whole
+    definition.
+- A smart command captures `Target::Smart(id)`. `verify` re-checks `SearchSave`, and the host
+  checks that the ID still exists before it acts.
+
+Contextual actions:
+
+- `Group::Smart` (Edit query / Rename / Delete) applies when the Collections pane has a smart
+  collection focused, or when a smart collection's list has no selection.
+- There is no "add to smart collection" command. `DisabledReason::SmartMembership` ("Smart
+  collections are saved searches: papers appear in them when they match the query") is the
+  reason the pure `smart::file_into` returns for a drop onto a smart collection, and for its
+  disabled row in the paper menu's Add / Move to Collection list.
+
+The decisions are pure and tested:
+
+- `contextual_actions::smart_collection_actions_say_why_and_keep_their_target`;
+- the `smart` module's unit tests.
+
+None of these commands has a default key: they are in the Command Palette, the tree's context
+menu, the smart collection header and the Search tab.
+
+Design: [application-shell §24](application-shell.md#24-m6-1396スマートコレクション).
+Evidence: [ISSUE_96](../validation/ISSUE_96.md).

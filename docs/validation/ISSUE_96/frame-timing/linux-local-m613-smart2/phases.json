@@ -1,0 +1,258 @@
+{
+  "started_unix": 1796396462.3273337,
+  "phases": {
+    "startup": {
+      "start_unix": 1796396462.3273337,
+      "expect": null,
+      "end_unix": 1796396477.840647
+    },
+    "list_wheel": {
+      "start_unix": 1796396478.0055833,
+      "expect": "list_scroll",
+      "end_unix": 1796396489.3005466
+    },
+    "list_keys": {
+      "start_unix": 1796396489.300585,
+      "expect": "list_scroll",
+      "end_unix": 1796396502.0887983
+    },
+    "list_far_wheel": {
+      "start_unix": 1796396502.088835,
+      "expect": "list_scroll",
+      "end_unix": 1796396510.3902264
+    },
+    "list_to_end": {
+      "start_unix": 1796396510.55504,
+      "expect": "list_scroll",
+      "end_unix": 1796396532.5958283
+    },
+    "list_compact": {
+      "start_unix": 1796396535.6253405,
+      "expect": "list_scroll",
+      "end_unix": 1796396544.567019
+    },
+    "list_cards": {
+      "start_unix": 1796396546.4430988,
+      "expect": "list_scroll",
+      "end_unix": 1796396555.3594048
+    },
+    "smart_switch": {
+      "start_unix": 1796396556.8525338,
+      "expect": "list_first_page",
+      "switches": [
+        {
+          "unix": 1796396556.8525448,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396558.4578717,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396560.2335176,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396561.8416874,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396563.465277,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396565.0748482,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396566.6892772,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396568.3008547,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396569.9169621,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396571.525333,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396573.1369028,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396574.7485695,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396576.3613672,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396577.9734068,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396579.5854366,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396581.1910524,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396582.800715,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396584.406257,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396586.025301,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396587.6320906,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396589.2419178,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396590.8488145,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396592.4611673,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396594.066447,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396595.6748862,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396597.2933068,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396598.899502,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396600.5107067,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396602.1384354,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396603.7572923,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396605.373277,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396606.9853027,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396608.6014836,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396610.2125309,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396611.824488,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396613.4318073,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396615.0413241,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396616.656125,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396618.2658088,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396619.8854783,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396621.4911811,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396623.1093245,
+          "tab": "library"
+        },
+        {
+          "unix": 1796396624.7205338,
+          "tab": "collection:0"
+        },
+        {
+          "unix": 1796396626.3265305,
+          "tab": "smart:needle"
+        },
+        {
+          "unix": 1796396627.9318788,
+          "tab": "collection:1"
+        },
+        {
+          "unix": 1796396629.5388093,
+          "tab": "smart:all"
+        },
+        {
+          "unix": 1796396631.1528256,
+          "tab": "smart:filters"
+        },
+        {
+          "unix": 1796396632.764672,
+          "tab": "library"
+        }
+      ],
+      "end_unix": 1796396636.3726807
+    },
+    "idle": {
+      "start_unix": 1796396639.5380487,
+      "expect": null,
+      "end_unix": 1796396642.5382404
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)",
+    "--list-only: PDF phases skipped"
+  ],
+  "exit_code": 0,
+  "driver": "xdotool",
+  "rss": {
+    "after_smart_switches": {
+      "t_unix": 1796396639.5380132,
+      "gui_rss_mib": 184.2109375,
+      "papersd_rss_mib": 18.26953125,
+      "total_rss_mib": 202.48046875
+    }
+  }
+}

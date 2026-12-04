@@ -1,0 +1,133 @@
+{
+  "started_utc": "2026-12-04T14:55:01.269267+00:00",
+  "system": "Linux",
+  "machine": "x86_64",
+  "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-unknown-linux-gnu\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "git_head": "a141ae139351e08e891f4de58b1469017e89b48f",
+  "git_status": "M docs/ADR/application-shell.md\n M docs/ADR/cli.md\n M docs/ADR/desktop-commands-keymap.md\n M docs/ADR/library-organization-query.md\n M docs/ADR/mcp-server.md\n M docs/ADR/rest-api.md\n M docs/ADR/search-dsl.md\n?? docs/validation/ISSUE_96.md\n?? docs/validation/ISSUE_96/",
+  "cargo_lock_sha256": "9cad1156a30d30904f1523dbb0cb2ceacdc383516bf919620433e2d9b7a61cb4",
+  "build_environment": {
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null,
+    "CARGO_BUILD_TARGET": null,
+    "CARGO_TARGET_DIR": "<target>"
+  },
+  "ci": false,
+  "runner": {
+    "name": null,
+    "os": null,
+    "arch": null,
+    "image": null,
+    "image_version": null
+  },
+  "cpu": [
+    "Intel(R) Xeon(R) Processor @ 2.10GHz"
+  ],
+  "logical_cpu_count": 4,
+  "ram_bytes": 16868786176,
+  "os": "Ubuntu 24.04.5 LTS",
+  "kernel": "6.18.44-fc-v1252",
+  "virtualization": "docker",
+  "parameters": {
+    "papers": 10000,
+    "pdfs": 1000,
+    "pages_per_pdf": 20,
+    "seed": 30,
+    "reuse": null,
+    "xvfb": true,
+    "settle_s": 15.0,
+    "list_only": true,
+    "split": false,
+    "tabs": 5,
+    "smart": true
+  },
+  "artifacts": {
+    "papersd": {
+      "cargo_args": [
+        "-p",
+        "cm-daemon",
+        "--bin",
+        "papersd",
+        "--features",
+        "pdf-metadata"
+      ],
+      "features": [
+        "default",
+        "pdf-metadata"
+      ],
+      "profile": {
+        "opt_level": "3",
+        "debuginfo": 0,
+        "debug_assertions": false,
+        "overflow_checks": false,
+        "test": false
+      },
+      "sha256": "12c9083943f0401fe42f28caf7403671695836ae00df2fe1264bb34c33d5fc53"
+    },
+    "seed": {
+      "cargo_args": [
+        "-p",
+        "cm-storage",
+        "--example",
+        "bench_representative_seed"
+      ],
+      "features": [
+        "default"
+      ],
+      "profile": {
+        "opt_level": "3",
+        "debuginfo": 0,
+        "debug_assertions": false,
+        "overflow_checks": false,
+        "test": false
+      },
+      "sha256": "1dce981f10525db4a7617d7778ee4cfaeba1ee92e729f818aed76fe9daed27c1"
+    },
+    "gui": {
+      "cargo_args": [
+        "-p",
+        "cm-daemon",
+        "--bin",
+        "citation-manager",
+        "--features",
+        "desktop-bootstrap"
+      ],
+      "features": [
+        "default",
+        "desktop-bootstrap",
+        "pdf-metadata"
+      ],
+      "profile": {
+        "opt_level": "3",
+        "debuginfo": 0,
+        "debug_assertions": false,
+        "overflow_checks": false,
+        "test": false
+      },
+      "sha256": "e74bfbe73618aedc66b4d570a11f42d0304bd7362cc2d250422fa42569c2afb9"
+    }
+  },
+  "pdfium_sha256": "1c251efce460d67437a4c76d4be9033ae2f17bf5603f5bff1af10209b94ca723",
+  "index_wall_s": 123.28031091999947,
+  "x_tools": {
+    "Xvfb": true,
+    "xdotool": true,
+    "xclip": true,
+    "import": true
+  },
+  "dev_dri_present": false,
+  "vulkan_icds": [
+    "asahi_icd.json",
+    "gfxstream_vk_icd.json",
+    "intel_hasvk_icd.json",
+    "intel_icd.json",
+    "lvp_icd.json",
+    "nouveau_icd.json",
+    "radeon_icd.json",
+    "virtio_icd.json"
+  ],
+  "display": ":91"
+}

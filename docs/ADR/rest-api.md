@@ -98,6 +98,8 @@ write. None of them returns stored content.
 | `POST /attachments/{id}/annotations` | annotations:write | `source` is always `ai` (unreviewed in the GUI) |
 | `PATCH /annotations/{id}`, `DELETE /annotations/{id}` | annotations:write | color/comment |
 | `GET /collections`, `GET /tags` | papers:read | |
+| `GET /smart-collections`, `GET /smart-collections/{id}` | papers:read | #96 saved definitions (`query` canonical DSL, `sources`, `filter` by ID, `revision`, `error` when it no longer evaluates); 404 for an unknown ID |
+| `GET /smart-collections/{id}/papers` | papers:read | #96 current members, the `GET /papers` page shape (`limit`, `cursor`, `sort`, `direction`); evaluated per page; a definition that no longer evaluates is 400 `invalid_input` with its reason, never every paper |
 | `POST /collections`, `PATCH /collections/{id}`, `POST /collections/{id}/papers`, `POST /tags` | papers:write | |
 | `POST /collections/{id}/papers/bulk-move` | papers:write + bulk:elevated | add, optional `from` removal (one transaction per paper: a failed item changes nothing) |
 | `DELETE /collections/{id}`, `DELETE /tags/{id}` | papers:delete | |
@@ -105,6 +107,9 @@ write. None of them returns stored content.
 | `POST /exports` | papers:read + exports:write | only into an owner-configured export folder |
 | `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | jobs:read / jobs:write | the token's own jobs (others: 404) |
 | `POST /jobs`, `POST /jobs/{id}/retry` | jobs:write | submit (idempotent on kind + key) / retry the token's own jobs; each kind adds its capabilities (`attachment.import` needs a local-file capability: 403) |
+
+Smart collections (#96) are read-only over REST: they are created, edited and deleted in the
+desktop over IPC only, so no write route or scope was added.
 
 `POST /imports` gained `ImportCancel` in its row (dry runs and failed commits release the
 retained preview; same `papers:write` requirement, core tests cover it).
