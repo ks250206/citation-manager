@@ -19,7 +19,7 @@ use super::{
 use crate::menu::Entry;
 use crate::ui::icons::Icon;
 use crate::ui::shortcuts::KeyHints;
-use cm_protocol::domain::{AttachmentId, CollectionId, PaperId};
+use cm_protocol::domain::{AttachmentId, CollectionId, PaperId, SmartCollectionId};
 
 /// The content region that last had keyboard focus (or the pointer). Toolbars, menus, the
 /// palette and the header do not change it, so moving into the toolbar keeps its actions.
@@ -33,6 +33,8 @@ pub enum Focus {
     /// The PDF viewer's pages.
     Pdf,
 }
+
+pub use crate::smart::SearchSave;
 
 /// Selected PDF text: first and last character as (page, index), in reading order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -74,6 +76,14 @@ pub struct ActionContext {
     /// #95 the active tab is a Split View shown without a route over it (`pdf` is then its
     /// focused pane's PDF, once that pane's paper is loaded).
     pub split: bool,
+    /// #96 the smart collection the active list shows (or a tree row's, for its menu), …
+    pub smart: Option<SmartCollectionId>,
+    /// … whether its stored query evaluates, …
+    pub smart_valid: bool,
+    /// … and whether the Search tab can show its query (`smart::edit`).
+    pub smart_editable: bool,
+    /// #96 what Save as Smart Collection would save from the active tab.
+    pub search_save: SearchSave,
 }
 
 /// #94 whether the shown PDF tab's page history has a page on that side.
@@ -98,6 +108,8 @@ pub enum Group {
     Draft,
     /// … whose draft conflicts with a newer stored version.
     DraftConflict,
+    /// #96 a smart collection: its tree row, or its tab with no paper selected.
+    Smart,
 }
 
 impl ActionContext {
@@ -113,6 +125,10 @@ impl ActionContext {
         page_back: false,
         page_forward: false,
         split: false,
+        smart: None,
+        smart_valid: false,
+        smart_editable: false,
+        search_save: SearchSave::NoSearch,
     };
     /// The papers an action on "the selection" acts on.
     pub fn selected(&self) -> Vec<PaperId> {
@@ -127,6 +143,8 @@ impl ActionContext {
             (Focus::Pdf, Some(pdf), _) if pdf.text.is_some() => Group::PdfText,
             (Focus::Pdf, Some(_), _) => Group::Pdf,
             (Focus::Collections, _, Some(_)) => Group::Collection,
+            (Focus::Collections, _, None) if self.smart.is_some() => Group::Smart,
+            (Focus::List, _, _) if self.papers.is_empty() && self.smart.is_some() => Group::Smart,
             // The list's papers (the host puts the open paper there when nothing is ticked,
             // and in a Paper tab). A paper that is only open behind Settings is not offered.
             _ => match self.papers.as_slice() {
@@ -168,6 +186,10 @@ impl ActionContext {
                 _ => Target::None,
             },
             Requirement::Collection => self.collection.map_or(Target::None, Target::Collection),
+            Requirement::SearchSave => Target::None,
+            Requirement::Smart | Requirement::SmartValid | Requirement::SmartEditable => {
+                self.smart.map_or(Target::None, Target::Smart)
+            }
             Requirement::Pdf
             | Requirement::PdfHistory { .. }
             | Requirement::PdfSplit
@@ -199,6 +221,8 @@ pub enum Target {
     None,
     Papers(Vec<PaperId>),
     Collection(CollectionId),
+    /// #96 a smart collection, by ID.
+    Smart(SmartCollectionId),
     Pdf {
         paper: PaperId,
         attachment: AttachmentId,
@@ -216,7 +240,7 @@ impl Target {
         match self {
             Target::Papers(p) => p.clone(),
             Target::Pdf { paper, .. } | Target::PdfText { paper, .. } => vec![*paper],
-            Target::None | Target::Collection(_) => vec![],
+            Target::None | Target::Collection(_) | Target::Smart(_) => vec![],
         }
     }
 }
@@ -313,6 +337,18 @@ pub fn verify(
         (Requirement::Draft | Requirement::DraftConflict, _) => Err(SelectionRequired),
         (Requirement::Collection, Target::Collection(_)) => Ok(()),
         (Requirement::Collection, _) => Err(CollectionRequired),
+        // #96 the query shown when the command runs is what is saved (the dialog then keeps
+        // the definition it captured).
+        (Requirement::SearchSave, _) => action.search_save.blocked().map_or(Ok(()), Err),
+        // #96 a smart collection action acts on the ID it captured; the host refuses when
+        // that smart collection was deleted or changed meanwhile (`smart::edit`).
+        (
+            Requirement::Smart | Requirement::SmartValid | Requirement::SmartEditable,
+            Target::Smart(_),
+        ) => Ok(()),
+        (Requirement::Smart | Requirement::SmartValid | Requirement::SmartEditable, _) => {
+            Err(SmartRequired)
+        }
         // #94 a page-history step acts on the PDF it captured, if that side still has a page.
         (Requirement::PdfHistory { forward }, Target::Pdf { paper, attachment }) => {
             match action.pdf {
@@ -384,6 +420,12 @@ const COLLECTION: &[ContextAction] = &[
     action(workbench_ids::RENAME_COLLECTION, "Rename"),
     action(workbench_ids::NEW_SUBCOLLECTION, "New subcollection"),
 ];
+/// #96 a smart collection: its explicit operations (it never takes papers).
+const SMART: &[ContextAction] = &[
+    action(super::smart_ids::EDIT_QUERY, "Edit query"),
+    action(super::smart_ids::RENAME, "Rename"),
+    action(super::smart_ids::DELETE, "Delete"),
+];
 const PDF: &[ContextAction] = &[
     action(pdf_ids::ADD_NOTE, "Annotate"),
     action(pdf_ids::SPLIT, "Split"),
@@ -418,6 +460,7 @@ pub fn contextual_actions(group: Group) -> &'static [ContextAction] {
         Group::OnePaper => ONE_PAPER,
         Group::Papers => PAPERS,
         Group::Collection => COLLECTION,
+        Group::Smart => SMART,
         Group::Pdf => PDF,
         Group::PdfText => PDF_TEXT,
         Group::Draft => DRAFT,

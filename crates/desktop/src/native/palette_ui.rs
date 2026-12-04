@@ -123,6 +123,11 @@ pub(super) const CONNECTED: &[&str] = &[
     sid::OPEN_HIT,
     sid::EXPAND_HIT,
     sid::COLLAPSE_HIT,
+    // #96 smart collections.
+    crate::commands::smart_ids::SAVE,
+    crate::commands::smart_ids::EDIT_QUERY,
+    crate::commands::smart_ids::RENAME,
+    crate::commands::smart_ids::DELETE,
     // #89 drafts.
     crate::commands::draft_ids::SAVE,
     crate::commands::draft_ids::DISCARD,
@@ -349,6 +354,10 @@ impl LibraryView {
                 self.edit_collection(collection, id == wb::RENAME_COLLECTION, window, cx);
             }
             pdf::COPY_SELECTION => self.viewer_copy(cx),
+            crate::commands::smart_ids::SAVE
+            | crate::commands::smart_ids::EDIT_QUERY
+            | crate::commands::smart_ids::RENAME
+            | crate::commands::smart_ids::DELETE => self.smart_command(id, target, window, cx),
             ids::ACTIONS => {
                 self.show(Screen::Library, window, cx);
                 let position = self.keyboard_menu_position();

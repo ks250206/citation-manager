@@ -52,6 +52,7 @@ icons! {
     FileText => "file-text",
     Folder => "folder",
     FolderPlus => "folder-plus",
+    FolderSearch => "folder-search",
     Folders => "folders",
     Highlighter => "highlighter",
     Hourglass => "hourglass",

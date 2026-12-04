@@ -81,7 +81,11 @@ impl LibraryView {
             .when(search, |el| {
                 el.child(self.search_bar(cx))
                     .child(self.search_scope_line(cx))
+                    // #96 Save as Smart Collection… (or the Edit Query banner).
+                    .child(self.smart_search_controls(cx))
             })
+            // #96 a smart collection's tab: what it matches and its operations.
+            .children(self.smart_header(cx))
             .when(!search && filtered, |el| {
                 el.child(
                     div()

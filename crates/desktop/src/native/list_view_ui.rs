@@ -527,6 +527,11 @@ impl LibraryView {
         let focus = focus.clone();
         let menu_focus = focus.clone();
         el.cursor_pointer()
+            // #96 drag papers onto a collection in the tree (a smart collection refuses).
+            .on_drag(super::smart_ui::PaperDrag(id), |drag, _, _, cx| {
+                let _ = drag;
+                cx.new(|_| DragGhost("Paper".into()))
+            })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 focus.focus(window, cx);
                 let modifiers = event.modifiers();

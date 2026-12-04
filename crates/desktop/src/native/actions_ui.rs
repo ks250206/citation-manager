@@ -39,6 +39,17 @@ impl LibraryView {
             Scope::Collection(c) if browsing => Some(c),
             _ => None,
         };
+        // #96 the smart collection the list shows (its tab, not a search started from it).
+        let smart = match self.shell.active() {
+            ObjectRef::List(Scope::Smart(s)) if browsing => Some(*s),
+            _ => None,
+        };
+        let (smart_valid, smart_editable) = self.smart_facts(smart);
+        let search_save = if self.shell.route.is_none() {
+            crate::smart::search_save(self.shell.active(), &self.find_search.spec)
+        } else {
+            crate::smart::SearchSave::NoSearch
+        };
         // #94 the PDF tab shown, once its paper is the one loaded (annotations and notes go to
         // that paper's list; while it loads, PDF actions are unavailable rather than aimed at
         // the paper shown before).
@@ -78,7 +89,26 @@ impl LibraryView {
             page_back,
             page_forward,
             split: self.active_split().is_some(),
+            smart,
+            smart_valid,
+            smart_editable,
+            search_save,
         }
+    }
+    /// #96 whether `smart`'s stored query evaluates and whether the Search tab can show it.
+    pub(super) fn smart_facts(&self, smart: Option<SmartCollectionId>) -> (bool, bool) {
+        let Some(found) = smart.and_then(|id| {
+            self.organization
+                .smart_collections
+                .iter()
+                .find(|s| s.id == id)
+        }) else {
+            return (false, false);
+        };
+        (
+            found.error.is_none(),
+            crate::smart::edit(found, &self.organization).is_ok(),
+        )
     }
     /// The facts every availability check reads, with `action` as the Action Context.
     pub(super) fn command_context<'a>(&self, action: &'a ActionContext) -> CommandContext<'a> {
@@ -163,6 +193,10 @@ impl LibraryView {
                 self.viewer.as_ref().map_or(1, |v| v.shown_page() + 1)
             )),
             Group::PdfText => Some("PDF · text selected".into()),
+            Group::Smart => action
+                .smart
+                .and_then(|id| self.smart_by_id(id))
+                .map(|s| format!("Smart collection “{}”", s.name)),
             Group::Collection => action.collection.and_then(|id| {
                 self.organization
                     .collections
@@ -301,6 +335,7 @@ mod tests {
             Group::PdfText,
             Group::Draft,
             Group::DraftConflict,
+            Group::Smart,
         ] {
             for action in contextual_actions(group) {
                 let command = registry.get(action.command).expect(action.command);
