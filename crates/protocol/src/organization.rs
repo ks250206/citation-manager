@@ -45,5 +45,6 @@ pub struct Organization {
 pub enum OrganizationItem {
     Collection(Collection),
     Tag(Tag),
-    SmartCollection(SmartCollection),
+    /// Boxed: a definition is much larger than the other items (one reply size for all).
+    SmartCollection(Box<SmartCollection>),
 }

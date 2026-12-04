@@ -65,19 +65,18 @@ impl SmartFilter {
         {
             return Err(invalid("inverted year range"));
         }
-        for text in [&mut self.paper_type, &mut self.author].into_iter() {
-            if let Some(value) = text {
-                let trimmed = value.trim();
-                if trimmed.is_empty()
-                    || trimmed.len() > MAX_SMART_TEXT_BYTES
-                    || trimmed.contains('\0')
-                {
-                    return Err(invalid(
-                        "type and author must be nonblank, at most 1024 bytes and contain no NUL",
-                    ));
-                }
-                *value = trimmed.to_owned();
+        for value in [&mut self.paper_type, &mut self.author]
+            .into_iter()
+            .flatten()
+        {
+            let trimmed = value.trim();
+            if trimmed.is_empty() || trimmed.len() > MAX_SMART_TEXT_BYTES || trimmed.contains('\0')
+            {
+                return Err(invalid(
+                    "type and author must be nonblank, at most 1024 bytes and contain no NUL",
+                ));
             }
+            *value = trimmed.to_owned();
         }
         dedup(&mut self.tags);
         dedup(&mut self.collections);

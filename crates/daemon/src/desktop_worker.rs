@@ -391,14 +391,14 @@ impl LibraryClient for InProcessLibraryClient {
                     }
                 }
                 OrganizationRequest::CreateSmartCollection(v) => {
-                    item = Some(OrganizationItem::SmartCollection(
+                    item = Some(OrganizationItem::SmartCollection(Box::new(
                         SmartCollectionService::new(w.db.smart_collections()).create(v)?,
-                    ));
+                    )));
                 }
                 OrganizationRequest::UpdateSmartCollection(id, v) => {
-                    item = Some(OrganizationItem::SmartCollection(
+                    item = Some(OrganizationItem::SmartCollection(Box::new(
                         SmartCollectionService::new(w.db.smart_collections()).update(id, v)?,
-                    ));
+                    )));
                 }
                 OrganizationRequest::DeleteSmartCollection(id) => {
                     SmartCollectionService::new(w.db.smart_collections()).delete(id)?
