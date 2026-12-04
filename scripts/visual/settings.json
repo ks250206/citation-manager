@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "columns": [
+    {"name": "Author", "visible": true, "width": 160},
+    {"name": "Title", "visible": true, "width": 300},
+    {"name": "Year", "visible": true, "width": 60},
+    {"name": "Journal", "visible": true, "width": 170},
+    {"name": "PDF", "visible": true, "width": 50},
+    {"name": "Type", "visible": false, "width": 110},
+    {"name": "DOI", "visible": false, "width": 180},
+    {"name": "Added", "visible": false, "width": 100}
+  ],
+  "sort": {"field": "Id", "direction": "Asc"},
+  "navigation_width": 220,
+  "details_width": 320,
+  "reading": false,
+  "details_tab": "Info",
+  "vim": true,
+  "recent_commands": [],
+  "theme": "Light",
+  "density": "Comfortable",
+  "list_layout": "Table"
+}

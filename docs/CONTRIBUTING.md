@@ -51,7 +51,7 @@ validator は名前、calendar、ID 衝突、未登録/欠損、SHA-256、symlin
 
 - `linux-native` / `browser-extension`（ubuntu）: fmt、architecture / migration / Python の検査、
   workspace と GPUI・desktop-bootstrap の clippy とテスト、Linux PDFium 実行時テスト、
-  pypdf/poppler による書き出し検証、拡張の build/lint/test。
+  UI の基準画像との比較（#110、下記）、pypdf/poppler による書き出し検証、拡張の build/lint/test。
 - `macos`（macos-15 1 台）: 上の 2 つが通ったときだけ起動する。macOS 固有の cfg を含む
   workspace の clippy/test/build、GPUI（Metal）と desktop bootstrap、PDFium dylib と PDFKit の
   独立ゲート。キャッシュは `macos` 1 つにまとめ、main でのみ保存する。
@@ -60,3 +60,17 @@ validator は名前、calendar、ID 衝突、未登録/欠損、SHA-256、symlin
 しない。所要時間の大半はコンパイルで、分割すると各 runner が同じ依存を再ビルドし、
 macOS runner の同時実行数も食い合うため。パッケージング（`package-macos.yml`）は関係する
 パスの変更時のみ、ベンチマーク（`benchmark.yml`）は手動実行のみ。
+
+## UI の基準画像（M6-20 #110）
+
+`linux-native` の「Visual regression (Xvfb, lavapipe)」が、固定の場面の画面を
+`tests/visual/linux-xvfb-lavapipe/` の基準画像と比べる（手順・環境・許容差は
+[VISUAL_REGRESSION](validation/VISUAL_REGRESSION.md)）。
+
+- UI を意図して変えたときだけ、`scripts/visual/run.py ... --scene <場面> --update --reason "<何をなぜ>"` で
+  再生成する。PNG を手で置き換えない（manifest の SHA-256 と合わず CI が落ちる）。
+- PR に「Visual baselines」の見出しで、再生成した場面と理由、変更前の expected / actual / diff 画像
+  （CI の `visual-regression` artifact）を載せ、レビューで差分を確認してもらう。
+- 許容差を緩める、マスクを足す、場面を消す、で通さない。基準画像は Linux（Xvfb、lavapipe、固定フォント）
+  だけで作り、macOS の画像を混ぜない（macOS では実行しない）。
+- 画像が一致しても動作や性能の合格にはならない。動作はテストと実機の確認、性能は `frame_timing.py`。

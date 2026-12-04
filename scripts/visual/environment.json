@@ -1,0 +1,129 @@
+{
+  "_comment": "#110 the pinned run environment of the visual regression check (Ubuntu 24.04). The fonts are the only ones the app can see (a private fontconfig file); their SHA-256 must match or the run stops. The package versions are recorded with every run and compared with the baselines' (a mismatch is reported).",
+  "packages": [
+    "xvfb",
+    "mesa-vulkan-drivers",
+    "libllvm20",
+    "libvulkan1",
+    "imagemagick",
+    "fonts-ibm-plex",
+    "fonts-ipafont-gothic",
+    "fonts-dejavu-core"
+  ],
+  "fonts": [
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Bold.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "b80a71fc5ac0f4d95f55dd97ca6be2c6073bea4ed6296336fe781620df41894b"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-BoldItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "a94c00d4c7a75b86fda993e7ba8ac3feb99bc8c1e099936c850c0107477ea010"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-ExtraLight.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "fb654afc8aaabb450ab7112db106db79c3a2695b3e12b06a6bd8a965fd3c0867"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-ExtraLightItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "4a773d7d0fc47cf69510ad7db1262e0610c54d7aeee72c18e961e02268e28409"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Italic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "da20a825f716ae2b75b69297aa27a4042056dbcf2e043de5ea69ac11651cb4e5"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Light.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "45934c7fc2267d3726698a52f37db7477bdc751abad6b5107304ebd7b967f1c6"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-LightItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "be6b5b28b656d393da96fb4da2d46c693ec51523cb6dcc8800034f5148541ad8"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Medium.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "4cb2fecd40446639d1c241f898388590f71ab578fbc789bf41543e6b25fb6d4b"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-MediumItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "c93afd224d075e1181265f005f035ec5d4038e6f58743680fa21bc3a7143aeb0"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Regular.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "729908583fdfe9c29398238e922e3b5a086fce703456405e60d62e503b0ec537"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-SemiBold.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "d663dc6fe873c1e9eb6a1d420c45a80c6b997954456b3c342bb99d0e59fa2c5a"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-SemiBoldItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "9a0075d2117460aa8b0b7baa35b3248f9def7315eb7be2d43a27ab159fc9b605"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Text.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "cc2ba476260c2c0f1ccf40230649dbecf6996e3d90f6640b792b399e45d09822"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-TextItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "2a6345836097dbf250a51e7026006edc9b90c8af6db9cfce2b1e581f0f74ea03"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-Thin.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "ec5372016fb62df461f69b8042e777a6657cdbd3a8c87aa73cd241e8ab960811"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/ibm-plex/IBMPlexSans-ThinItalic.ttf",
+      "package": "fonts-ibm-plex",
+      "version": "6.1.1-1",
+      "sha256": "2ba27631e86d3f1c5abd76d88cb9ba10d8c73f3b620250633ce392cbf2e92ac6"
+    },
+    {
+      "path": "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+      "package": "fonts-ipafont-gothic",
+      "version": "00303-21ubuntu1",
+      "sha256": "503af4a8b84d1079b8e2e358dc7f7a7fb8cb7a1f212f35eaef6782dbfc75a55e"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "package": "fonts-dejavu-core",
+      "version": "2.37-8",
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+    },
+    {
+      "path": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+      "package": "fonts-dejavu-core",
+      "version": "2.37-8",
+      "sha256": "5c1247acef7f2b8522a31742c76d6adcb5569bacc0be7ceaa4dc39dd252ce895"
+    }
+  ]
+}

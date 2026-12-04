@@ -152,11 +152,22 @@ impl LibraryView {
     }
     /// Capture `id`'s target now and run it (shortcuts, keymap, buttons that name a command).
     pub(super) fn run_command(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let action = self.action_context();
-        match commands::invoke(&self.registry, id, &self.command_context(&action)) {
-            Ok(invocation) => self.run_invocation(invocation, window, cx),
-            Err(reason) => self.refuse(id, reason, cx),
+        if let Err(reason) = self.try_command(id, window, cx) {
+            self.refuse(id, reason, cx);
         }
+    }
+    /// `run_command` without the status-bar refusal: the caller (#110 capture mode) reports
+    /// why a command could not run.
+    pub(super) fn try_command(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), DisabledReason> {
+        let action = self.action_context();
+        let invocation = commands::invoke(&self.registry, id, &self.command_context(&action))?;
+        self.run_invocation(invocation, window, cx);
+        Ok(())
     }
     /// Run an invocation captured earlier (a menu row, a toolbar button, the palette):
     /// recheck it against the window as it is now, then dispatch it with its own target.

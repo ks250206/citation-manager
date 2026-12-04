@@ -98,3 +98,26 @@ cm-storage の `test-support` feature は dev-dependency 専用（TEST_ONLY_FEAT
 採らなかった理由（CC BY-SA の同梱物をバイナリに含めない、cm-core は serde/serde_json/uuid 以外に依存できない、
 クリップボードがテキストのみで CSL の書式の多くが失われる）と規則の詳細は
 [citation-copy ADR](../ADR/citation-copy.md)。
+
+## #110 UI の基準画像比較（2026-12-04）
+
+新しい crate は追加していない（`Cargo.lock` 変更なし）。画像の読み書きと比較は Python 標準ライブラリ
+（`zlib`・`struct`）だけの自前実装（`scripts/visual/imagediff.py`）で、Pillow などは入れない。
+場面用ライブラリの生成は cm-storage の example（`scripts/visual/fixture.rs`、既存の dev-dependency のみ）。
+
+CI（`linux-native`、Ubuntu 24.04）でテスト時だけ apt で入れるもの。アプリにも配布物にも同梱しない。
+フォントはファイルの SHA-256 を `scripts/visual/environment.json` に固定し、私用の fontconfig で
+これらだけをアプリに見せる。
+
+| パッケージ | 版（基準画像の作成時） | ライセンス | 用途 |
+|---|---|---|---|
+| xvfb | 2:21.1.12-1ubuntu1.9 | MIT/X11 系 | 場面ごとの仮想ディスプレイ（`-dpi 96`） |
+| mesa-vulkan-drivers | 25.2.8-0ubuntu0.24.04.5 | MIT ほか | lavapipe（ソフトウェア Vulkan） |
+| imagemagick | 8:6.9.12.98+dfsg1-5.2build2 | ImageMagick License | `import` で画面を PPM として取得 |
+| fonts-ibm-plex | 6.1.1-1 | SIL OFL 1.1 | IBM Plex Sans（アプリの Linux UI フォント） |
+| fonts-ipafont-gothic | 00303-21ubuntu1 | IPA Font License v1.0 | 日本語（IPAGothic `ipag.ttf`） |
+| fonts-dejavu-core | 2.37-8 | Bitstream Vera License（DejaVu の変更は public domain） | IBM Plex にない記号（⁺ など） |
+
+xvfb・imagemagick・mesa-vulkan-drivers・fonts-ibm-plex は #88 の Component Gallery の手順で既に入れている。
+基準画像（PNG）はこれらのフォントで描いた画面の画像で、フォントファイル自体はリポジトリに含めない。
+環境と手順は [VISUAL_REGRESSION](VISUAL_REGRESSION.md)。

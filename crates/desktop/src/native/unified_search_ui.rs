@@ -1028,21 +1028,28 @@ fn badge(text: String) -> Div {
         .child(text)
 }
 
+/// The hit's snippet as one wrapping text with its matches marked. #110: one text element,
+/// so a long run wraps at the row's width instead of overflowing it as a separate box.
 fn snippet(hit: &SearchHit) -> Div {
+    let mut text = String::new();
+    let mut marks = Vec::new();
+    for (run, marked) in snippet_runs(&hit.snippet, &hit.highlights) {
+        let start = text.len();
+        text.push_str(&run.replace(['\r', '\n'], " "));
+        if marked {
+            marks.push((
+                start..text.len(),
+                HighlightStyle {
+                    color: Some(rgb(tok().text).into()),
+                    background_color: Some(rgb(tok().match_bg).into()),
+                    ..Default::default()
+                },
+            ));
+        }
+    }
     div()
-        .flex()
-        .flex_wrap()
+        .min_w_0()
         .text_size(px(dims().font_small))
         .text_color(rgb(tok().muted))
-        .children(
-            snippet_runs(&hit.snippet, &hit.highlights)
-                .into_iter()
-                .map(|(text, marked)| {
-                    div()
-                        .when(marked, |el| {
-                            el.bg(rgb(tok().match_bg)).text_color(rgb(tok().text))
-                        })
-                        .child(text.replace(['\r', '\n'], " "))
-                }),
-        )
+        .child(StyledText::new(text).with_highlights(marks))
 }
