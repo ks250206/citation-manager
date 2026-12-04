@@ -182,6 +182,56 @@ fn book_in_every_style() {
 }
 
 #[test]
+fn a_book_edition_is_cited_in_each_styles_words() {
+    let mut p = book();
+    p.bibliography.extra_json =
+        Some(json!({"bibtex": [["publisher", "Springer"], ["edition", "5"]]}));
+    assert_eq!(
+        cite(CitationStyle::Acs, &p),
+        "Carey, F. A.; Sundberg, R. J. Advanced Organic Chemistry, 5th ed.; Springer, 2007."
+    );
+    assert_eq!(
+        cite(CitationStyle::Rsc, &p),
+        "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry, Springer, 5th edn, 2007."
+    );
+    assert_eq!(
+        cite(CitationStyle::Nature, &p),
+        "Carey, F. A. & Sundberg, R. J. Advanced Organic Chemistry 5th edn (Springer, 2007)."
+    );
+    assert_eq!(
+        cite(CitationStyle::Ieee, &p),
+        "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry, 5th ed. Springer, 2007."
+    );
+    assert_eq!(
+        cite(CitationStyle::Apa, &p),
+        "Carey, F. A., & Sundberg, R. J. (2007). Advanced Organic Chemistry (5th ed.). Springer."
+    );
+    // Ordinals, a stored ordinal, free text, and a first edition (not cited).
+    let with = |e: &str| {
+        let mut q = book();
+        q.bibliography.extra_json = Some(json!({"bibtex": [["edition", e]]}));
+        cite(CitationStyle::Acs, &q)
+    };
+    assert!(with("11").contains("Chemistry, 11th ed."), "{}", with("11"));
+    assert!(with("12").contains("Chemistry, 12th ed."));
+    assert!(with("22").contains("Chemistry, 22nd ed."));
+    assert!(with("3rd").contains("Chemistry, 3rd ed."));
+    assert!(with("Revised edition").contains("Chemistry, Revised edition, 2007."));
+    assert_eq!(
+        with("1"),
+        cite(CitationStyle::Acs, &{
+            let mut q = book();
+            q.bibliography.extra_json = None;
+            q
+        })
+    );
+    // A RIS record keeps it as ET.
+    let mut q = book();
+    q.bibliography.extra_json = Some(json!({"ris": [["PB", "Springer"], ["ET", "2"]]}));
+    assert!(cite(CitationStyle::Apa, &q).ends_with("Chemistry (2nd ed.). Springer."));
+}
+
+#[test]
 fn chapter_with_editor_in_every_style() {
     let p = chapter();
     assert_eq!(
@@ -245,7 +295,8 @@ fn proceedings_paper_in_every_style() {
     );
     assert_eq!(
         cite(CitationStyle::Nature, &p),
-        "Lee, M.-J. & Kim, J. W. in Proceedings of the International Conference on Solvers 101–110 (2021)."
+        // A conference paper keeps its title; a book chapter is named by its book only.
+        "Lee, M.-J. & Kim, J. W. Fast Sparse Solvers. In Proceedings of the International Conference on Solvers 101–110 (2021)."
     );
     assert_eq!(
         cite(CitationStyle::Ieee, &p),
@@ -431,6 +482,17 @@ fn non_ascii_and_corporate_names() {
     p.bibliography.authors = vec![literal("World Health Organization")];
     assert!(cite(CitationStyle::Nature, &p).starts_with("World Health Organization. Getting"));
     assert!(cite(CitationStyle::Rsc, &p).starts_with("World Health Organization, J. Am."));
+    // A single name stored as the given name (a mononym) is cited as is, never initialized.
+    p.bibliography.authors = vec![Contributor {
+        given_name: Some("Aristotle".into()),
+        family_name: None,
+        literal_name: None,
+        orcid: None,
+        role: "author".into(),
+    }];
+    assert!(cite(CitationStyle::Acs, &p).starts_with("Aristotle. Getting"));
+    assert!(cite(CitationStyle::Ieee, &p).starts_with("Aristotle, “Getting"));
+    assert!(cite(CitationStyle::Apa, &p).starts_with("Aristotle. (2019)."));
 }
 
 #[test]

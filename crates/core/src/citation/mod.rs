@@ -163,8 +163,10 @@ pub fn reference(style: CitationStyle, paper: &Paper) -> String {
 enum Kind {
     Article,
     Book,
-    /// A chapter in a book, or a paper in conference proceedings.
-    Chapter,
+    /// A chapter in a book, or a paper in conference proceedings (`proceedings`).
+    Chapter {
+        proceedings: bool,
+    },
     Thesis {
         masters: bool,
     },
@@ -195,6 +197,8 @@ struct Ref {
     issue: Option<String>,
     pages: Option<String>,
     publisher: Option<String>,
+    /// A book's edition as stored ("11", "2nd", "Revised"); a first edition is not cited.
+    edition: Option<String>,
     school: Option<String>,
     doi: Option<String>,
     url: Option<String>,
@@ -236,20 +240,15 @@ fn kind(paper_type: Option<&str>, has_container: bool) -> Kind {
             Kind::Article
         }
         "book" | "monograph" | "edited-book" | "reference-book" => Kind::Book,
-        "incollection"
-        | "inbook"
-        | "book-chapter"
-        | "chapter"
-        | "book-section"
-        | "book-part"
-        | "chap"
-        | "inproceedings"
+        "incollection" | "inbook" | "book-chapter" | "chapter" | "book-section" | "book-part"
+        | "chap" => Kind::Chapter { proceedings: false },
+        "inproceedings"
         | "conference"
         | "proceedings-article"
         | "paper-conference"
         | "conferencepaper"
         | "conf"
-        | "cpaper" => Kind::Chapter,
+        | "cpaper" => Kind::Chapter { proceedings: true },
         "phdthesis" | "thesis" | "dissertation" | "thes" => Kind::Thesis { masters: false },
         "mastersthesis" => Kind::Thesis { masters: true },
         "" if has_container => Kind::Article,
@@ -328,6 +327,9 @@ impl Ref {
             issue: field(&b.issue),
             pages: field(&b.pages).map(|p| page_range(&p)),
             publisher: extra(p, "bibtex", &["publisher"]).or_else(|| extra(p, "ris", &["PB"])),
+            edition: extra(p, "bibtex", &["edition"])
+                .or_else(|| extra(p, "ris", &["ET"]))
+                .filter(|e| !matches!(e.to_ascii_lowercase().as_str(), "1" | "1st" | "first")),
             school: extra(p, "bibtex", &["school", "institution"]),
             doi: doi.filter(|d| !d.is_empty()),
             url: field(&b.url),
@@ -380,6 +382,31 @@ fn end(text: &str) -> String {
 /// `text` without a final period (a title that goes inside other punctuation).
 fn bare(text: &str) -> &str {
     text.strip_suffix('.').unwrap_or(text)
+}
+
+/// A book's edition with the style's word: "11" → "11th ed." / "11th edn"; a stored ordinal
+/// ("2nd") gets the word too; any other text ("Revised edition") is cited as stored.
+fn edition(r: &Ref, word: &str) -> Option<String> {
+    let e = r.edition.as_deref()?;
+    let ordinal = |n: u32| {
+        let suffix = match (n % 10, n % 100) {
+            (_, 11..=13) => "th",
+            (1, _) => "st",
+            (2, _) => "nd",
+            (3, _) => "rd",
+            _ => "th",
+        };
+        format!("{n}{suffix}")
+    };
+    if let Ok(n) = e.parse::<u32>() {
+        return Some(format!("{} {word}", ordinal(n)));
+    }
+    let digits: String = e.chars().take_while(char::is_ascii_digit).collect();
+    let rest = e[digits.len()..].to_ascii_lowercase();
+    if !digits.is_empty() && matches!(rest.as_str(), "st" | "nd" | "rd" | "th") {
+        return Some(format!("{e} {word}"));
+    }
+    Some(e.to_owned())
 }
 
 /// "J. R. R." from "John Ronald Reuel", "J.-P." from "Jean-Paul", "J. R." from "J.R.".
@@ -469,6 +496,10 @@ fn acs(r: &Ref) -> String {
     match r.kind {
         Kind::Book => {
             let mut s = bare(&r.title).to_owned();
+            if let Some(e) = edition(r, "ed.") {
+                s.push_str(", ");
+                s.push_str(&e);
+            }
             if let Some(p) = &r.publisher {
                 s.push_str("; ");
                 s.push_str(p);
@@ -479,7 +510,7 @@ fn acs(r: &Ref) -> String {
             }
             out.push_str(&end(&s));
         }
-        Kind::Chapter => {
+        Kind::Chapter { .. } => {
             out.push_str(&end(&r.title));
             let editors = (!r.editors.is_empty()).then(|| {
                 let names: Vec<String> = r.editors.iter().map(inverted).collect();
@@ -560,8 +591,8 @@ fn rsc(r: &Ref) -> String {
             r.volume.clone(),
             r.pages.clone(),
         ],
-        Kind::Book => vec![authors, title, r.publisher.clone(), year],
-        Kind::Chapter => {
+        Kind::Book => vec![authors, title, r.publisher.clone(), edition(r, "edn"), year],
+        Kind::Chapter { .. } => {
             let editors: Vec<String> = r.editors.iter().map(direct).collect();
             let editors = (!editors.is_empty()).then(|| {
                 let label = if editors.len() == 1 { "ed." } else { "eds." };
@@ -632,19 +663,28 @@ fn nature(r: &Ref) -> String {
         Kind::Book => {
             let tail = join([link, in_parens(vec![r.publisher.clone(), year])], " ");
             out.push_str(&end(&join(
-                [Some(bare(&r.title).to_owned()), Some(tail)],
+                [
+                    Some(bare(&r.title).to_owned()),
+                    edition(r, "edn"),
+                    Some(tail),
+                ],
                 " ",
             )));
         }
-        Kind::Chapter if r.container.is_some() => {
+        Kind::Chapter { proceedings } if r.container.is_some() => {
             let editors: Vec<String> = r.editors.iter().map(inverted).collect();
             let editors = (!editors.is_empty()).then(|| {
                 let label = if editors.len() == 1 { "ed." } else { "eds" };
                 format!("({label} {})", series(&editors, ", ", " & "))
             });
+            // Nature names a book chapter by its book only ("in Book (eds …)"); a conference
+            // paper keeps its title, and "In" then starts a sentence ("Title. In Proc. …").
+            let title = proceedings.then(|| format!("{} ", end(bare(&r.title))));
+            out.push_str(&title.unwrap_or_default());
+            let word = if proceedings { "In" } else { "in" };
             out.push_str(&end(&join(
                 [
-                    r.container.as_ref().map(|c| format!("in {c}")),
+                    r.container.as_ref().map(|c| format!("{word} {c}")),
                     editors,
                     r.pages.clone(),
                     link,
@@ -666,7 +706,7 @@ fn nature(r: &Ref) -> String {
                 " ",
             )));
         }
-        Kind::Article | Kind::Chapter | Kind::Other => {
+        Kind::Article | Kind::Chapter { .. } | Kind::Other => {
             out.push_str(&end(&r.title));
             let source = join([r.container.clone(), r.volume.clone()], " ");
             let source = match &r.pages {
@@ -721,15 +761,23 @@ fn ieee(r: &Ref) -> String {
     let doi = r.doi.as_ref().map(|d| format!("doi: {d}"));
     let body = match r.kind {
         Kind::Book => {
-            let head = join([Some(authors), Some(bare(&r.title).to_owned())], ", ");
+            let head = join(
+                [
+                    Some(authors),
+                    Some(bare(&r.title).to_owned()),
+                    edition(r, "ed."),
+                ],
+                ", ",
+            );
             let tail = join([r.publisher.clone(), year, doi], ", ");
             if tail.is_empty() {
                 head
             } else {
-                format!("{}. {tail}", head)
+                // `end`: an edition already closes with "ed.".
+                format!("{} {tail}", end(&head))
             }
         }
-        Kind::Chapter => {
+        Kind::Chapter { .. } => {
             let editors = (!r.editors.is_empty()).then(|| {
                 let label = if r.editors.len() == 1 { "Ed." } else { "Eds." };
                 format!("{}, {label}", ieee_names(&r.editors))
@@ -835,11 +883,18 @@ fn apa(r: &Ref) -> String {
         }
     };
     let rest = match r.kind {
-        Kind::Book => join(
-            [Some(own_title(None)), r.publisher.as_ref().map(|p| end(p))],
-            " ",
-        ),
-        Kind::Chapter => {
+        Kind::Book => {
+            let title = if r.authors.is_empty() {
+                String::new()
+            } else {
+                match edition(r, "ed.") {
+                    Some(e) => end(&format!("{title} ({e})")),
+                    None => own_title(None),
+                }
+            };
+            join([Some(title), r.publisher.as_ref().map(|p| end(p))], " ")
+        }
+        Kind::Chapter { .. } => {
             let editors: Vec<String> = r.editors.iter().map(direct).collect();
             let editors = (!editors.is_empty()).then(|| {
                 let label = if editors.len() == 1 { "Ed." } else { "Eds." };
