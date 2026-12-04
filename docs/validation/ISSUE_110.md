@@ -4,10 +4,11 @@ The procedure (environment, tolerance, masks, update rule) is in
 [VISUAL_REGRESSION](VISUAL_REGRESSION.md), and the end-to-end task is in
 [M6_WALKTHROUGH](M6_WALKTHROUGH.md). This page has the results.
 
-**The baselines predate #126** (M6-19 direct manipulation: menus, the tab strip, drag images and
-toasts). They were made from main `dc77b29` and must be regenerated once #126 is merged, using
-the update procedure. Scenes likely to change: every scene's tab strip, `import-review`,
-`cite` (toast), and any scene with a menu.
+**The baselines postdate #126** (M6-19 direct manipulation: menus, the tab strip, drag images and
+toasts). Main `1d7ef14` (#126 merged) was merged into this branch, and every baseline was
+regenerated from that build with the update procedure. The 32 images that existed before the
+merge came out byte-identical; the merge added the row-menu scene (`menu-*`, 2 images), which
+shows the #126 menus.
 
 ## What was added
 
@@ -40,7 +41,7 @@ the update procedure. Scenes likely to change: every scene's tab strip, `import-
     once, and gives each scene a private Xvfb.
   - Output: expected / actual / diff PNGs, `report.json` and `environment.json`.
   - `--update --reason` writes baselines plus the manifest.
-- **Scenes** (`scripts/visual/scenes.json`): 13 scenes, 32 images.
+- **Scenes** (`scripts/visual/scenes.json`): 14 scenes, 34 images.
 - **CI:** `linux-native` step "Visual regression (Xvfb, lavapipe)", after the PDFium fetch. The
   artifact `visual-regression` is uploaded always.
 - **Tests:**
@@ -67,7 +68,7 @@ the update procedure. Scenes likely to change: every scene's tab strip, `import-
 | Criterion | Status | Evidence |
 |---|---|---|
 | Reproducible procedure: fixed papers, PDFs, tags and collections; fixed Xvfb resolution, DPI, fonts, theme and clock | **done** | `fixture.rs` (fixed IDs, dates and keys; byte-stable test); Xvfb `<W>x860x24 -dpi 96 -nocursor`; scale 1; fonts hash-pinned in `environment.json` and isolated by a private fontconfig; theme and density per variant; `TZ=UTC`, `C.UTF-8`, fixed dates (no scene shows the current time); toasts kept, no caret blink or animation |
-| Baselines: Library (single, multi), Search, Inspector, Universal Add / Import review, PDF, Split View, empty / loading / error | **done** | `tests/visual/linux-xvfb-lavapipe/`: `library-single-*` (6), `library-multi-*` (3), `search-*` (3), `inspector-*` (2), `import-review-*` (2), `pdf-*` (3), `split-*` (2), `empty-*` (2), `loading-*` (2), `error-*` (2), plus `tabs-*` (2), `cards-*` (2), `cite-*` (1). `test_every_required_screen_has_light_dark_and_both_densities` |
+| Baselines: Library (single, multi), Search, Inspector, Universal Add / Import review, PDF, Split View, empty / loading / error | **done** | `tests/visual/linux-xvfb-lavapipe/`: `library-single-*` (6), `library-multi-*` (3), `search-*` (3), `inspector-*` (2), `import-review-*` (2), `pdf-*` (3), `split-*` (2), `empty-*` (2), `loading-*` (2), `error-*` (2), plus `tabs-*` (2), `cards-*` (2), `menu-*` (2), `cite-*` (1). `test_every_required_screen_has_light_dark_and_both_densities` |
 | Light/Dark, Compact/Comfortable, standard and narrow width | **done** | Every required screen has Light and Dark. Both densities are covered (Library: both themes × both densities). Widths: 1320 standard; 900 (Inspector drawer, < 1020); 760; 680 (navigation rail, < 700). `test_standard_and_narrow_widths` |
 | Follows the M6-4 tokens (#87) and the M6-15 spec (application-shell ADR) | **done** (by measurement and review, not by an automated rule) | Measured on the baselines (logical px = device px at scale 1): header toolbar 36 / 32, tab strip 32 / 28, context toolbar 36 / 32, list rows 32 / 24 (Comfortable / Compact), navigation 220, Inspector 320. All as ADR §8. Drawer below 1020 and rail below 700 (§9). Colours come only from `tok()` (existing `test_color_tokens.py`). Each image was reviewed by eye in both themes |
 | CI diff: tolerance, masks and environment documented; no loose thresholds; no whole-screen masks | **done** | Channel tolerance 4, budget 10 px, size must match. Masks need a reason and are capped at 2 % in total (`validate_masks`, tested). **No scene uses a mask.** [VISUAL_REGRESSION](VISUAL_REGRESSION.md) |
@@ -108,18 +109,22 @@ the update procedure. Scenes likely to change: every scene's tab strip, `import-
   `fonts-ipafont-gothic fonts-dejavu-core`.
 - **Baselines** are made with `--repeat 2` (both captures identical) and committed with the
   reason in the manifest.
-  - 32 PNGs, 3,404,729 bytes in total (3.25 MiB). The largest is 154 KB (`inspector-light-comfortable`).
+  - 34 PNGs, 3,684,538 bytes in total (3.51 MiB; 3,690,867 bytes with `manifest.json`). The
+    largest is 154 KB (`inspector-light-comfortable`).
 
 ## Determinism
 
-- **Final baselines:** `--update --repeat 2`. Every scene was captured twice and both captures
-  were identical.
-- **Three full checks**, each after `cargo clean -p cm-desktop -p cm-daemon -p cm-storage` and a
-  rebuild, with a fresh `--out` (new fixture, new Xvfb per scene): **32 / 32 match, 0 differing
-  pixels, max channel delta 0, in all three runs.** Each run takes about 2 minutes on 4 cores
-  (about 120 s of scenes, plus fixture indexing).
-- **Before the final fixture and UI fixes**, the first baseline set had also passed two such
-  clean-build runs with zero differences.
+- **Final baselines** (build merged with main `1d7ef14`): `--update --repeat 2`. Every scene was
+  captured twice and both captures were identical.
+- **Three full checks on the merged build**, each after
+  `cargo clean -p cm-desktop -p cm-daemon -p cm-storage` and a rebuild, with a fresh `--out`
+  (new fixture, new Xvfb per scene): **34 / 34 match, 0 differing pixels, max channel delta 0,
+  in all three runs.** Each run takes about 2 minutes on 4 cores (121–123 s of scenes, plus
+  fixture indexing).
+- **The CI-style run** in the check list below (a fourth run, on the final commit) also matched
+  34 / 34, 0 differing pixels, max channel delta 0.
+- **Before the merge**, the 32-image set passed five clean-build runs with zero differences
+  (two on the first baseline set, three on the final pre-merge set).
 - **The check catches changes.** After the citation-key and breadcrumb changes, the old
   baselines failed exactly the scenes those changes touch, with expected / actual / diff images.
   The fixture's citation keys appear in the Inspector of `library-single-*`, `tabs-*` and
@@ -141,24 +146,24 @@ the update procedure. Scenes likely to change: every scene's tab strip, `import-
 
 | Finding | Why not here |
 |---|---|
-| A button's tooltip stays over the menu that button opened (Collections…, Tag) and covers its first items. A two-line tooltip description overflows the card, because GPUI lays out tooltips at min-content size. See [screenshot](M6_WALKTHROUGH/bug-tooltip-over-menu.png) | Menus change in #126. The tooltip sizing is in the shared component and GPUI's tooltip layout, and needs its own change and Gallery check |
-| The tab strip scrolls when the tabs do not fit (`tabs-light-compact-w760`) instead of shrinking tabs to 150 and offering an overflow menu (ADR §9) | The tab strip is reworked in #126 |
+| A tooltip's two-line description overflows its card: the second line ("Tag menu)") is drawn below the card, over the Inspector (the Tag and Collections… buttons). GPUI lays out tooltips at min-content size and the text then wraps at the card's 320 px maximum. See [screenshot](M6_WALKTHROUGH/bug-tooltip-overflow.png). Before #126 the tooltip also stayed over the menu its button opened; on the merged build opening the menu dismisses it | The card is the shared `tooltip_card` used by every tooltip, and the cause is GPUI's tooltip layout. A fix (for example a definite card width) changes every tooltip and needs a Component Gallery review. No baseline can guard it, because the scenes run without a pointer |
+| The tab strip scrolls when the tabs do not fit (`tabs-light-compact-w760`) instead of shrinking tabs to 150 and offering an overflow menu (ADR §9) | A missing tab-strip feature (overflow menu), not a layout fix. #126 left the strip's sizing as it was: the `tabs-*` baselines are byte-identical before and after the merge |
 | The loading state's status bar keeps the previous message ("Library loaded") beside the hourglass | Cosmetic. The list itself says "Loading library…" |
 
 ## Checks (final commit)
 
 | Command | Result |
 |---|---|
-| `cargo fmt --all -- --check` | PENDING |
-| `python3 scripts/check_architecture.py` | PENDING |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | PENDING |
-| `cargo clippy -p cm-desktop --all-targets --features native-gpui --locked -- -D warnings` | PENDING |
-| `cargo clippy -p cm-daemon --all-targets --features desktop-bootstrap --locked -- -D warnings` | PENDING |
-| `cargo test --workspace --locked` | PENDING |
-| `cargo test -p cm-daemon -p cm-desktop --features cm-daemon/desktop-bootstrap --locked` | PENDING |
-| `cargo test -p cm-desktop --features native-gpui --locked` | PENDING |
-| `python3 -m unittest discover -s scripts -p 'test_*.py'` | PENDING |
-| `scripts/visual/run.py` (as in CI) | PENDING |
+| `cargo fmt --all -- --check` | exit 0 |
+| `python3 scripts/check_architecture.py` | exit 0 |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | exit 0 |
+| `cargo clippy -p cm-desktop --all-targets --features native-gpui --locked -- -D warnings` | exit 0 |
+| `cargo clippy -p cm-daemon --all-targets --features desktop-bootstrap --locked -- -D warnings` | exit 0 |
+| `cargo test --workspace --locked` | exit 0: 965 passed, 0 failed, 1 ignored (the existing `normalize::matches_reference_vectors`, which needs generated vectors; unchanged by this issue) |
+| `cargo test -p cm-daemon -p cm-desktop --features cm-daemon/desktop-bootstrap --locked` | exit 0: 532 passed |
+| `cargo test -p cm-desktop --features native-gpui --locked` | exit 0: 373 passed |
+| `python3 -m unittest discover -s scripts -p 'test_*.py'` | exit 0: 111 tests OK |
+| `scripts/visual/run.py` (as in CI: build the `cm-daemon` bins and `visual_fixture`, then run) | exit 0: 34 / 34 match, 0 px over tolerance |
 
 ## Not verified here
 
@@ -170,10 +175,10 @@ the update procedure. Scenes likely to change: every scene's tab strip, `import-
     must be regenerated in the CI image (from the artifact), with a reason.
   - The local environment matches `ubuntu-24.04`'s package set, but this was not proven on a
     hosted runner.
-- **#126:** the baselines predate it (see the top of this page).
-- **Pointer-driven states:** hover, drag images and open context menus are not in the
-  baselines. Scenes run without a pointer.
+- **Pointer-driven states:** hover, tooltips and drag images are not in the baselines. Scenes
+  run without a pointer. The row menu is covered as opened by keyboard (Shift+F10, `menu-*`).
 - **Focus rings:** no scene captures a keyboard-region focus ring. Focus was checked in the
   walkthrough only.
-- **The walkthrough's build:** it ran with every UI fix above, but on the fixture as it was before
-  the citation keys were added (that run is how the empty BibTeX key was found).
+- **The walkthrough's build:** it was first run by hand before the merge, on the fixture as it
+  was before the citation keys were added (that run is how the empty BibTeX key was found). The
+  recorded run is the scripted rerun on the merged build and the final fixture.

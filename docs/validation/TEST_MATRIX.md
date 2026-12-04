@@ -172,7 +172,7 @@ Apple Silicon 16 GB release 実機の値ではない。
 
 | 対象 | 環境 | 証跡 | 状態 |
 |---|---|---|---|
-| 完成画面 13 場面 32 枚（Light/Dark × Compact/Comfortable × 標準幅/狭い幅）が基準画像と一致 | Linux CI（Xvfb、lavapipe、固定フォント） | `scripts/visual/run.py`（ci.yml linux-native）、`tests/visual/linux-xvfb-lavapipe/` | passed（ローカルで clean build から 3 回、差分 0） |
+| 完成画面 14 場面 34 枚（Light/Dark × Compact/Comfortable × 標準幅/狭い幅）が基準画像と一致 | Linux CI（Xvfb、lavapipe、固定フォント） | `scripts/visual/run.py`（ci.yml linux-native）、`tests/visual/linux-xvfb-lavapipe/` | passed（main `1d7ef14`（#126 後）を取り込んだビルドで、ローカルの clean build から 3 回、差分 0） |
 | 比較器・場面一覧・manifest と PNG の一致・必須画面の網羅 | Linux 自動 | `scripts/test_visual_regression.py`、`visual::tests`、`visual_fixture` の test | passed |
 | 探す → 読む → 整理する → 引用する → 再起動後の復元 | implementing agent、Linux Xvfb、実アプリ（xdotool） | [M6_WALKTHROUGH](M6_WALKTHROUGH.md) | passed |
 | 体感性能（frame timing） | Linux Xvfb、release build | `scripts/benchmarks/frame_timing.py`（M6_WALKTHROUGH の性能の節） | 実測 |
