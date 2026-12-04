@@ -178,7 +178,7 @@ Settings はグローバルナビゲーションの最下部から開き、メ�
   それ以外は Reuse と同じ。
 - 上限 32 タブ。超えるときは開かずに「タブを閉じてください」と知らせる。古いタブを黙って閉じない。
 - 固定タブは左端に並び、ツリーのクリックで置き換わらず、復元で先頭に来る。固定・解除・ドラッグでの並べ替えは
-  固定群/非固定群の中だけで動く（M6-19 がドラッグを接続する）。
+  固定群/非固定群の中だけで動く（ドラッグと ⌃⇧PageUp / PageDown は M6-19 で接続した。§25）。
 
 ### 6.3 閉じる・再度開く
 
@@ -940,7 +940,8 @@ M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desk
   表示に置き換え、もう片側は保ち、その側にフォーカス。Split 以外は `TabError::NotSplit`）と、それを呼ぶ
   `LibraryView::place_in_split(source_tab, side)`（`source_tab` が PDF タブのときだけ、その位置の表示で入れる）。
   M6-19 はタブを Split の左右の側へドロップしたときにこれを呼べばよい。今はタブメニューの「Show in Left / Right
-  Side of Split View」（Split タブを表示中に別の PDF タブのメニュー）がこの経路を使う。ドラッグ自体は作っていない。
+  Side of Split View」（Split タブを表示中に別の PDF タブのメニュー）がこの経路を使う。M6-19 でタブを左右の
+  ペインへドロップしたときもこの経路を通る（§25）。
 - **ワイヤーフレームとの違い:** 注釈サイドバーは非表示から始めず、PDF タブ（§22）と同じく Inspector の開閉
   状態に従う（⌥⌘B で隠せる。種類ごとのペイン状態を増やさないため）。左右の幅は半分ずつで、境界のドラッグでの
   変更は作っていない。
@@ -1005,7 +1006,7 @@ M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desk
 文献をツリーのスマートコレクションへドラッグすると、禁止カーソルと警告色になる。ドロップすると、
 理由（「Smart collections are saved searches: papers appear in them when they match the query」）を
 ステータスと通知に出し、何も書き込まない。
-- 判定は `smart::file_into` で、普通のコレクションへのドロップ（追加）と同じ経路を通る。
+- 判定は `dnd::resolve_papers`（§25）で、普通のコレクションへのドロップ（追加）と同じ経路を通る。
 - 文献のメニューの「Add / Move to Collection」では、スマートコレクションを無効な項目として、同じ理由付きで並べる。
 
 ### 一つの調整経路（PR #121 / #122 の教訓）
@@ -1034,3 +1035,100 @@ frame_timing の `list_first_page` span は、一覧の切り替えから、最�
 - ネスト。
 - スマートコレクションの中の検索。
 - REST / MCP / CLI からの書き込み。
+
+## 25. M6-19（#109）Direct Manipulation（ドラッグ & ドロップ）
+
+文献・タブ・OS のファイルを直接ドラッグして操作する。どのドロップも、同じことをするメニュー項目・キー・
+Palette コマンドと同じ判定と同じ処理を通る（ドラッグ専用の操作はない）。純粋なロジック（運ぶもの、ドロップ先
+ごとの判定、ドラッグの開始から終わりまで、追加の要約と Undo）は `cm_desktop::dnd`（テスト: モジュール内の
+テストと `crates/desktop/tests/direct_manipulation.rs`）、GPUI 側は `native/dnd_ui.rs`（ドラッグ画像、ドロップ先の
+強調、ドロップの実行）。コマンドとキーは
+[desktop-commands-keymap の #109](desktop-commands-keymap.md#109-direct-manipulation)。
+
+### 運ぶもの
+
+- **文献:** 一覧の行（Table / Compact / Cards のどれでも）からドラッグする。運ぶのは、その行が選択に含まれていれば
+  選択全体（一覧の順、重複なし）、含まれていなければその行だけ（`PaperPayload::snapshot`）。ドラッグを始めた
+  瞬間に決め、トラッカーに持つので、ドラッグ中に選択が変わってもドロップされるものは変わらない。
+- **タブ:** タブストリップのタブ（`TabId`）。
+- **ファイル:** OS からウィンドウへのドラッグ（GPUI の `ExternalPaths`）。
+
+ドラッグ画像は、運ぶもの（「1 paper: タイトル」「3 papers」、タブ名）と、ドロップ先の上では「✓ その操作」
+または「⊘ 理由」を出す。ステータス行は開始（「Dragging 3 papers: drop on a collection or a tag to add it (Esc
+cancels)」）、ドロップ・拒否・取り消しを区別して書く。
+
+### 文献 → コレクション・タグ（追加だけ）
+
+- 判定は一つの `dnd::resolve_papers(payload, target, organization, busy)`。ツリーのコレクション、タグ、
+  スマートコレクション、Trash、Library の各行がドロップ先で、許可なら `FilingPlan`（追加する文献、すでに
+  持っていると分かっている数）、不可なら理由（`Refusal`）を返す。ホバー中の表示とドロップ時の実行は同じ判定を
+  使う。
+- **追加だけ:** ドロップはコレクションへの所属・タグを**追加するだけ**で、元のコレクションから外すことも、
+  文献を消すこともない。移動はメニューの「Move to collection」（コレクションの一覧を表示中だけ、従来どおり）
+  で明示的に行う。
+- **拒否:** Trash（「Dropping never deletes papers: use Move to Trash to delete them」）、Library（全件がすでに
+  入っている）、スマートコレクション（§24 の理由）、Trash の一覧からのドラッグ、削除済みのコレクション・タグ、
+  別の一括変更が実行中、運ぶ全件がすでに持っていると分かっている場合（「All 3 papers are already in Reading
+  list」）。拒否のドロップは何も書き込まず、理由をステータスと通知に出す。
+- **すでに持っている文献:** 一覧がそのコレクションの一覧である（直接の所属だけなので全行がメンバー）、
+  「match all」または 1 つのタグで絞った一覧である（全行がそのタグを持つ）、Inspector に読み込んだ 1 本の所属、
+  のどれかで分かる分を数えて表示する（「Add 2 papers to Reading list · 1 already in it」）。分からない分は
+  実行時に分かる。各ステップは追加の前にその文献の所属を読み（`OrganizationRequest::ForPaper`）、持っていれば
+  書き込まずに「すでにあった」と数える（`bulk::add_member_step`）。重複は作らない。読みと書きの間に他から
+  同じ所属が追加された場合も、ストレージの追加は冪等で重複しない。
+- **実行:** 既存の一括実行（`bulk::run`、Organization レーン、1 件ずつ、最初の失敗で止まる）で、既存の 1 本ずつの
+  要求（`AddPaperToCollection` / `AddTagToPaper`）を送る。新しい IPC・ストレージ・マイグレーションはない。
+- **結果:** 「Added 2 papers to Reading list (1 already in it)」。途中で失敗したら「Added 2 of 5 papers to
+  Reading list (1 already in it); stopped at paper 4: 理由; 1 paper not tried」と、追加した数・すでにあった数・
+  止まった位置と理由・試していない数を出す。何も変わらなければ「Nothing changed: …」。
+- **Undo:** 通知の Undo は、その実行が**実際に追加した**文献だけから外す（すでに持っていた文献、失敗の後の
+  文献には触れない。`dnd::filing_undo`）。Undo とその実行は `BulkRun` に一緒に持ち、返事はその実行の
+  (lane, ticket) と一致したときだけ使う（古い返事は Undo を作らない）。
+- **メニューとキー:** 文献のメニュー（右クリック、⇧F10、Inspector の More）の「Add to collection ▸」は
+  どの一覧でも出し（従来はコレクションの一覧を表示中は「Move to collection」だけだった）、各コレクションを
+  `resolve_papers` で有効 / 無効（理由付き）にして、選ぶと同じ `FilingPlan` を実行する。「Tags ▸ Add #tag」も
+  同じ。コレクションを表示中は「Move to collection ▸」（従来の移動）も出す。
+
+### タブ → 並べ替え・Split View の左右
+
+- 判定は `dnd::resolve_tab_drop(workspace, dragged, target, shown_split)`。タブの左半分なら前、右半分なら後ろ
+  （`TabTarget::Before / After`）で、ドロップ先のタブの左右の縁にアクセント色の線を出す。並べ替えは固定群 /
+  非固定群の中だけ（§6.2）で、越えるドロップは理由付きで拒否する。
+- 並べ替えは `Workspace::move_tab` を `shell_go` で実行する（一つの経路。セッションの指紋が変わるので
+  250 ms 以内に `ui-session.json` へ保存され、終了時にも書き出され、再起動で同じ順に戻る）。
+- 表示中の Split View の左右のペインもドロップ先で（`TabTarget::Side`）、PDF タブなら §23 の
+  `place_in_split` でその側に入れる。もう片側と同じ PDF でもよい（1 本の論文の 2 か所。「This PDF Twice」の
+  経路を保つ）。PDF 以外のタブ、Split タブ自身は拒否する。
+- キー: ⌃⇧PageUp / ⌃⇧PageDown（`tab.move_left` / `tab.move_right`）がアクティブなタブを 1 つ動かす
+  （`dnd::tab_step`。端と群の境では理由付きで無効）。タブメニューにも「Move Tab Left / Right」を足し、
+  タブストリップにフォーカスがあるとき（F6）⇧F10 / Menu キーでアクティブなタブのメニューを開く。
+- タブの並べ替えと Split への差し込みは表示の変更なので、通知の Undo は出さない（同じドラッグ、キー、戻るで
+  戻せる）。
+
+### OS のファイル → Add Papers の確認
+
+- ウィンドウ（ワークベンチ）へのドロップは、M6-9（§19）の Add Papers を開いてその確認に入れる
+  （`add_open_with_paths`、ルーティングは同じ `universal_add::route_files`）。確定するまで何もコピー・移動・
+  送信しない。ドラッグ中はウィンドウ上部に「✓ Review 1 PDF in Add Papers (nothing is saved until you
+  confirm)」の帯を出す。
+- Add Papers が拒否するファイル（PDF・フォルダ・.bib / .ris 以外）はその理由で、Add Papers が処理中なら
+  「Add Papers is busy」で拒否する（`dnd::resolve_files`）。
+- Inspector の「Drop PDFs to attach」など、ファイルを自分で受け取る既存のドロップ先はそのまま先に受け取る。
+
+### 取り消し
+
+- Esc（ボタンを押したまま）でドラッグを止める。ライブラリでは Esc が Back に割り当てられているため、
+  ルートで Back アクションを capture フェーズで受けてからも止める（素のキーも受ける）。
+- ドロップ先でないところで離す、ウィンドウの外で離すのも取り消し。GPUI はドロップ先のないマウスアップで
+  ドラッグを消すので、描画時に「ドラッグ中だったのに GPUI 側にもうない」ことで検出する
+  （`DragTracker::settle`）。
+- 取り消しは何も変えず、「Drag cancelled. Nothing changed」と書く。開始・ドロップ・拒否・取り消しは
+  トラッカーで 1 回ずつしか終わらない。
+
+### 範囲外
+
+- タブを別ウィンドウへ出す、ウィンドウ間のドラッグ。
+- 文献を OS（Finder など）へドラッグして書き出す。
+- コレクションの階層をドラッグで変える、コレクションへのドラッグでの移動（移動はメニューだけ）。
+- PDF タブを（Split でない）PDF タブへドロップして Split を作る（Split はコマンドで作る）。
+- 部分失敗の後の再試行ボタン（失敗の位置と理由を出し、Undo で追加分を戻せる）。

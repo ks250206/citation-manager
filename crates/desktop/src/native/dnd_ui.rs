@@ -582,3 +582,19 @@ pub(super) fn drop_highlight<E: Styled>(el: E, state: Option<bool>) -> E {
         None => el,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::palette_ui::CONNECTED;
+    use crate::commands::{shell_commands, shell_ids as sh};
+
+    /// The keyboard path of a tab drag reaches `dispatch`: registered, and connected in the
+    /// palette (so none shows as "not available here").
+    #[test]
+    fn the_tab_move_commands_are_registered_and_connected() {
+        for id in [sh::MOVE_TAB_LEFT, sh::MOVE_TAB_RIGHT] {
+            assert!(shell_commands().iter().any(|c| c.id == id), "{id}");
+            assert!(CONNECTED.contains(&id), "{id}");
+        }
+    }
+}

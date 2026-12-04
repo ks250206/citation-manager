@@ -1108,7 +1108,10 @@ mod tests {
         );
         // A reason that ends a sentence of its own is not given a second full stop.
         assert_eq!(
-            end_text(DragEnd::Refused, Some(&Refusal::Files("x.txt: not here.".into()))),
+            end_text(
+                DragEnd::Refused,
+                Some(&Refusal::Files("x.txt: not here.".into()))
+            ),
             "x.txt: not here. Nothing changed"
         );
     }

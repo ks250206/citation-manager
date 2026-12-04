@@ -441,9 +441,9 @@ pub const FIXED: &[Fixed] = &[
         Some(pdf::SPLIT_OTHER_PANE),
     ),
     // #109 (M6-19) the keyboard path of dragging tabs (ADR §25): ⌃⇧PgUp / ⌃⇧PgDn move the
-    // active tab within its group, window-wide; Shift+F10 / Menu on a focused tab of the strip
-    // open its menu (move, Split View sides, pin, close). No binding used these keys in these
-    // contexts before.
+    // active tab within its group, window-wide; Shift+F10 / Menu with the tab strip focused (F6)
+    // open the active tab's menu (move, Split View sides, pin, close). No binding used these
+    // keys in these contexts before.
     bind(
         "Ctrl+Shift+PageUp",
         cx::LIBRARY,
