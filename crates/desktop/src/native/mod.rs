@@ -777,9 +777,9 @@ impl LibraryView {
                     crate::frame_timing::satisfy(crate::frame_timing::Span::ListFirstPage);
                     // #96 a smart collection whose members cannot be listed shows why and no
                     // rows (never every paper, never an older definition's rows).
-                    if self.smart_query_failed(&e) {
+                    if let Some(reason) = self.smart_query_failed(&e) {
                         self.status(
-                            format!("This smart collection cannot list its papers: {e}"),
+                            format!("This smart collection cannot list its papers: {reason}"),
                             true,
                             cx,
                         );

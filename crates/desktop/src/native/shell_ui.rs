@@ -1272,7 +1272,7 @@ impl LibraryView {
             }
             self.sync_screen();
             self.session_changed();
-            if !notices.is_empty() {
+            if crate::smart::closed_tabs_need_notice(&notices) {
                 self.toast(
                     ToastKind::Info,
                     "A deleted collection's tab was closed (no paper was deleted)",

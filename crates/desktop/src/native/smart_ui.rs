@@ -482,20 +482,29 @@ impl LibraryView {
     }
     /// A member query failed: a smart collection's list shows the reason and no rows (never
     /// the rows of an older definition).
-    pub(super) fn smart_query_failed(&mut self, error: &ServiceError) -> bool {
+    pub(super) fn smart_query_failed(&mut self, error: &ServiceError) -> Option<String> {
         let Scope::Smart(id) = Scope::of(&self.library.query.filter) else {
-            return false;
+            return None;
         };
         self.library.clear_rows();
+        let text = match error {
+            ServiceError::InvalidInput(reason) => reason.clone(),
+            ServiceError::NotFound => "This smart collection was deleted".into(),
+            other => other.to_string(),
+        };
         self.smart.failure = Some(SmartFailure {
             id,
-            text: match error {
-                ServiceError::InvalidInput(reason) => reason.clone(),
-                ServiceError::NotFound => "This smart collection was deleted".into(),
-                other => other.to_string(),
-            },
+            text: text.clone(),
         });
-        true
+        Some(text)
+    }
+    /// The shown list is a smart collection's: whether it cannot be evaluated (its stored
+    /// error or the last listing's failure), for the empty list's text.
+    pub(super) fn smart_empty(&self) -> Option<bool> {
+        let id = self.active_smart()?;
+        let broken = self.smart_by_id(id).is_none_or(|s| s.error.is_some())
+            || self.smart.failure.as_ref().is_some_and(|f| f.id == id);
+        Some(broken)
     }
     pub(super) fn smart_query_loaded(&mut self) {
         if let Scope::Smart(id) = Scope::of(&self.library.query.filter)

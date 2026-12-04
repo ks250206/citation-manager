@@ -10,7 +10,7 @@
 //! collections) and `docs/ADR/application-shell.md`.
 use crate::commands::DisabledReason;
 use crate::search::unified::{Chip, SearchSpec, Target};
-use crate::shell::{ObjectRef, Scope};
+use crate::shell::{ObjectRef, RestoreNotice, Scope};
 use cm_protocol::{
     domain::{CollectionId, PaperId, SmartCollectionId},
     library::ServiceError,
@@ -221,6 +221,16 @@ pub fn file_into(
     }
 }
 
+/// The reason a paper menu's disabled "Add to collection" row shows beside a smart
+/// collection's name: the full text of `reason` does not fit next to the name in a menu
+/// row, so `SmartMembership` is said briefly there (the drop and the palette say it in full).
+pub fn menu_reason(reason: DisabledReason) -> String {
+    match reason {
+        DisabledReason::SmartMembership => "Saved search: lists what matches it".into(),
+        other => other.text(),
+    }
+}
+
 /// How one smart collection changed between two organization replies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -261,6 +271,19 @@ pub fn object_exists(object: &ObjectRef, smart: &[SmartCollection]) -> Option<bo
         ObjectRef::Search(Scope::Smart(_)) => Some(false),
         _ => None,
     }
+}
+
+/// Whether tabs closed by a library change (`Workspace::forget`) need the "a deleted
+/// collection's tab was closed" notice: a smart collection's tab closes only after its own
+/// Delete, whose dialog and reply already say so, so its tabs alone need no second notice.
+pub fn closed_tabs_need_notice(notices: &[RestoreNotice]) -> bool {
+    notices.iter().any(|n| {
+        !matches!(
+            n,
+            RestoreNotice::Dropped(ObjectRef::List(Scope::Smart(_)))
+                | RestoreNotice::Dropped(ObjectRef::Search(Scope::Smart(_)))
+        )
+    })
 }
 
 /// One line describing what the smart collection matches (tree tooltip, tab header).
@@ -589,6 +612,27 @@ mod tests {
         );
         let reason = DisabledReason::SmartMembership.text();
         assert!(reason.contains("match"), "{reason}");
+        // The menu row says it briefly (it must fit beside the name); others in full.
+        let brief = menu_reason(DisabledReason::SmartMembership);
+        assert!(brief.contains("matches") && brief.len() < 40, "{brief}");
+        assert_eq!(
+            menu_reason(DisabledReason::InTrash),
+            DisabledReason::InTrash.text()
+        );
+    }
+
+    #[test]
+    fn only_closed_tabs_of_other_objects_get_the_collection_notice() {
+        let smart = ObjectRef::List(Scope::Smart(SmartCollectionId(Uuid::now_v7())));
+        let collection = ObjectRef::List(Scope::Collection(CollectionId(Uuid::now_v7())));
+        assert!(!closed_tabs_need_notice(&[]));
+        assert!(!closed_tabs_need_notice(&[RestoreNotice::Dropped(
+            smart.clone()
+        )]));
+        assert!(closed_tabs_need_notice(&[
+            RestoreNotice::Dropped(smart),
+            RestoreNotice::Dropped(collection)
+        ]));
     }
 
     #[test]
@@ -623,13 +667,22 @@ mod tests {
             changes(std::slice::from_ref(&a), &[both]),
             vec![(a.id, Change::Redefined)]
         );
-        assert_eq!(changes(std::slice::from_ref(&a), &[]), vec![(a.id, Change::Deleted)]);
         assert_eq!(
-            object_exists(&ObjectRef::List(Scope::Smart(a.id)), std::slice::from_ref(&a)),
+            changes(std::slice::from_ref(&a), &[]),
+            vec![(a.id, Change::Deleted)]
+        );
+        assert_eq!(
+            object_exists(
+                &ObjectRef::List(Scope::Smart(a.id)),
+                std::slice::from_ref(&a)
+            ),
             Some(true)
         );
         assert_eq!(
-            object_exists(&ObjectRef::List(Scope::Smart(b.id)), std::slice::from_ref(&a)),
+            object_exists(
+                &ObjectRef::List(Scope::Smart(b.id)),
+                std::slice::from_ref(&a)
+            ),
             Some(false)
         );
         assert_eq!(

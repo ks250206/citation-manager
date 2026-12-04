@@ -370,7 +370,7 @@ impl LibraryView {
                     ))),
                 )
                 .enabled(refused.is_none())
-                .reason(refused.map(|r| r.text()))
+                .reason(refused.map(crate::smart::menu_reason))
             })
             .collect();
         let mut collections = collections;

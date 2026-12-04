@@ -330,6 +330,23 @@ impl LibraryView {
                     loading_state("table-loading", "Loading library…")
                 } else if trash {
                     empty_state("table-empty", Icon::Trash, "Trash is empty.").build()
+                } else if let Some(blocked) = self.smart_empty() {
+                    // #96 a smart collection is never filled by hand: no "Add papers" hint.
+                    match blocked {
+                        true => empty_state(
+                            "table-empty",
+                            Icon::TriangleAlert,
+                            "Nothing is listed while its query cannot be evaluated.",
+                        )
+                        .build(),
+                        false => empty_state(
+                            "table-empty",
+                            Icon::FolderSearch,
+                            "No paper matches this smart collection's query yet.",
+                        )
+                        .hint("Papers appear here as soon as they match it.")
+                        .build(),
+                    }
                 } else {
                     empty_state("table-empty", Icon::Library, "No matching papers.")
                         .hint(format!(

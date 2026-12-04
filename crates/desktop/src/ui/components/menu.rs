@@ -39,6 +39,9 @@ pub fn entry_height<A>(entry: &Entry<A>) -> f32 {
     }
 }
 
+/// The narrowest a row's label gets beside a long trailing text.
+const LABEL_MIN_W: f32 = 120.;
+
 /// Total height of `entries` (where a submenu of the next row starts).
 pub fn entry_height_sum<A>(entries: &[Entry<A>]) -> f32 {
     entries.iter().map(entry_height).sum()
@@ -151,9 +154,11 @@ pub fn menu_panel<A>(
                                     }),
                             )
                         })
+                        // A long trailing reason is cut, never the label (#96).
                         .child(
                             div()
                                 .flex_1()
+                                .min_w(px(LABEL_MIN_W))
                                 .whitespace_nowrap()
                                 .overflow_hidden()
                                 .text_ellipsis()
@@ -163,9 +168,12 @@ pub fn menu_panel<A>(
                             el.child(
                                 div()
                                     .pl_3()
+                                    .min_w_0()
+                                    .overflow_hidden()
                                     .text_size(px(dims().font_caption))
                                     .text_color(rgb(tok().muted))
                                     .whitespace_nowrap()
+                                    .text_ellipsis()
                                     .child(keys),
                             )
                         })
