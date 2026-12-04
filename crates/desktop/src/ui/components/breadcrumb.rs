@@ -6,7 +6,7 @@ use crate::ui::theme::RADIUS;
 use gpui::{
     App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, rgb,
+    prelude::FluentBuilder, px, relative, rgb,
 };
 use std::rc::Rc;
 
@@ -63,12 +63,22 @@ pub fn breadcrumb(id: impl Into<ElementId>, crumbs: Vec<Crumb>) -> Stateful<Div>
                 .gap_1()
                 .px_1()
                 .rounded(px(RADIUS.sm))
-                .whitespace_nowrap()
+                .min_w_0()
+                .overflow_hidden()
+                // #110 when the path does not fit, the ancestors give way (ending in "…"); the
+                // current level keeps its width up to the whole bar.
+                .map(|el| {
+                    if current {
+                        el.flex_shrink_0().max_w(relative(1.))
+                    } else {
+                        el.flex_shrink(1.)
+                    }
+                })
                 .text_color(rgb(color))
                 .aria_label(crumb.label.clone())
                 .when(current, |el| el.font_weight(FontWeight::SEMIBOLD))
                 .when_some(crumb.icon, |el, which| el.child(icon(which, color)))
-                .child(crumb.label)
+                .child(div().min_w_0().truncate().child(crumb.label))
                 .when_some(crumb.on_click.filter(|_| !current), |el, f| {
                     el.role(Role::Link)
                         .tab_index(0)

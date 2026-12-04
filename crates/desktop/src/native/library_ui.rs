@@ -50,6 +50,17 @@ impl LibraryView {
         scope.apply(&mut self.library.query.filter);
         self.reload(cx);
     }
+    /// The list is narrowed by more than its scope (keyword, author, year, type, PDF, tags).
+    pub(super) fn list_filtered(&self) -> bool {
+        let filter = &self.library.query.filter;
+        filter.keyword.is_some()
+            || filter.author.is_some()
+            || filter.year_from.is_some()
+            || filter.year_to.is_some()
+            || filter.paper_type.is_some()
+            || filter.has_pdf.is_some()
+            || !filter.tags.is_empty()
+    }
     /// #106 the content of a List or Search tab (the shell draws the navigation, the
     /// breadcrumb and the Inspector around it). Reading layout shows the details instead.
     pub(super) fn library_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -61,14 +72,7 @@ impl LibraryView {
                 .child(self.details_screen(true, window, cx));
         }
         let search = matches!(self.shell.active(), crate::shell::ObjectRef::Search(_));
-        let filter = &self.library.query.filter;
-        let filtered = filter.keyword.is_some()
-            || filter.author.is_some()
-            || filter.year_from.is_some()
-            || filter.year_to.is_some()
-            || filter.paper_type.is_some()
-            || filter.has_pdf.is_some()
-            || !filter.tags.is_empty();
+        let filtered = self.list_filtered();
         let list = (!(search && self.find_search.fulltext)).then(|| self.paper_list(window, cx));
         div()
             .flex_1()

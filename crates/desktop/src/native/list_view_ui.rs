@@ -347,6 +347,14 @@ impl LibraryView {
                         .hint("Papers appear here as soon as they match it.")
                         .build(),
                     }
+                } else if self.library.query.filter.collection.is_some() && !self.list_filtered() {
+                    // #110 an empty collection says so (there is no filter to clear).
+                    empty_state("table-empty", Icon::Folder, "This collection is empty.")
+                        .hint(format!(
+                            "Papers added here with Add ({}) are filed in it; papers already in the library join it with Collections… in the Inspector.",
+                            keys_for(crate::commands::ids::ADD_MENU)
+                        ))
+                        .build()
                 } else {
                     empty_state("table-empty", Icon::Library, "No matching papers.")
                         .hint(format!(
@@ -754,7 +762,8 @@ impl LibraryView {
                 div()
                     .min_w_0()
                     .line_clamp(2)
-                    .overflow_hidden()
+                    // #110 a title longer than two lines ends in "…", not cut mid-glyph.
+                    .text_ellipsis()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(if selected {
                         tok().accent_text
