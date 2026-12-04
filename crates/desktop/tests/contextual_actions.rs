@@ -5,8 +5,9 @@
 //! (that is the Xvfb evidence in `docs/validation/ISSUE_107.md`).
 use cm_desktop::commands::{
     ActionContext, ActionItem, Availability, CommandContext, CommandRegistry, DisabledReason,
-    Focus, Group, Invocation, OpenPdf, Requirement, Target, TextSpan, contextual_actions, ids,
-    invoke, item, pdf_ids as pdf, shell_ids as shell, toolbar_items, verify, workbench_ids as wb,
+    Focus, Group, Invocation, OpenPdf, Requirement, Target, TextSpan, citation_ids as citation,
+    contextual_actions, ids, invoke, item, pdf_ids as pdf, shell_ids as shell, toolbar_items,
+    verify, workbench_ids as wb,
 };
 use cm_desktop::keymap::{Context, InputState, KeyResolver, KeyStroke, Keymap, Mode, Resolution};
 use cm_desktop::menu::{Entry, Menu, Outcome};
@@ -116,22 +117,43 @@ fn the_toolbar_follows_the_selection_and_focus() {
             (ids::IMPORT_MENU, "Import", true)
         ]
     );
-    // One paper: Open / Cite / Edit.
+    // One paper: Open / Cite / Cite as / Edit (#97: the host shows "Cite (ACS)").
     assert_eq!(one(A).group(), Group::OnePaper);
     assert_eq!(
         shown(&items(&registry, &one(A), false)),
         [
             (shell::OPEN_PAPER_TAB, "Open", true),
             (ids::COPY, "Cite", true),
+            (citation::COPY_AS, "Cite as", true),
             (ids::OPEN, "Edit", true)
         ]
     );
-    // Several papers: Bulk tag / Export.
+    // Several papers: Cite / Cite as (#97, "Cite 2 (ACS)") / Bulk tag / Export.
     assert_eq!(many(&[A, B]).group(), Group::Papers);
     assert_eq!(
         shown(&items(&registry, &many(&[A, B]), false)),
-        [(ids::TAG, "Tag", true), (wb::EXPORT, "Export", true)]
+        [
+            (ids::COPY, "Cite", true),
+            (citation::COPY_AS, "Cite as", true),
+            (ids::TAG, "Tag", true),
+            (wb::EXPORT, "Export", true)
+        ]
     );
+    // In the Trash the papers cannot be cited (the daemon reads active papers only).
+    let mut binned = many(&[A, B]);
+    binned.trash = true;
+    let trash_items = items(&registry, &binned, false);
+    for item in trash_items
+        .iter()
+        .filter(|i| i.id == ids::COPY || i.id == citation::COPY_AS)
+    {
+        assert_eq!(
+            item.availability,
+            Availability::Disabled(DisabledReason::InTrash),
+            "{}",
+            item.id
+        );
+    }
     // A collection (focus in the tree): Rename / New subcollection.
     assert_eq!(in_collection(1).group(), Group::Collection);
     assert_eq!(
@@ -461,9 +483,10 @@ fn every_entry_point_runs_the_same_invocation() {
             );
         }
     }
-    // Open (⌘↩), Cite (⌘⇧C / y), Edit (↩), Find (/), Highlight (h), Copy (⌘C), #92
-    // Add (⇧⌘N, Add Papers) and #95 Split (⌘\).
-    assert_eq!(with_shortcut, 8);
+    // Open (⌘↩), Cite (⌘⇧C / y, one and several papers), Edit (↩), Find (/), Highlight
+    // (h), Copy (⌘C), #92 Add (⇧⌘N, Add Papers), #95 Split (⌘\) and #97 Cite as (⌥⌘C,
+    // one and several papers).
+    assert_eq!(with_shortcut, 11);
 }
 
 #[test]
@@ -615,7 +638,17 @@ fn availability_for_each_selection_state() {
             shell::OPEN_PAPER_TAB,
             [false, true, false, false, true, true, false],
         ),
-        (ids::COPY, [false, true, true, false, true, true, true]),
+        // #97 citing reads active papers: never in the Trash.
+        (ids::COPY, [false, true, true, false, true, true, false]),
+        (
+            citation::COPY_AS,
+            [false, true, true, false, true, true, false],
+        ),
+        (
+            citation::IEEE,
+            [false, true, true, false, true, true, false],
+        ),
+        (citation::RIS, [false, true, true, false, true, true, false]),
         (ids::OPEN, [false, true, false, false, true, true, false]),
         (ids::TAG, [false, true, true, false, true, true, false]),
         (wb::EXPORT, [true; 7]),
@@ -662,6 +695,7 @@ fn availability_for_each_selection_state() {
                 | Requirement::Selection
                 | Requirement::OnePaper
                 | Requirement::Filing
+                | Requirement::Cite
                 | Requirement::Collection
                 | Requirement::Pdf
                 | Requirement::PdfText

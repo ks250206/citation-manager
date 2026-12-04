@@ -18,7 +18,10 @@ use super::{
     ObjectRef, RestoreNotice, SNAPSHOT_VERSION, Scope, SessionSnapshot, Workspace, layout,
 };
 use crate::search::unified::SearchHistory;
-use cm_protocol::domain::{CollectionId, PaperId};
+use cm_protocol::{
+    citation::CitationFormat,
+    domain::{CollectionId, PaperId},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -243,6 +246,10 @@ pub struct UiSession {
     /// #94 sort and search state of open lists and searches (omitted while none).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<SavedListView>,
+    /// #97 the format "Copy Citation" (⌘⇧C, `y`) uses: the one chosen last (omitted while it
+    /// is the default, ACS).
+    #[serde(default, skip_serializing_if = "CitationFormat::is_default")]
+    pub citation: CitationFormat,
 }
 
 impl Default for UiSession {
@@ -259,6 +266,7 @@ impl Default for UiSession {
             scroll: vec![],
             inspector: Default::default(),
             views: vec![],
+            citation: CitationFormat::default(),
         }
     }
 }
@@ -482,6 +490,8 @@ pub struct RestoredSession {
     pub inspector: crate::inspector::Sections,
     /// #94 sort and search state of the lists and searches that are open again.
     pub views: Vec<SavedListView>,
+    /// #97 the citation format chosen last (kept as saved).
+    pub citation: CitationFormat,
     pub notices: Vec<SessionNotice>,
 }
 
@@ -499,6 +509,7 @@ impl RestoredSession {
             scroll: vec![],
             inspector: Default::default(),
             views: vec![],
+            citation: CitationFormat::default(),
             notices: error.map(SessionNotice::Unreadable).into_iter().collect(),
         }
     }
@@ -589,6 +600,7 @@ pub fn restore(
         search_history: session.search_history.clone(),
         scroll,
         inspector: session.inspector.clone(),
+        citation: session.citation,
         views,
         notices,
     }

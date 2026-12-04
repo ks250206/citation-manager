@@ -184,6 +184,27 @@ fn cells_columns_and_header_sorting() {
 }
 
 #[test]
+fn the_selection_is_listed_top_to_bottom_whatever_the_click_order() {
+    // #97: citations are copied (and IEEE numbered) in this order.
+    let mut l = library(6);
+    l.click(id(5), PLAIN);
+    l.click(id(2), TOGGLE);
+    l.click(id(4), TOGGLE);
+    assert_eq!(l.selected_in_order(), ids(&[2, 4, 5]));
+    // A list sorted the other way lists the same selection the other way.
+    l.reload();
+    l.complete(
+        l.generation,
+        LibraryPage {
+            papers: (1..=6).rev().map(paper).collect(),
+            next: None,
+            with_pdf: vec![],
+        },
+    );
+    assert_eq!(l.selected_in_order(), ids(&[5, 4, 2]));
+}
+
+#[test]
 fn plain_toggle_and_shift_clicks_follow_desktop_conventions() {
     let mut l = library(8);
     assert!(l.has_pdf(id(2)));

@@ -7,8 +7,8 @@
 //! hand. The user's `keymap.json` ([`Keymap`]) adds the configurable bindings on top.
 //! GPUI-free so the default lane tests it.
 use crate::commands::{
-    CommandRegistry, ids, pdf_ids as pdf, search_ids as search, shell_ids as shell,
-    view_ids as view, workbench_ids as wb,
+    CommandRegistry, citation_ids as citation, ids, pdf_ids as pdf, search_ids as search,
+    shell_ids as shell, view_ids as view, workbench_ids as wb,
 };
 use crate::keymap::{Context, Keymap, Mode};
 
@@ -90,6 +90,8 @@ pub enum Bound {
     SplitView,
     SplitSync,
     SplitOtherPane,
+    /// #97 the Copy Citation As format menu.
+    CopyCitationAs,
     /// #109 move the active tab one place left / right.
     MoveTabLeft,
     MoveTabRight,
@@ -440,7 +442,17 @@ pub const FIXED: &[Fixed] = &[
         Bound::SplitOtherPane,
         Some(pdf::SPLIT_OTHER_PANE),
     ),
-    // #109 (M6-19) the keyboard path of dragging tabs (ADR §25): ⌃⇧PgUp / ⌃⇧PgDn move the
+    // #97 (M6-14) Copy Citation As… (⌥⌘C, Ctrl+Alt+C off macOS): the format menu,
+    // window-wide so it works from the list, the Inspector and a PDF tab. It opens on the
+    // format used last, so ⌥⌘C ↩ copies in it from anywhere; ⌘⇧C (table) and Vim `y` copy
+    // directly. No binding used these keys in any context before.
+    bind(
+        "Cmd+Alt+c",
+        cx::LIBRARY,
+        Bound::CopyCitationAs,
+        Some(citation::COPY_AS),
+    ),
+    // #109 (M6-19) the keyboard path of dragging tabs (ADR §26): ⌃⇧PgUp / ⌃⇧PgDn move the
     // active tab within its group, window-wide; Shift+F10 / Menu with the tab strip focused (F6)
     // open the active tab's menu (move, Split View sides, pin, close). No binding used these
     // keys in these contexts before.

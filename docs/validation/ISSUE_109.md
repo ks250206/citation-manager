@@ -1,6 +1,6 @@
 # #109 M6-19: Direct Manipulation — drag and drop of papers, collections and tabs — validation
 
-Design: [application-shell ADR §25](../ADR/application-shell.md#25-m6-19109direct-manipulationドラッグ--ドロップ)
+Design: [application-shell ADR §26](../ADR/application-shell.md#26-m6-19109direct-manipulationドラッグ--ドロップ)
 (with §6.2, §19, §23 and §24) and the #109 section of
 [desktop-commands-keymap](../ADR/desktop-commands-keymap.md#109-direct-manipulation).
 Screenshots: [ISSUE_109/](ISSUE_109/).
@@ -57,7 +57,7 @@ Screenshots: [ISSUE_109/](ISSUE_109/).
 
 Tests changed for these: `library_list` — the `BulkReport` literals gained `changed`, the `BulkRun`
 literal gained `undo`; `components::bindings_table_registers_exactly_the_keys_the_host_bound_before`
-bounds the #95 slice and checks the #109 slice; `components::display_follows_the_platform` adds the
+bounds the #95 slice and the #97 key and checks the #109 slice (after merging #97); `components::display_follows_the_platform` adds the
 named-key case; `smart::tests::papers_are_never_added_to_a_smart_collection` now asks
 `dnd::resolve_papers`.
 
@@ -214,5 +214,5 @@ keyboard tab menu); 38 shows the old hint text ("PAGEUP") and 44–45 the old do
 - The ⇧F10 tab menu's position is estimated from the tab index (shot 40 is in place for the third tab; a
   scrolled strip with many tabs was not tried).
 - Dark theme, high-DPI, narrow windows, screen readers.
-- Out of scope (§25): tabs to another window, papers dragged out to the OS, collection hierarchy by drag,
+- Out of scope (§26): tabs to another window, papers dragged out to the OS, collection hierarchy by drag,
   creating a Split by dropping on a PDF tab.

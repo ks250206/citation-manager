@@ -209,9 +209,23 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
         shortcuts::fixed_keys(pdf::SPLIT_OTHER_PANE),
         Some("Cmd+Alt+o")
     );
+    // #97 (M6-14) adds "Copy Citation As…" (⌥⌘C), window-wide, after Split View's keys.
+    // ⌘⇧C and `y` keep running "Copy Citation" in the format chosen last.
+    let cite_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 37..before.len() + 38]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    assert_eq!(
+        cite_keys,
+        vec![(alt_split("c"), Some("Library"), Bound::CopyCitationAs)]
+    );
+    assert_eq!(
+        shortcuts::fixed_keys(cm_desktop::commands::citation_ids::COPY_AS),
+        Some("Cmd+Alt+c")
+    );
     // #109 (M6-19) adds moving the active tab (⌃⇧PgUp / ⌃⇧PgDn, window-wide) and the menu of
-    // a focused tab (Shift+F10 / Menu in the strip), after the Split View keys.
-    let tab_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 37..]
+    // a focused tab (Shift+F10 / Menu in the strip), after the #97 key.
+    let tab_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 38..]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context, f.action))
         .collect();

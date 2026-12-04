@@ -123,6 +123,7 @@ fn saved() -> UiSession {
         scroll: vec![],
         inspector: Default::default(),
         views: vec![],
+        citation: Default::default(),
     }
 }
 
@@ -144,6 +145,43 @@ fn a_session_round_trips_as_ids_only() {
     assert_eq!(
         all.workspace.history().entries(),
         session.workspace.history.as_slice()
+    );
+}
+
+#[test]
+fn the_last_citation_format_is_saved_flushed_and_restored() {
+    // #97: "Copy Citation" (⌘⇧C, `y`) keeps the format chosen last across restarts.
+    use cm_desktop::shell::session::SessionFingerprint;
+    use cm_protocol::citation::CitationFormat;
+    let mut session = saved();
+    // The default (ACS) is not written, so files from before #97 read the same.
+    let text = session.to_text();
+    assert!(!text.contains("citation"), "{text}");
+    assert_eq!(
+        UiSession::parse(&text).unwrap().citation,
+        CitationFormat::Acs
+    );
+    let mut fp = SessionFingerprint::default();
+    fp.record(&text);
+    session.citation = CitationFormat::Ieee;
+    let text = session.to_text();
+    assert!(text.contains("\"citation\":\"ieee\""), "{text}");
+    // A changed format is a change to save (and to flush on quit).
+    assert!(fp.changed(&text));
+    assert!(!fp.changed(&text));
+    let parsed = UiSession::parse(&text).unwrap();
+    assert_eq!(parsed, session);
+    assert_eq!(
+        restore(&parsed, |_| true, &[]).citation,
+        CitationFormat::Ieee
+    );
+    // An unknown format (a newer build's) falls back to the whole file being unreadable
+    // like any other bad value, never to a wrong format.
+    let bad = text.replace("\"ieee\"", "\"chicago\"");
+    assert!(UiSession::parse(&bad).is_err());
+    assert_eq!(
+        restore_text(Some(&bad), |_| true, &[]).citation,
+        CitationFormat::Acs
     );
 }
 

@@ -5,6 +5,7 @@ pub use cm_core::import::{citation_keys, dedup, file_metadata, normalize};
 
 pub mod bibtex;
 pub mod capture;
+pub mod citation;
 pub mod doi;
 pub mod exchange;
 pub mod fetch_policy;

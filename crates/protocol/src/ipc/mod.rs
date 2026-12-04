@@ -155,7 +155,8 @@ impl Command {
             Self::Status => O::Status,
             Self::Library(r) => match r {
                 LibraryRequest::List(_) => O::PaperList,
-                LibraryRequest::Get(_) => O::PaperGet,
+                // #97 citing reads the papers and writes nothing (no file, unlike Export).
+                LibraryRequest::Get(_) | LibraryRequest::Cite(_) => O::PaperGet,
                 LibraryRequest::Create(_) => O::PaperCreate,
                 LibraryRequest::Update(_) | LibraryRequest::Patch(..) => O::PaperUpdate,
             },
@@ -397,4 +398,16 @@ pub enum GrantReply {
     },
     Grants(Vec<GrantInfo>),
     Revoked(GrantId),
+}
+#[cfg(test)]
+#[test]
+fn citing_is_authorized_as_reading_the_papers() {
+    use crate::citation::{CitationFormat, CiteRequest};
+    use cm_core::policy::Operation;
+    let cite = Command::Library(LibraryRequest::Cite(CiteRequest {
+        papers: vec![],
+        format: CitationFormat::Bibtex,
+    }));
+    // Read only: no file is written, so not `Export` (which needs an allowed directory).
+    assert_eq!(cite.operation(), Operation::PaperGet);
 }

@@ -1,6 +1,8 @@
 //! Desktop views depend only on the replaceable protocol client.
 /// #84 actions on several selected papers, sent one request at a time.
 pub mod bulk;
+/// #97 (M6-14) quick copy of citations: labels and reply binding (framework-free).
+pub mod citation;
 /// #84 library table columns, header sorting and cell text.
 pub mod columns;
 pub mod commands;

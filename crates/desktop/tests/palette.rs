@@ -1,14 +1,10 @@
 //! Pure palette/keymap adapter tests; they do not prove native focus, IME or clipboard behaviour.
 use cm_desktop::{
     commands::{Availability, CommandContext, CommandRegistry, DisabledReason, ids, workbench_ids},
-    details::citation_text,
     keymap::{Context, DEFAULT_JSON, KeyStroke, Keymap, Mode},
     palette::{MAX_QUERY_BYTES, MAX_RECENT, fuzzy_score, rank, record},
 };
-use cm_protocol::{
-    domain::{Bibliography, Contributor},
-    settings::{MAX_RECENT_COMMANDS, Settings},
-};
+use cm_protocol::settings::{MAX_RECENT_COMMANDS, Settings};
 
 fn connected(registry: &CommandRegistry) -> Vec<&'static str> {
     registry.iter().map(|c| c.id).collect()
@@ -212,43 +208,6 @@ fn shortcut_labels_come_from_the_active_keymap() {
     assert_eq!(
         keymap.shortcut(ids::NEXT, Context::Library, Mode::VimOff),
         None
-    );
-}
-
-#[test]
-fn citation_text_omits_missing_parts() {
-    let mut b = Bibliography {
-        year: Some(2017),
-        journal: Some("NeurIPS".into()),
-        volume: Some("30".into()),
-        issue: Some("1".into()),
-        pages: Some("5998–6008".into()),
-        doi: Some("10.1/x".into()),
-        ..Default::default()
-    };
-    b.authors = vec![
-        Contributor {
-            given_name: Some("Ashish".into()),
-            family_name: Some("Vaswani".into()),
-            literal_name: None,
-            orcid: None,
-            role: "author".into(),
-        },
-        Contributor {
-            given_name: None,
-            family_name: None,
-            literal_name: Some("Google Brain".into()),
-            orcid: None,
-            role: "author".into(),
-        },
-    ];
-    assert_eq!(
-        citation_text("Attention Is\nAll You Need.", &b),
-        "Vaswani, A.; Google Brain (2017). Attention Is All You Need. NeurIPS, 30(1), 5998–6008. https://doi.org/10.1/x"
-    );
-    assert_eq!(
-        citation_text("Untitled", &Bibliography::default()),
-        "Untitled."
     );
 }
 

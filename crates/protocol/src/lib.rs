@@ -10,6 +10,8 @@ pub use cm_core::import;
 pub use cm_domain as domain;
 
 pub mod library;
+/// #97 citation formats, the cite request/reply and the plain-text styles.
+pub use cm_core::citation;
 
 pub mod annotations;
 /// #26 token/grant management and local API settings.

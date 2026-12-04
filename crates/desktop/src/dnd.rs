@@ -11,7 +11,7 @@
 //! - **Files** from the operating system go to the Add Papers review ([`resolve_files`]):
 //!   nothing is copied, moved or sent anywhere until the review is confirmed there.
 //!
-//! Design: `docs/ADR/application-shell.md` §25.
+//! Design: `docs/ADR/application-shell.md` §26.
 use crate::bulk::BulkReport;
 use crate::commands::DisabledReason;
 use crate::shell::{ObjectRef, TabId, Workspace, split::Side};

@@ -2,6 +2,8 @@
 pub mod annotations;
 pub mod attachments;
 pub mod capture;
+/// #97 (M6-14) quick copy of citations: formats, request/reply and the plain-text styles.
+pub mod citation;
 pub mod collections;
 pub mod export;
 /// PDF page geometry shared by the PDF worker and the desktop viewer (no PDF runtime).

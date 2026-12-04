@@ -3,7 +3,7 @@
 //! View shown, and files from the operating system drop into Add Papers' review. Every
 //! decision is the pure `crate::dnd` (the same one the menus and keys use); this file starts
 //! drags, follows the pointer over targets, draws what a drop would do, and runs the result
-//! through the command each menu row runs. ADR §25 (application-shell).
+//! through the command each menu row runs. ADR §26 (application-shell).
 use super::*;
 use crate::dnd::{
     self, DragEnd, DragKind, FilingPlan, Known, PaperPayload, PaperTarget, Refusal, Resolution,

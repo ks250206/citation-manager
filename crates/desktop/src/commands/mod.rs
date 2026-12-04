@@ -6,6 +6,7 @@
 //! availability (with a [`DisabledReason`]) and the [`Target`] an [`Invocation`] captures
 //! are computed here once for the toolbar, the menus, the palette and the shortcuts.
 mod api;
+mod citation;
 pub mod context;
 mod deferred;
 mod drafts;
@@ -22,6 +23,7 @@ mod workbench;
 use std::collections::BTreeMap;
 
 pub use api::{api_commands, ids as api_ids};
+pub use citation::{citation_commands, ids as citation_ids};
 pub use context::{
     ActionContext, ActionItem, ContextAction, Focus, Group, Invocation, OpenPdf, SearchSave,
     Target, TextSpan, contextual_actions, invoke, item, toolbar_items, verify,
@@ -39,6 +41,7 @@ pub use views::{ids as view_ids, view_commands};
 pub use workbench::{ids as workbench_ids, workbench_commands};
 
 use crate::ui::icons::Icon;
+use cm_protocol::citation::MAX_CITE_PAPERS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisabledReason {
@@ -94,6 +97,8 @@ pub enum DisabledReason {
     /// #96 adding papers to a smart collection (a drop, "Add to collection"): its members
     /// are the papers matching its query.
     SmartMembership,
+    /// #97 more papers selected than one copy may cite ([`MAX_CITE_PAPERS`]).
+    TooManyToCite,
 }
 
 impl DisabledReason {
@@ -139,6 +144,9 @@ impl DisabledReason {
                 "Smart collections are saved searches: papers appear in them when they match the query"
                     .into()
             }
+            TooManyToCite => format!(
+                "Copy at most {MAX_CITE_PAPERS} papers at a time; export larger sets to a file"
+            ),
         }
     }
 }
@@ -216,6 +224,9 @@ pub enum Requirement {
     /// view operations (scroll sync, the focused pane): like `Ui`, never blocked by a busy
     /// library.
     Split,
+    /// #97 copy citations: the selected papers (the open one when none is ticked), at most
+    /// [`MAX_CITE_PAPERS`], active (not in Trash: the daemon cites stored active papers).
+    Cite,
     /// #89 one paper (selected or shown) that has an unsaved draft. The paper need not be
     /// open: the action acts on the draft kept for it.
     Draft,
@@ -327,6 +338,7 @@ impl Command {
             Requirement::OnePaper => Ok(()),
             Requirement::Filing if action.trash => Err(InTrash),
             Requirement::Filing => Ok(()),
+            Requirement::Cite => cite_limits(action.trash, action.selected().len()),
             Requirement::PdfSplit if action.split => Err(AlreadySplit),
             Requirement::PdfOutline if action.split => Err(OutlineInSplit),
             Requirement::Pdf
@@ -414,6 +426,7 @@ impl CommandRegistry {
             .chain(shell_commands())
             .chain(search_commands())
             .chain(smart_commands())
+            .chain(citation_commands())
             .chain(pdf_commands())
             .chain(pdf_export_commands())
             .chain(api_commands())
@@ -427,6 +440,28 @@ impl CommandRegistry {
                 .expect("built-in IDs are unique and valid");
         }
         registry
+    }
+}
+
+/// #97 whether a copy of `count` selected papers can run: never in the Trash (the daemon
+/// cites active papers only), never without a paper, at most [`MAX_CITE_PAPERS`]. The same
+/// decision for the toolbar, menus, palette, keys and the run-time recheck of a target.
+pub fn cite_availability(trash: bool, count: usize) -> Result<(), DisabledReason> {
+    if !trash && count == 0 {
+        return Err(DisabledReason::SelectionRequired);
+    }
+    cite_limits(trash, count)
+}
+
+/// [`cite_availability`] once a selection is known to exist (the registry checks
+/// `has_selection` first; a context without paper detail counts as one paper).
+fn cite_limits(trash: bool, count: usize) -> Result<(), DisabledReason> {
+    if trash {
+        Err(DisabledReason::InTrash)
+    } else if count > MAX_CITE_PAPERS {
+        Err(DisabledReason::TooManyToCite)
+    } else {
+        Ok(())
     }
 }
 

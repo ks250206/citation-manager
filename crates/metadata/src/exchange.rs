@@ -423,3 +423,35 @@ pub(crate) fn finish_record(
     }
     Ok(EncodedRecord { text, diagnostics })
 }
+/// #97 how a serializer writes a record: for a file other `papers` installations re-import
+/// (`Exchange`: the exact type, the private cm-v1 extension and its diagnostics), or for
+/// pasting into another tool (`Public`: standard types, no extension).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Exchange,
+    Public,
+}
+/// #97 the standard BibTeX entry type for a stored type (Crossref/CSL names such as
+/// `journal-article` are not BibTeX types); unknown types become `misc`. The RIS writer
+/// maps the result to its TY as usual.
+pub fn public_type(kind: &str) -> &'static str {
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "article" | "journal-article" | "article-journal" | "journalarticle" => "article",
+        "book" | "monograph" | "edited-book" | "reference-book" => "book",
+        "inbook" => "inbook",
+        "incollection" | "book-chapter" | "chapter" | "book-section" | "book-part" => {
+            "incollection"
+        }
+        "inproceedings" | "conference" | "proceedings-article" | "paper-conference" => {
+            "inproceedings"
+        }
+        "proceedings" => "proceedings",
+        "phdthesis" | "thesis" | "dissertation" => "phdthesis",
+        "mastersthesis" => "mastersthesis",
+        "techreport" | "report" => "techreport",
+        "unpublished" => "unpublished",
+        "manual" => "manual",
+        "booklet" => "booklet",
+        _ => "misc",
+    }
+}
