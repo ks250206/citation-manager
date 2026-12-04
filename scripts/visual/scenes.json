@@ -84,6 +84,12 @@
       "variants": [["light", "comfortable", 680], ["dark", "compact", 1320]]
     },
     {
+      "name": "menu",
+      "screen": "Row menu (Shift+F10): actions with their shortcut hints and submenus (#109 menus)",
+      "steps": [{"key": "down"}, {"key": "down"}, {"key": "shift-f10"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
       "name": "cite",
       "screen": "Copy Citation (#97): the toast after copying three citations",
       "steps": [{"key": "down"}, {"key": "shift-down"}, {"key": "shift-down"}, {"command": "citation.copy"}],

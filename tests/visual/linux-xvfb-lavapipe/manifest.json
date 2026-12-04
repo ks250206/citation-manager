@@ -13,7 +13,7 @@
       "fonts-dejavu-core": "2.37-8"
     }
   },
-  "last_update_reason": "#110 initial baselines: Library, Search, Inspector, Add / Import review, PDF, Split View, empty / loading / error states and layout stress, built from main before #126 (menus, tab strip, drag images, toasts)",
+  "last_update_reason": "#110 baselines regenerated from the build merged with main 1d7ef14 (M6-19 #126: menus, tab strip, drag images, toasts); adds the row-menu scene",
   "baselines": {
     "cards-dark-compact": {
       "sha256": "1516d31a41523c2900d0cef7e4d08bf5fe6249da1116ee9e96c8ce8340475278",
@@ -122,6 +122,16 @@
     },
     "loading-light-comfortable": {
       "sha256": "a0d104b1e00e8499ad6bd4a4a8532a1ec688787a48bbcdbaa451c8b5096dc6db",
+      "width": 1320,
+      "height": 860
+    },
+    "menu-dark-compact": {
+      "sha256": "730434016ae37fbecf7e18aa487e314b0462c66e8296dfc8569fbc9b8e73b23c",
+      "width": 1320,
+      "height": 860
+    },
+    "menu-light-comfortable": {
+      "sha256": "1696e8cbdeb1ce978015e8e025c6f67f286854bbe7a23f82250ce5a5e4b099f2",
       "width": 1320,
       "height": 860
     },
