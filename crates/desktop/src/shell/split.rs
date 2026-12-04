@@ -9,6 +9,7 @@
 //! (the same [`PdfView`] a PDF tab keeps), the focused side and whether scrolling is synced.
 use super::pdf::PdfView;
 use super::{ObjectRef, PdfRef, Tab, TabId};
+use cm_protocol::domain::PaperId;
 use serde::{Deserialize, Serialize};
 
 /// One pane of a Split View. A PDF tab has a single pane, which is `Left`.
@@ -155,6 +156,15 @@ impl Tab {
             (object, _) => object.clone(),
         }
     }
+}
+
+/// #95 whether a pane of an open Split View tab shows `paper` (the panes that draw a paper's
+/// annotations from its list last read while the form shows another paper).
+pub fn split_shows(workspace: &super::Workspace, paper: PaperId) -> bool {
+    workspace.tabs().iter().any(|t| {
+        matches!(t.object, ObjectRef::Split { .. })
+            && t.panes().iter().any(|(_, p)| p.paper == paper)
+    })
 }
 
 /// See [`Tab::shown_key`].
