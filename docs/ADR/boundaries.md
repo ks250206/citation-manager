@@ -11,7 +11,7 @@
 | storage | core, domain | SQLite/migration (#8)、ファイル (#9) |
 | search | core, domain | FTS (#18) |
 | pdf | core, domain | PDFium、座標 (#11) |
-| metadata | core, domain | 共通 import (#33)、書誌/DOI adapter (#13/#14) |
+| metadata | core, domain | 共通 import (#33)、書誌/DOI adapter (#13/#14)、引用用に BibTeX 由来の値を平文へ復号 (#97) |
 | protocol | core, domain | 機能別 wire DTO。IPC envelope/JobStatus は #25 |
 | desktop | protocol | GPUI (#10)、command/keymap (#16) |
 | daemon | protocol, core, storage, search, pdf, metadata | composition root、唯一の永続化操作主体、認可 (#25) |

@@ -1,7 +1,6 @@
 //! Hand-checked expected strings for every style (rules: the `citation-copy` ADR).
 use super::*;
 use cm_domain::{Bibliography, Contributor, Paper, PaperId};
-use serde_json::json;
 use uuid::Uuid;
 
 fn person(family: &str, given: &str) -> Contributor {
@@ -77,7 +76,6 @@ fn book() -> Paper {
                 person("Carey", "Francis A."),
                 person("Sundberg", "Richard J."),
             ],
-            extra_json: Some(json!({"bibtex": [["publisher", "Springer"]]})),
             ..Default::default()
         },
     )
@@ -91,9 +89,6 @@ fn chapter() -> Paper {
             year: Some(2010),
             pages: Some("45--67".into()),
             authors: vec![person("Smith", "John"), editor("Doe", "Jane")],
-            extra_json: Some(
-                json!({"bibtex": [["booktitle", "Handbook of Polymers"], ["publisher", "Wiley"]]}),
-            ),
             ..Default::default()
         },
     )
@@ -121,14 +116,43 @@ fn thesis() -> Paper {
             paper_type: Some("phdthesis".into()),
             year: Some(2015),
             authors: vec![person("García", "José")],
-            extra_json: Some(json!({"bibtex": [["school", "Universidad de Sevilla"]]})),
             ..Default::default()
         },
     )
 }
 
+fn text(value: &str) -> Option<String> {
+    Some(value.into())
+}
+
+fn book_extras() -> CitationExtras {
+    CitationExtras {
+        publisher: text("Springer"),
+        ..Default::default()
+    }
+}
+
+fn chapter_extras() -> CitationExtras {
+    CitationExtras {
+        book_title: text("Handbook of Polymers"),
+        publisher: text("Wiley"),
+        ..Default::default()
+    }
+}
+
+fn thesis_extras() -> CitationExtras {
+    CitationExtras {
+        school: text("Universidad de Sevilla"),
+        ..Default::default()
+    }
+}
+
 fn cite(style: CitationStyle, p: &Paper) -> String {
-    reference(style, p)
+    reference(style, p, &CitationExtras::default())
+}
+
+fn cite_with(style: CitationStyle, p: &Paper, x: &CitationExtras) -> String {
+    reference(style, p, x)
 }
 
 #[test]
@@ -158,126 +182,127 @@ fn journal_article_in_every_style() {
 
 #[test]
 fn book_in_every_style() {
-    let p = book();
+    let (p, x) = (book(), book_extras());
     assert_eq!(
-        cite(CitationStyle::Acs, &p),
+        cite_with(CitationStyle::Acs, &p, &x),
         "Carey, F. A.; Sundberg, R. J. Advanced Organic Chemistry; Springer, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Rsc, &p),
+        cite_with(CitationStyle::Rsc, &p, &x),
         "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry, Springer, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Nature, &p),
+        cite_with(CitationStyle::Nature, &p, &x),
         "Carey, F. A. & Sundberg, R. J. Advanced Organic Chemistry (Springer, 2007)."
     );
     assert_eq!(
-        cite(CitationStyle::Ieee, &p),
+        cite_with(CitationStyle::Ieee, &p, &x),
         "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry. Springer, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Apa, &p),
+        cite_with(CitationStyle::Apa, &p, &x),
         "Carey, F. A., & Sundberg, R. J. (2007). Advanced Organic Chemistry. Springer."
     );
 }
 
 #[test]
 fn a_book_edition_is_cited_in_each_styles_words() {
-    let mut p = book();
-    p.bibliography.extra_json =
-        Some(json!({"bibtex": [["publisher", "Springer"], ["edition", "5"]]}));
+    let p = book();
+    let x = CitationExtras {
+        edition: text("5"),
+        ..book_extras()
+    };
     assert_eq!(
-        cite(CitationStyle::Acs, &p),
+        cite_with(CitationStyle::Acs, &p, &x),
         "Carey, F. A.; Sundberg, R. J. Advanced Organic Chemistry, 5th ed.; Springer, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Rsc, &p),
+        cite_with(CitationStyle::Rsc, &p, &x),
         "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry, Springer, 5th edn, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Nature, &p),
+        cite_with(CitationStyle::Nature, &p, &x),
         "Carey, F. A. & Sundberg, R. J. Advanced Organic Chemistry 5th edn (Springer, 2007)."
     );
     assert_eq!(
-        cite(CitationStyle::Ieee, &p),
+        cite_with(CitationStyle::Ieee, &p, &x),
         "F. A. Carey and R. J. Sundberg, Advanced Organic Chemistry, 5th ed. Springer, 2007."
     );
     assert_eq!(
-        cite(CitationStyle::Apa, &p),
+        cite_with(CitationStyle::Apa, &p, &x),
         "Carey, F. A., & Sundberg, R. J. (2007). Advanced Organic Chemistry (5th ed.). Springer."
     );
     // Ordinals, a stored ordinal, free text, and a first edition (not cited).
     let with = |e: &str| {
-        let mut q = book();
-        q.bibliography.extra_json = Some(json!({"bibtex": [["edition", e]]}));
-        cite(CitationStyle::Acs, &q)
+        let x = CitationExtras {
+            edition: text(e),
+            ..Default::default()
+        };
+        cite_with(CitationStyle::Acs, &p, &x)
     };
     assert!(with("11").contains("Chemistry, 11th ed."), "{}", with("11"));
     assert!(with("12").contains("Chemistry, 12th ed."));
     assert!(with("22").contains("Chemistry, 22nd ed."));
     assert!(with("3rd").contains("Chemistry, 3rd ed."));
     assert!(with("Revised edition").contains("Chemistry, Revised edition, 2007."));
-    assert_eq!(
-        with("1"),
-        cite(CitationStyle::Acs, &{
-            let mut q = book();
-            q.bibliography.extra_json = None;
-            q
-        })
-    );
-    // A RIS record keeps it as ET.
-    let mut q = book();
-    q.bibliography.extra_json = Some(json!({"ris": [["PB", "Springer"], ["ET", "2"]]}));
-    assert!(cite(CitationStyle::Apa, &q).ends_with("Chemistry (2nd ed.). Springer."));
+    for first in ["1", "1st", "First"] {
+        assert_eq!(with(first), cite(CitationStyle::Acs, &p));
+    }
+    // Plain text is printed as given: decoding TeX is the caller's job.
+    let x = CitationExtras {
+        publisher: text("  Wiley   & Sons "),
+        ..Default::default()
+    };
+    assert!(cite_with(CitationStyle::Apa, &p, &x).ends_with("Chemistry. Wiley & Sons."));
 }
 
 #[test]
 fn chapter_with_editor_in_every_style() {
-    let p = chapter();
+    let (p, x) = (chapter(), chapter_extras());
     assert_eq!(
-        cite(CitationStyle::Acs, &p),
+        cite_with(CitationStyle::Acs, &p, &x),
         "Smith, J. Polymer Synthesis. In Handbook of Polymers; Doe, J., Ed.; Wiley, 2010; pp 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Rsc, &p),
+        cite_with(CitationStyle::Rsc, &p, &x),
         "J. Smith, in Handbook of Polymers, ed. J. Doe, Wiley, 2010, pp. 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Nature, &p),
+        cite_with(CitationStyle::Nature, &p, &x),
         "Smith, J. in Handbook of Polymers (ed. Doe, J.) 45–67 (Wiley, 2010)."
     );
     assert_eq!(
-        cite(CitationStyle::Ieee, &p),
+        cite_with(CitationStyle::Ieee, &p, &x),
         "J. Smith, “Polymer Synthesis,” in Handbook of Polymers, J. Doe, Ed. Wiley, 2010, pp. 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Apa, &p),
+        cite_with(CitationStyle::Apa, &p, &x),
         "Smith, J. (2010). Polymer Synthesis. In J. Doe (Ed.), Handbook of Polymers (pp. 45–67). Wiley."
     );
 }
 
 #[test]
 fn several_editors_are_listed_per_style() {
-    let mut p = chapter();
+    let (mut p, x) = (chapter(), chapter_extras());
     p.bibliography.authors.push(editor("Roe", "Richard"));
     assert_eq!(
-        cite(CitationStyle::Acs, &p),
+        cite_with(CitationStyle::Acs, &p, &x),
         "Smith, J. Polymer Synthesis. In Handbook of Polymers; Doe, J.; Roe, R., Eds.; Wiley, 2010; pp 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Rsc, &p),
+        cite_with(CitationStyle::Rsc, &p, &x),
         "J. Smith, in Handbook of Polymers, eds. J. Doe and R. Roe, Wiley, 2010, pp. 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Nature, &p),
+        cite_with(CitationStyle::Nature, &p, &x),
         "Smith, J. in Handbook of Polymers (eds Doe, J. & Roe, R.) 45–67 (Wiley, 2010)."
     );
     assert_eq!(
-        cite(CitationStyle::Ieee, &p),
+        cite_with(CitationStyle::Ieee, &p, &x),
         "J. Smith, “Polymer Synthesis,” in Handbook of Polymers, J. Doe and R. Roe, Eds. Wiley, 2010, pp. 45–67."
     );
     assert_eq!(
-        cite(CitationStyle::Apa, &p),
+        cite_with(CitationStyle::Apa, &p, &x),
         "Smith, J. (2010). Polymer Synthesis. In J. Doe & R. Roe (Eds.), Handbook of Polymers (pp. 45–67). Wiley."
     );
 }
@@ -310,25 +335,25 @@ fn proceedings_paper_in_every_style() {
 
 #[test]
 fn thesis_in_every_style() {
-    let p = thesis();
+    let (p, x) = (thesis(), thesis_extras());
     assert_eq!(
-        cite(CitationStyle::Acs, &p),
+        cite_with(CitationStyle::Acs, &p, &x),
         "García, J. Catalysis in Confined Spaces. Ph.D. Dissertation, Universidad de Sevilla, 2015."
     );
     assert_eq!(
-        cite(CitationStyle::Rsc, &p),
+        cite_with(CitationStyle::Rsc, &p, &x),
         "J. García, PhD thesis, Universidad de Sevilla, 2015."
     );
     assert_eq!(
-        cite(CitationStyle::Nature, &p),
+        cite_with(CitationStyle::Nature, &p, &x),
         "García, J. Catalysis in Confined Spaces. PhD thesis, Universidad de Sevilla (2015)."
     );
     assert_eq!(
-        cite(CitationStyle::Ieee, &p),
+        cite_with(CitationStyle::Ieee, &p, &x),
         "J. García, “Catalysis in Confined Spaces,” Ph.D. dissertation, Universidad de Sevilla, 2015."
     );
     assert_eq!(
-        cite(CitationStyle::Apa, &p),
+        cite_with(CitationStyle::Apa, &p, &x),
         "García, J. (2015). Catalysis in Confined Spaces [Doctoral dissertation, Universidad de Sevilla]."
     );
 }
@@ -521,7 +546,7 @@ fn single_page_uses_p_in_ieee_and_rsc_chapters() {
     assert!(cite(CitationStyle::Ieee, &p).contains(", p. e1004, 2019"));
     let mut c = chapter();
     c.bibliography.pages = Some("45".into());
-    assert!(cite(CitationStyle::Rsc, &c).ends_with("2010, p. 45."));
+    assert!(cite_with(CitationStyle::Rsc, &c, &chapter_extras()).ends_with("2010, p. 45."));
 }
 
 #[test]
@@ -548,7 +573,9 @@ fn type_falls_back_to_article_when_a_journal_is_named() {
 
 #[test]
 fn bibliography_numbers_entries_in_the_given_order() {
-    let papers = vec![book(), article()];
+    let book = (book(), book_extras());
+    let article = (article(), CitationExtras::default());
+    let papers = vec![book.clone(), article.clone()];
     let ieee = bibliography(CitationStyle::Ieee, &papers);
     let lines: Vec<&str> = ieee.lines().collect();
     assert_eq!(lines.len(), 2);
@@ -559,10 +586,10 @@ fn bibliography_numbers_entries_in_the_given_order() {
     assert!(bibliography(CitationStyle::Rsc, &papers).starts_with("1 F. A. Carey"));
     assert!(bibliography(CitationStyle::Apa, &papers).starts_with("Carey, F. A."));
     // Reversed input, reversed output: the order is the caller's, never sorted.
-    let reversed = bibliography(CitationStyle::Ieee, &[article(), book()]);
+    let reversed = bibliography(CitationStyle::Ieee, &[article, book.clone()]);
     assert!(reversed.starts_with("[1] J. C. Foster"));
     // One paper: no marker.
-    assert!(bibliography(CitationStyle::Ieee, &[book()]).starts_with("F. A. Carey"));
+    assert!(bibliography(CitationStyle::Ieee, &[book]).starts_with("F. A. Carey"));
 }
 
 #[test]
@@ -609,7 +636,9 @@ fn formats_serialize_as_lowercase_names_and_default_to_acs() {
 
 #[test]
 fn thousands_of_papers_format_quickly() {
-    let papers: Vec<Paper> = (0..5_000).map(|_| article()).collect();
+    let papers: Vec<_> = (0..5_000)
+        .map(|_| (article(), CitationExtras::default()))
+        .collect();
     let started = std::time::Instant::now();
     let text = bibliography(CitationStyle::Ieee, &papers);
     assert_eq!(text.lines().count(), 5_000);

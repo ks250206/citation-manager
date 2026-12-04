@@ -78,6 +78,21 @@ that it does not have are read from what the import kept in `extra_json`:
 | University (theses) | BibTeX `school` or `institution` |
 | Editors | contributors with role `editor` |
 
+The BibTeX importer keeps these four fields raw, as they were written: TeX escapes (`Wiley \& Sons`,
+`{\"o}`) and protection braces (`{Protected} Handbook`) included, so that a re-export stays exact. A style
+prints plain text, so they are decoded when a citation is made, never in storage:
+
+- `cm_metadata::citation::citation_extras` reads them and decodes the BibTeX values with the importer's own
+  decoder (`Wiley & Sons`, `ö`, no braces; an unknown TeX command stays as written). RIS values are plain text
+  and are used as stored. The importer's `raw:`, `protection:` and `expression:` entries are not read.
+- `cm_core::citation` never reads `extra_json`. It takes these fields as `CitationExtras`, already plain text,
+  because core may depend only on serde, serde_json and uuid and the BibTeX decoder belongs to the metadata
+  layer that owns the format. The daemon joins the two.
+- The public BibTeX keeps re-emitting the raw value decoded and then escaped once
+  (`publisher = {Wiley \& Sons}`, never `\\&`), and the public RIS writes no BibTeX field (see below).
+
+Libraries imported before this change hold the same raw values, so the decoding on read covers them too.
+
 Kind of work (from `type`; the names of BibTeX, RIS, CSL and Crossref are all recognized):
 
 - **Article:** `article`, `journal-article`, `JOUR`, …. An empty type with a journal is also an article.

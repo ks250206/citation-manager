@@ -54,11 +54,20 @@ Screenshots: [ISSUE_97/](ISSUE_97/).
 | Copy citation worked in the Trash | It is disabled there ("Restore the papers from Trash first") | The daemon reads active papers only (`Get` treats trashed papers as not found) |
 | The several-papers context toolbar was Tag / Export | Cite / Cite as / Tag / Export; one paper: Open / Cite / Cite as / Edit | #97: copy from the toolbar for one and several papers |
 
+### Review fix: BibTeX values in the styles
+
+The first version printed the book title, publisher, edition and university of a BibTeX import as the importer
+keeps them, raw: `Wiley \& Sons`, `{Protected} Handbook`, `{\"O}kologie`. They are now decoded when the citation
+is made (`cm_metadata::citation::citation_extras`, with the importer's decoder), so they print as `Wiley & Sons`,
+`Protected Handbook`, `Ökologie`. Storage is unchanged, so libraries imported earlier are covered. RIS values
+are used as stored. The public BibTeX was already right (decoded, then escaped once) and is now pinned by a test.
+See the [ADR](../ADR/citation-copy.md#where-the-fields-come-from).
+
 ## Criteria
 
 | #97 criterion | Status | Evidence |
 |---|---|---|
-| Copy the selected paper(s) as ACS, RSC, Nature, IEEE, APA, BibTeX, RIS | **Done** | `cm_core::citation::tests` (21); `crates/metadata/tests/public_copy.rs` (3); `crates/daemon/tests/citation_copy.rs` (6); every format read back from the X clipboard in the app (below) |
+| Copy the selected paper(s) as ACS, RSC, Nature, IEEE, APA, BibTeX, RIS | **Done** | `cm_core::citation::tests` (21); `crates/metadata/tests/public_copy.rs` (3); `crates/metadata/tests/citation_extras.rs` (3); `crates/daemon/tests/citation_copy.rs` (7); every format read back from the X clipboard in the app (below) |
 | ADR: CSL processor vs in-house, licences, DEPENDENCIES policy | **Done** (in-house; CC BY-SA 3.0 styles not shipped; no crate added) | [citation-copy ADR](../ADR/citation-copy.md); [DEPENDENCIES #97](DEPENDENCIES.md#97-引用のクイックコピー2026-12-04) |
 | From the command palette | **Done** | shots 05, 18; the `ieee`, `copy as ris` and five-style runs below |
 | From the context menu | **Done** | shots 07–09 |
@@ -74,7 +83,8 @@ Screenshots: [ISSUE_97/](ISSUE_97/).
 |---|---|
 | Five styles, hand-checked strings: article, many authors / et al. per style (ACS and RSC all, Nature > 5, IEEE > 6, APA 21+), book (with editions), chapter with one and several editors, conference paper, thesis, missing fields, title only, non-ASCII and CJK names, corporate authors, mononyms, hyphenated initials, DOI prefixes, page ranges, URL endings, list markers and order | `cm_core::citation::tests` (21) |
 | Public BibTeX / RIS: exact output, parses again, file export unchanged | `crates/metadata/tests/public_copy.rs` (3) |
-| Daemon on a real library: every format in the requested order (c, a, b), stored values, no marker for one paper, trashed / missing / duplicate / empty / > 5,000 refused, an unrepresentable BibTeX key names the paper, 1,000 papers | `crates/daemon/tests/citation_copy.rs` (6) |
+| BibTeX values kept raw by the importer (`Wiley \& Sons`, `{Protected}` book title, `{\"O}`, `{\'\i}`) are decoded for the styles; unknown commands stay literal; the importer's `raw:` / `protection:` / `expression:` entries are not read; RIS values are used as stored; BibTeX wins over RIS | `crates/metadata/tests/citation_extras.rs` (3) |
+| Daemon on a real library: every format in the requested order (c, a, b), stored values, no marker for one paper, trashed / missing / duplicate / empty / > 5,000 refused, an unrepresentable BibTeX key names the paper, 1,000 papers; a chapter imported through the real BibTeX parse / preview / commit path is cited in plain text in every style while the stored value stays raw and the public BibTeX escapes `\&` once | `crates/daemon/tests/citation_copy.rs` (7) |
 | Authorization: `Cite` is read-only `PaperGet` | `cm_protocol::ipc` `citing_is_authorized_as_reading_the_papers` |
 | Commands: one per format, registered once, all `Requirement::Cite`; one pure availability helper (Trash, none, 5,000, 5,001); target in list order, re-verified; labels; the reply bound to its copy (stale serial, duplicate reply, selection changed, same papers in another order, mismatched count or format, errors, abandon); keys without collisions | `crates/desktop/tests/citation_copy.rs` (6) |
 | Session: the format chosen last is omitted while ACS, saved, seen by the fingerprint (saved and flushed on quit), restored; an unknown value is refused | `shell_session::the_last_citation_format_is_saved_flushed_and_restored` |

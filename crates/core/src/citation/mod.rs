@@ -5,6 +5,11 @@
 //! `citation-copy` ADR for the decision and the exact rules). BibTeX and RIS are not
 //! formatted here: the daemon reuses the #13 serializers of `cm-metadata` for them.
 //!
+//! The fields the domain has no place for (book title, publisher, edition, university)
+//! come in as [`CitationExtras`], already plain text: this module never reads
+//! `extra_json`, whose BibTeX pairs are raw TeX (decoded by
+//! `cm_metadata::citation::citation_extras`).
+//!
 //! The output is plain text (the clipboard carries no rich text), one reference per line,
 //! in the order the caller gives. With more than one paper the numeric styles put their
 //! list marker in front ("(1) " ACS, "1 " RSC, "1. " Nature, "[1] " IEEE); APA has none.
@@ -114,15 +119,29 @@ pub struct Citations {
     pub text: String,
 }
 
+/// What a citation needs beyond the paper's own fields, as plain text (no TeX escapes or
+/// protection braces). The caller reads them from what the import kept.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CitationExtras {
+    /// The book or proceedings a chapter or conference paper is in (when `journal` is empty).
+    pub book_title: Option<String>,
+    pub publisher: Option<String>,
+    /// A book's edition as stored ("11", "2nd", "Revised edition"); a first edition is
+    /// not cited.
+    pub edition: Option<String>,
+    /// The university of a thesis.
+    pub school: Option<String>,
+}
+
 /// The reference list for `papers`, in that order: one line per paper, numbered by the
 /// style's list marker when there is more than one.
-pub fn bibliography(style: CitationStyle, papers: &[Paper]) -> String {
+pub fn bibliography(style: CitationStyle, papers: &[(Paper, CitationExtras)]) -> String {
     let numbered = papers.len() > 1;
     papers
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            let entry = reference(style, p);
+        .map(|(i, (p, extras))| {
+            let entry = reference(style, p, extras);
             if numbered {
                 format!("{}{entry}", marker(style, i + 1))
             } else {
@@ -146,8 +165,8 @@ pub fn marker(style: CitationStyle, n: usize) -> String {
 
 /// One reference in `style`, without a list marker. Missing fields are left out; a paper
 /// with only a title still gives its title.
-pub fn reference(style: CitationStyle, paper: &Paper) -> String {
-    let r = Ref::new(paper);
+pub fn reference(style: CitationStyle, paper: &Paper, extras: &CitationExtras) -> String {
+    let r = Ref::new(paper, extras);
     match style {
         CitationStyle::Acs => acs(&r),
         CitationStyle::Rsc => rsc(&r),
@@ -213,26 +232,6 @@ fn field(value: &Option<String>) -> Option<String> {
     value.as_deref().and_then(clean)
 }
 
-/// A field kept from an imported BibTeX / RIS record (`extra_json.bibtex` / `.ris` pairs):
-/// the domain has no publisher, book title or school.
-fn extra(paper: &Paper, source: &str, names: &[&str]) -> Option<String> {
-    paper
-        .bibliography
-        .extra_json
-        .as_ref()?
-        .get(source)?
-        .as_array()?
-        .iter()
-        .find_map(|pair| {
-            let key = pair.get(0)?.as_str()?;
-            if names.iter().any(|n| key.eq_ignore_ascii_case(n)) {
-                clean(pair.get(1)?.as_str()?)
-            } else {
-                None
-            }
-        })
-}
-
 fn kind(paper_type: Option<&str>, has_container: bool) -> Kind {
     let t = paper_type.unwrap_or("").trim().to_ascii_lowercase();
     match t.as_str() {
@@ -287,7 +286,7 @@ fn name(c: &Contributor) -> Option<Name> {
 }
 
 impl Ref {
-    fn new(p: &Paper) -> Self {
+    fn new(p: &Paper, x: &CitationExtras) -> Self {
         let b = &p.bibliography;
         let people = |role: &str| -> Vec<Name> {
             b.authors
@@ -303,7 +302,7 @@ impl Ref {
                 .filter_map(name)
                 .collect()
         };
-        let container = field(&b.journal).or_else(|| extra(p, "bibtex", &["booktitle"]));
+        let container = field(&b.journal).or_else(|| field(&x.book_title));
         let doi = field(&b.doi).map(|d| {
             let lower = d.to_ascii_lowercase();
             [
@@ -326,11 +325,10 @@ impl Ref {
             volume: field(&b.volume),
             issue: field(&b.issue),
             pages: field(&b.pages).map(|p| page_range(&p)),
-            publisher: extra(p, "bibtex", &["publisher"]).or_else(|| extra(p, "ris", &["PB"])),
-            edition: extra(p, "bibtex", &["edition"])
-                .or_else(|| extra(p, "ris", &["ET"]))
+            publisher: field(&x.publisher),
+            edition: field(&x.edition)
                 .filter(|e| !matches!(e.to_ascii_lowercase().as_str(), "1" | "1st" | "first")),
-            school: extra(p, "bibtex", &["school", "institution"]),
+            school: field(&x.school),
             doi: doi.filter(|d| !d.is_empty()),
             url: field(&b.url),
         }

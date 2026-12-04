@@ -237,3 +237,100 @@ fn thousands_of_papers_are_cited_within_the_bounds() {
     assert_eq!(bib.text.matches("@article{").count(), 1_000);
     eprintln!("1000 papers cited twice in {:?}", started.elapsed());
 }
+
+/// Import BibTeX `text` through the real parse / preview / commit path and return the one
+/// paper it created, as stored (raw TeX kept in `extra_json` for the fields the domain has
+/// no column for).
+fn import_bibtex(client: &InProcessLibraryClient, text: &str) -> Paper {
+    use cm_protocol::{
+        exchange::{Format, ImportReply, ImportRequestUi},
+        import::{ImportAction, ImportCommit, ImportDecision},
+    };
+    let import = |r: ImportRequestUi| {
+        let (tx, rx) = mpsc::channel();
+        client
+            .import(r, Box::new(move |reply| tx.send(reply).unwrap()))
+            .unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap()
+    };
+    let ImportReply::Parsed(parsed) = import(ImportRequestUi::ParseText {
+        text: text.into(),
+        format: Format::Bibtex,
+    }) else {
+        panic!("parsed expected")
+    };
+    assert_eq!(parsed.records, 1);
+    let ImportReply::Preview(preview) = import(ImportRequestUi::PreviewFile {
+        start: 0,
+        count: 1,
+        destination: Default::default(),
+    }) else {
+        panic!("preview expected")
+    };
+    let ImportReply::Committed(outcome) = import(ImportRequestUi::Commit(ImportCommit {
+        preview_id: preview.id,
+        decisions: vec![ImportDecision {
+            candidate_index: 0,
+            action: ImportAction::Create,
+        }],
+    })) else {
+        panic!("commit expected")
+    };
+    assert_eq!(outcome.created.len(), 1);
+    match request(client, LibraryRequest::Get(outcome.created[0])).unwrap() {
+        LibraryReply::Paper(p) => *p,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Review of #125: the book title, publisher, edition and university a BibTeX import
+/// keeps are raw TeX; a style prints them decoded, while the public BibTeX re-emits them
+/// escaped exactly once.
+#[test]
+fn bibtex_imported_values_are_cited_as_plain_text() {
+    let (_temp, client) = library();
+    let chapter = import_bibtex(
+        &client,
+        r#"@incollection{muller2020,
+  author = {M{\"u}ller, Hans},
+  title = {Polymer Synthesis},
+  booktitle = {{Protected} Handbook of {\"O}kologie},
+  publisher = {Wiley \& Sons},
+  pages = {45--67},
+  year = {2020},
+}
+"#,
+    );
+    // What is stored stays raw (the fix is on read).
+    let stored = serde_json::to_string(&chapter.bibliography.extra_json).unwrap();
+    assert!(stored.contains(r#"Wiley \\& Sons"#), "{stored}");
+    assert!(stored.contains(r#"{Protected}"#), "{stored}");
+    for format in CitationFormat::ALL {
+        let Some(_) = format.style() else { continue };
+        let text = cite(&client, vec![chapter.id], format).unwrap().text;
+        assert!(
+            text.contains("Protected Handbook of Ökologie"),
+            "{format:?}: {text}"
+        );
+        assert!(text.contains("Wiley & Sons"), "{format:?}: {text}");
+        assert!(text.contains("Müller"), "{format:?}: {text}");
+        assert!(!text.contains(['\\', '{', '}']), "{format:?}: {text}");
+    }
+    assert_eq!(
+        cite(&client, vec![chapter.id], CitationFormat::Apa)
+            .unwrap()
+            .text,
+        "Müller, H. (2020). Polymer Synthesis. In Protected Handbook of Ökologie (pp. 45–67). Wiley & Sons."
+    );
+    // BibTeX re-emits the publisher escaped once, never `\\&`.
+    let bibtex = cite(&client, vec![chapter.id], CitationFormat::Bibtex)
+        .unwrap()
+        .text;
+    assert!(bibtex.contains(r"publisher = {Wiley \& Sons}"), "{bibtex}");
+    assert!(!bibtex.contains(r"\\&"), "{bibtex}");
+    // RIS carries only plain text.
+    let ris = cite(&client, vec![chapter.id], CitationFormat::Ris)
+        .unwrap()
+        .text;
+    assert!(!ris.contains(['\\', '{', '}']), "{ris}");
+}

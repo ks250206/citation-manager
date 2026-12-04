@@ -350,7 +350,7 @@ fn tex_character(rest: &str) -> Option<(String, usize)> {
 }
 /// Remove protection groups and decode escaped punctuation. Unknown TeX commands
 /// stay verbatim (with a warning); only the finite character table is converted.
-fn decode(text: &str) -> (String, bool) {
+pub(crate) fn decode(text: &str) -> (String, bool) {
     let mut out = String::new();
     let mut rest = text;
     let mut unsupported = false;

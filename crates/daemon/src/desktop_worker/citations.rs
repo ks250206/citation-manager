@@ -1,11 +1,15 @@
 //! #97 (M6-14) the text a "Copy citation" puts on the clipboard: the stored papers, read by
 //! ID in the order asked, in one citation style (`cm_core::citation`) or as BibTeX / RIS
 //! (the #13 serializers' public form: standard types, no private extension). Read only.
+//! A style gets the imported book title, publisher, edition and university as plain text
+//! from `cm_metadata::citation::citation_extras` (BibTeX values decoded on read); the
+//! BibTeX / RIS serializers read `extra_json` themselves.
 use cm_core::{
     ServiceError,
     citation::{self, CitationFormat, Citations, CiteRequest, MAX_CITE_BYTES},
     papers::{PaperLibrary, PaperService},
 };
+use cm_metadata::citation::citation_extras;
 
 pub(super) fn cite<R: PaperLibrary>(
     service: &PaperService<R>,
@@ -17,8 +21,18 @@ pub(super) fn cite<R: PaperLibrary>(
         .iter()
         .map(|id| service.get(*id))
         .collect::<Result<Vec<_>, _>>()?;
+    let count = papers.len();
     let text = match request.format.style() {
-        Some(style) => citation::bibliography(style, &papers),
+        Some(style) => {
+            let entries: Vec<_> = papers
+                .into_iter()
+                .map(|paper| {
+                    let extras = citation_extras(&paper);
+                    (paper, extras)
+                })
+                .collect();
+            citation::bibliography(style, &entries)
+        }
         None => {
             let mut out = String::new();
             for paper in &papers {
@@ -55,7 +69,7 @@ pub(super) fn cite<R: PaperLibrary>(
     }
     Ok(Citations {
         format: request.format,
-        count: papers.len(),
+        count,
         text,
     })
 }
