@@ -165,6 +165,16 @@ keyboard tab menu); 38 shows the old hint text ("PAGEUP") and 44–45 the old do
 | Drop | Add Papers with the PDF queued ("read locally … reviewed before it is saved"); Cancel; `papers list`: still 8 papers | [43](ISSUE_109/43-os-drop-opens-add-review.png) |
 | XDND drag of `notes.txt` | Banner "⊘ notes.txt: only PDFs, folders and .bib / .ris files can be added."; on drop a refusal toast and nothing opens | [44](ISSUE_109/44-os-unsupported-file-refused.png) [45](ISSUE_109/45-unsupported-dropped-nothing-opened.png) |
 
+### After merging #97 (quick copy of citations)
+
+Run with the merge commit (#97's citation commands plus this branch), same library:
+
+| Step | Result | Screenshot |
+|---|---|---|
+| Okafor and Moreau selected, right click | The row menu has both features: Copy 2 Citations (ACS), Copy Citation As ▸ (#97) and Add to collection ▸, Tags ▸ (#109); Add to collection lists Reading list, Thesis and the smart collection disabled with its reason | [53](ISSUE_109/53-after-97-merge-row-menu-add-to-collection.png) |
+| Hover Copy Citation As | #97's format submenu (ACS … RIS, "2 citations, list order") | [54](ISSUE_109/54-after-97-merge-row-menu-copy-citation-as.png) |
+| Drag the two onto #battery | "✓ Tag 2 papers #battery"; "Tagged 2 papers #battery" with Undo; `papers list --tag battery` lists both | [55](ISSUE_109/55-after-97-merge-drag-onto-tag.png) [56](ISSUE_109/56-after-97-merge-tagged.png) |
+
 ### Found while driving (fixed in the second commit)
 
 - The drag image was drawn at the grabbed element's origin, far left of the pointer for a wide row: it is
