@@ -12,7 +12,7 @@ use crate::commands::DisabledReason;
 use crate::search::unified::{Chip, SearchSpec, Target};
 use crate::shell::{ObjectRef, RestoreNotice, Scope};
 use cm_protocol::{
-    domain::{CollectionId, PaperId, SmartCollectionId},
+    domain::{CollectionId, SmartCollectionId},
     library::ServiceError,
     organization::{Organization, SMART_QUERY_VERSION, SmartCollection, SmartFilter, SmartQuery},
     search::query,
@@ -196,29 +196,6 @@ pub fn edit(smart: &SmartCollection, organization: &Organization) -> Result<Edit
         scope,
         dropped,
     })
-}
-
-/// Where papers are dropped (or "Add to collection" points): a collection row or a smart
-/// collection row of the tree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileTarget {
-    Collection(CollectionId),
-    Smart(SmartCollectionId),
-}
-
-/// The collection `papers` are added to, or why nothing is added. A smart collection never
-/// takes papers: they appear when they match its query.
-pub fn file_into(
-    target: FileTarget,
-    papers: &[PaperId],
-    trash: bool,
-) -> Result<CollectionId, DisabledReason> {
-    match target {
-        FileTarget::Smart(_) => Err(DisabledReason::SmartMembership),
-        _ if papers.is_empty() => Err(DisabledReason::SelectionRequired),
-        _ if trash => Err(DisabledReason::InTrash),
-        FileTarget::Collection(c) => Ok(c),
-    }
 }
 
 /// The reason a paper menu's disabled "Add to collection" row shows beside a smart
@@ -600,26 +577,22 @@ mod tests {
 
     #[test]
     fn papers_are_never_added_to_a_smart_collection() {
+        // #109 the decision is `dnd::resolve_papers`, shared by the drop and the menu row.
+        use crate::dnd::{Known, PaperPayload, PaperTarget, Refusal, Resolution, resolve_papers};
+        use cm_protocol::domain::PaperId;
         let p = [PaperId(Uuid::now_v7())];
-        let c = CollectionId(Uuid::now_v7());
         let s = SmartCollectionId(Uuid::now_v7());
+        let org = cm_protocol::organization::Organization::default();
+        let drag = PaperPayload::of(&p, false, Known::default());
         assert_eq!(
-            file_into(FileTarget::Smart(s), &p, false),
-            Err(DisabledReason::SmartMembership)
+            resolve_papers(&drag, PaperTarget::Smart(s), &org, None),
+            Resolution::Refused(Refusal::Smart)
         );
+        let none = PaperPayload::of(&[], true, Known::default());
         assert_eq!(
-            file_into(FileTarget::Smart(s), &[], true),
-            Err(DisabledReason::SmartMembership),
+            resolve_papers(&none, PaperTarget::Smart(s), &org, None),
+            Resolution::Refused(Refusal::Smart),
             "the smart reason wins: it is why the target refuses"
-        );
-        assert_eq!(file_into(FileTarget::Collection(c), &p, false), Ok(c));
-        assert_eq!(
-            file_into(FileTarget::Collection(c), &p, true),
-            Err(DisabledReason::InTrash)
-        );
-        assert_eq!(
-            file_into(FileTarget::Collection(c), &[], false),
-            Err(DisabledReason::SelectionRequired)
         );
         let reason = DisabledReason::SmartMembership.text();
         assert!(reason.contains("match"), "{reason}");

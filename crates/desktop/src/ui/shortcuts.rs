@@ -90,6 +90,9 @@ pub enum Bound {
     SplitView,
     SplitSync,
     SplitOtherPane,
+    /// #109 move the active tab one place left / right.
+    MoveTabLeft,
+    MoveTabRight,
 }
 
 /// A key binding: keys in the keymap's canonical spelling (`Cmd+n`, `Shift+F10`; `Cmd` is
@@ -437,6 +440,24 @@ pub const FIXED: &[Fixed] = &[
         Bound::SplitOtherPane,
         Some(pdf::SPLIT_OTHER_PANE),
     ),
+    // #109 (M6-19) the keyboard path of dragging tabs (ADR §25): ⌃⇧PgUp / ⌃⇧PgDn move the
+    // active tab within its group, window-wide; Shift+F10 / Menu on a focused tab of the strip
+    // open its menu (move, Split View sides, pin, close). No binding used these keys in these
+    // contexts before.
+    bind(
+        "Ctrl+Shift+PageUp",
+        cx::LIBRARY,
+        Bound::MoveTabLeft,
+        Some(shell::MOVE_TAB_LEFT),
+    ),
+    bind(
+        "Ctrl+Shift+PageDown",
+        cx::LIBRARY,
+        Bound::MoveTabRight,
+        Some(shell::MOVE_TAB_RIGHT),
+    ),
+    bind("Shift+F10", cx::TAB_LIST, Bound::ShowActions, None),
+    bind("Menu", cx::TAB_LIST, Bound::ShowActions, None),
 ];
 
 /// PDF Vim keys handled by the page area's key handler (`viewer_key`), which reads this

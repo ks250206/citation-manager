@@ -183,7 +183,8 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     );
     // #95 (M6-12) adds Split View (⌘\), its scroll sync (⌥⌘S) and the other pane (⌥⌘O),
     // window-wide, after the PDF tab's keys.
-    let split_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 34..]
+    let split_keys: Vec<(String, Option<&str>, Bound)> = FIXED
+        [before.len() + 34..before.len() + 37]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context, f.action))
         .collect();
@@ -207,6 +208,37 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     assert_eq!(
         shortcuts::fixed_keys(pdf::SPLIT_OTHER_PANE),
         Some("Cmd+Alt+o")
+    );
+    // #109 (M6-19) adds moving the active tab (⌃⇧PgUp / ⌃⇧PgDn, window-wide) and the menu of
+    // a focused tab (Shift+F10 / Menu in the strip), after the Split View keys.
+    let tab_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 37..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    assert_eq!(
+        tab_keys,
+        vec![
+            (
+                "ctrl-shift-pageup".into(),
+                Some("Library"),
+                Bound::MoveTabLeft
+            ),
+            (
+                "ctrl-shift-pagedown".into(),
+                Some("Library"),
+                Bound::MoveTabRight
+            ),
+            ("shift-f10".into(), Some("TabList"), Bound::ShowActions),
+            ("menu".into(), Some("TabList"), Bound::ShowActions),
+        ]
+    );
+    assert_eq!(
+        shortcuts::fixed_keys(shell::MOVE_TAB_LEFT),
+        Some("Ctrl+Shift+PageUp")
+    );
+    assert_eq!(
+        shortcuts::fixed_keys(shell::MOVE_TAB_RIGHT),
+        Some("Ctrl+Shift+PageDown")
     );
     // The app-wide history keeps ⌘[ / ⌘]; the page history never takes them.
     assert_eq!(shortcuts::fixed_keys(shell::BACK), Some("Cmd+["));

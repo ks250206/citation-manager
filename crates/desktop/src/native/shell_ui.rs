@@ -957,6 +957,32 @@ impl LibraryView {
             self.shell.workspace.active().id,
             tab,
         ))
+        // #109 the keyboard and menu path of dragging a tab along the strip.
+        .chain({
+            let step = |right: bool| {
+                let refused = match crate::dnd::tab_step(&self.shell.workspace, id, right) {
+                    crate::dnd::Resolution::Refused(r) => Some(r.text()),
+                    crate::dnd::Resolution::Allowed(_) => None,
+                };
+                let command = if right {
+                    sh::MOVE_TAB_RIGHT
+                } else {
+                    sh::MOVE_TAB_LEFT
+                };
+                Entry::item(
+                    if right {
+                        "Move Tab Right"
+                    } else {
+                        "Move Tab Left"
+                    },
+                    menu_ui::MenuAction::MoveTab(id, right),
+                )
+                .enabled(refused.is_none())
+                .reason(refused)
+                .shortcut(self.key_hints().menu_label(command))
+            };
+            [Entry::Separator, step(false), step(true)]
+        })
         .chain([
             Entry::Separator,
             Entry::item("Close Tab", menu_ui::MenuAction::Close(id))
@@ -979,6 +1005,7 @@ impl LibraryView {
             menu_ui::MenuAction::Close(id) => self.close_tab(id, cx),
             menu_ui::MenuAction::SplitWith(id) => self.split_with_tab(id, cx),
             menu_ui::MenuAction::PlaceInSplit(id, side) => self.place_in_split(id, side, cx),
+            menu_ui::MenuAction::MoveTab(id, right) => self.move_tab_step(id, right, cx),
             _ => {}
         }
     }
@@ -1732,6 +1759,12 @@ impl LibraryView {
                     active == ObjectRef::List(Scope::Library),
                 )
                 .tip(Tip::command(wb::VIEW_LIBRARY))
+                // #109 every paper is in the Library already: refused with the reason.
+                .map(|el| {
+                    let target = crate::dnd::PaperTarget::Library;
+                    let state = self.drop_state(dnd_ui::HoverTarget::Paper(target));
+                    self.paper_drop_target(dnd_ui::drop_highlight(el, state), target, cx)
+                })
                 .on_click(cx.listener(|this, _, _, cx| this.navigate(Scope::Library, cx))),
             )
             .child(
@@ -1869,19 +1902,18 @@ impl LibraryView {
                                         )
                                     }),
                                 )
-                                // #96 papers dropped on a collection are added to it.
-                                .drag_over::<smart_ui::PaperDrag>(|style, _, _, _| {
-                                    style.bg(rgb(tok().accent_soft))
+                                // #96 / #109 papers dropped on a collection are added to
+                                // it (never moved); the row shows what the drop would do.
+                                .map(|el| {
+                                    let target = crate::dnd::PaperTarget::Collection(id);
+                                    let state =
+                                        self.drop_state(dnd_ui::HoverTarget::Paper(target));
+                                    self.paper_drop_target(
+                                        dnd_ui::drop_highlight(el, state),
+                                        target,
+                                        cx,
+                                    )
                                 })
-                                .on_drop(cx.listener(
-                                    move |this, drag: &smart_ui::PaperDrag, _, cx| {
-                                        this.drop_papers(
-                                            crate::smart::FileTarget::Collection(id),
-                                            drag.0,
-                                            cx,
-                                        )
-                                    },
-                                ))
                                 .on_mouse_down(
                                     MouseButton::Right,
                                     cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -1905,6 +1937,12 @@ impl LibraryView {
                     "Trash",
                     current == Some(Scope::Trash),
                 )
+                // #109 dropping never deletes: refused with the reason.
+                .map(|el| {
+                    let target = crate::dnd::PaperTarget::Trash;
+                    let state = self.drop_state(dnd_ui::HoverTarget::Paper(target));
+                    self.paper_drop_target(dnd_ui::drop_highlight(el, state), target, cx)
+                })
                 .on_click(cx.listener(|this, _, _, cx| this.navigate(Scope::Trash, cx))),
             )
             .child(
@@ -1958,6 +1996,12 @@ impl LibraryView {
                     format!("#{}", t.name),
                     on,
                 )
+                // #109 papers dropped on a tag get it (the Tags menu's "Add #tag").
+                .map(|el| {
+                    let target = crate::dnd::PaperTarget::Tag(id);
+                    let state = self.drop_state(dnd_ui::HoverTarget::Paper(target));
+                    self.paper_drop_target(dnd_ui::drop_highlight(el, state), target, cx)
+                })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // #90 in a Search tab a tag is one of its filter chips.
                     if this.shell.route.is_none()
@@ -2152,6 +2196,13 @@ impl LibraryView {
     }
 
     /// ④ The tab strip: object tabs (pinned first), close buttons, a menu per tab.
+    /// #109 where a keyboard-opened tab menu appears: under tab `index` (an estimate from the
+    /// tabs' minimum width; the menu stays inside the window).
+    fn tab_menu_position(&self, index: usize, window: &Window) -> Point<Pixels> {
+        let width: f32 = window.viewport_size().width.into();
+        let x = (8. + index as f32 * 112.).min(width - 260.).max(8.);
+        point(px(x), px(dims().toolbar_height + dims().tab_height))
+    }
     pub(super) fn tab_strip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.shell.workspace.active().id;
         div()
@@ -2184,6 +2235,19 @@ impl LibraryView {
                                 let selected = id == active;
                                 let title = self.object_title(&t.object);
                                 let tip = Tip::text(title.clone());
+                                // #109 where a dragged tab would go: a bar on this tab's
+                                // left or right edge (accent), or a refusing tint.
+                                let hover =
+                                    self.dnd.hover.as_ref().and_then(|h| match h.target {
+                                        dnd_ui::HoverTarget::Tab(
+                                            crate::dnd::TabTarget::Before(x),
+                                        ) if x == id => Some((false, h.allowed)),
+                                        dnd_ui::HoverTarget::Tab(crate::dnd::TabTarget::After(
+                                            x,
+                                        )) if x == id => Some((true, h.allowed)),
+                                        _ => None,
+                                    });
+                                let host = cx.entity().downgrade();
                                 div()
                                     .id(("object-tab", i))
                                     .flex()
@@ -2199,6 +2263,27 @@ impl LibraryView {
                                             .border_b_0()
                                             .border_color(rgb(tok().border))
                                     })
+                                    .when_some(hover, |el, (after, allowed)| {
+                                        if !allowed {
+                                            return el.bg(rgb(tok().danger_soft));
+                                        }
+                                        let el = el.border_color(rgb(tok().accent));
+                                        if after {
+                                            el.border_r_2()
+                                        } else {
+                                            el.border_l_2()
+                                        }
+                                    })
+                                    .on_drag_move(cx.listener(
+                                        move |this, e: &DragMoveEvent<dnd_ui::TabDrag>, _, cx| {
+                                            this.tab_hover(id, e, cx)
+                                        },
+                                    ))
+                                    .on_drop(cx.listener(
+                                        move |this, _: &dnd_ui::TabDrag, _, cx| {
+                                            this.drop_tab(crate::dnd::TabTarget::Before(id), cx)
+                                        },
+                                    ))
                                     .child(
                                         tab(
                                             ("tab", i),
@@ -2220,6 +2305,29 @@ impl LibraryView {
                                             tok().sidebar
                                         }))
                                         .tip(tip)
+                                        // #109 drag along the strip, or onto a side of the
+                                        // Split View shown.
+                                        .on_drag(dnd_ui::TabDrag(id), move |drag, _, _, cx| {
+                                            let title = host
+                                                .update(cx, |this, cx| {
+                                                    this.tab_drag_started(drag.0, cx)
+                                                })
+                                                .unwrap_or_default();
+                                            LibraryView::ghost(host.clone(), title, cx)
+                                        })
+                                        // #109 Shift+F10 / Menu on a focused tab: its menu
+                                        // (move, split sides, pin, close) from the keyboard.
+                                        .on_action(cx.listener(
+                                            move |this, _: &ShowActions, window, cx| {
+                                                let at = this.tab_menu_position(i, window);
+                                                this.open_menu(
+                                                    menu_ui::MenuKind::Tab(id),
+                                                    at,
+                                                    window,
+                                                    cx,
+                                                )
+                                            },
+                                        ))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.shell_go(cx, |w| w.activate(id).ok());
                                         }))

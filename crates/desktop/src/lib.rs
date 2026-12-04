@@ -5,6 +5,8 @@ pub mod bulk;
 pub mod columns;
 pub mod commands;
 pub mod deep_links;
+/// #109 (M6-19) direct manipulation: drag payloads, drop resolution and the drag's life.
+pub mod dnd;
 /// #86 Opt-in frame-time/span recorder (disabled unless `CM_FRAME_TIMING` is set).
 pub mod frame_timing;
 pub mod keymap;

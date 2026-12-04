@@ -95,6 +95,8 @@ pub(super) const CONNECTED: &[&str] = &[
     sh::PREVIOUS_TAB,
     sh::PIN_TAB,
     sh::DUPLICATE_TAB,
+    sh::MOVE_TAB_LEFT,
+    sh::MOVE_TAB_RIGHT,
     sh::TOGGLE_NAVIGATION,
     sh::TOGGLE_INSPECTOR,
     sh::NEXT_REGION,
@@ -471,6 +473,10 @@ impl LibraryView {
             sh::DUPLICATE_TAB => {
                 let tab = self.shell.workspace.active().id;
                 self.run_shell_menu_action(menu_ui::MenuAction::Duplicate(tab), cx);
+            }
+            sh::MOVE_TAB_LEFT | sh::MOVE_TAB_RIGHT => {
+                let tab = self.shell.workspace.active().id;
+                self.move_tab_step(tab, id == sh::MOVE_TAB_RIGHT, cx);
             }
             sh::TOGGLE_NAVIGATION => self.toggle_navigation(cx),
             sh::TOGGLE_INSPECTOR => self.toggle_inspector(window, cx),

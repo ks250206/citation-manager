@@ -8,8 +8,8 @@ use crate::commands::{
     ActionContext, Availability, DisabledReason, Focus, Invocation, Target, smart_ids as cmd,
 };
 use crate::shell::{ObjectRef, OpenMode, Scope, TabId};
-use crate::smart::{self, Change, FileTarget};
-use crate::{bulk, ui::components::Dialog};
+use crate::smart::{self, Change};
+use crate::ui::components::Dialog;
 
 /// What the open dialog does when confirmed.
 #[derive(Debug, Clone)]
@@ -79,11 +79,6 @@ impl SmartState {
         self.awaiting.is_some()
     }
 }
-
-/// Drag payload of a paper row: the row dragged. The papers moved are resolved on drop
-/// (the selection when the row is in it, else the row alone), like the row menu.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct PaperDrag(pub PaperId);
 
 impl LibraryView {
     pub(super) fn subscribe_smart_inputs(&mut self, cx: &mut Context<Self>) {
@@ -516,39 +511,6 @@ impl LibraryView {
 
     // ---- drops and "Add to collection" ----------------------------------------------------
 
-    /// Papers dropped on a tree row (or chosen there): a collection takes them; a smart
-    /// collection refuses, saying why.
-    pub(super) fn drop_papers(&mut self, target: FileTarget, row: PaperId, cx: &mut Context<Self>) {
-        let papers = if self.library.selected.contains(&row) {
-            self.library.selected_in_order()
-        } else {
-            vec![row]
-        };
-        let trash = self.library.query.filter.visibility == PaperVisibility::Deleted;
-        match smart::file_into(target, &papers, trash) {
-            Ok(collection) => {
-                let name = self
-                    .organization
-                    .collections
-                    .iter()
-                    .find(|c| c.id == collection)
-                    .map_or_else(String::new, |c| c.name.clone());
-                let requests = bulk::collection_requests(&papers, None, collection);
-                self.run_bulk(
-                    Lane::Organization,
-                    format!("Added to {name}:"),
-                    requests.into_iter().map(bulk::organization_step).collect(),
-                    cx,
-                );
-            }
-            Err(reason) => {
-                let text = reason.text();
-                self.status(text.clone(), true, cx);
-                self.toast(ToastKind::Info, text, None, cx);
-            }
-        }
-    }
-
     // ---- drawing ------------------------------------------------------------------------------
 
     /// ③ The SMART COLLECTIONS section of the navigation: a distinct icon (a warning when its
@@ -578,14 +540,12 @@ impl LibraryView {
                     current == Some(Scope::Smart(id)),
                 )
                 .tip(Tip::text(s.name.clone()).describe(summary))
-                .drag_over::<PaperDrag>(|style, _, _, _| {
-                    style
-                        .bg(rgb(tok().danger_soft))
-                        .cursor(CursorStyle::OperationNotAllowed)
+                // #109 papers dragged here are refused with the reason (dnd::resolve_papers).
+                .map(|el| {
+                    let target = crate::dnd::PaperTarget::Smart(id);
+                    let state = self.drop_state(dnd_ui::HoverTarget::Paper(target));
+                    self.paper_drop_target(dnd_ui::drop_highlight(el, state), target, cx)
                 })
-                .on_drop(cx.listener(move |this, drag: &PaperDrag, _, cx| {
-                    this.drop_papers(FileTarget::Smart(id), drag.0, cx)
-                }))
                 .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     if event.modifiers().secondary(cx) {
                         this.shell_open(ObjectRef::List(Scope::Smart(id)), OpenMode::NewTab, cx);

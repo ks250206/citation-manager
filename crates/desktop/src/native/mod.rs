@@ -17,6 +17,8 @@ mod add_ui;
 mod annotations_ui;
 mod api_ui;
 mod details_ui;
+/// #109 (M6-19) drag and drop: papers onto the tree and tags, tabs, files from the system.
+mod dnd_ui;
 mod drafts_ui;
 mod frame_probe;
 mod import_ui;
@@ -129,6 +131,8 @@ actions!(
         SplitView,
         SplitSync,
         SplitOtherPane,
+        MoveTabLeft,
+        MoveTabRight,
     ]
 );
 enum Event {
@@ -298,8 +302,8 @@ struct LibraryView {
     toasts: crate::ui::toast::Toasts<Undo>,
     /// The single-paper Trash / Restore in flight on the editor lane: (paper, moved to Trash).
     lifecycle_toast: Option<(PaperId, bool)>,
-    /// The Trash / Restore bulk run in flight: its lane, ticket, papers and direction.
-    bulk_undo: Option<(Lane, u64, Vec<PaperId>, bool)>,
+    /// #109 the drag in progress and the drop target under the pointer.
+    dnd: dnd_ui::DndState,
     /// #106 tabs, history, Recents, Favorites, panes and the saved window session.
     shell: shell_ui::ShellState,
     /// #107 the content region (list, tree, PDF) that last had focus: the Action Context's
@@ -337,6 +341,13 @@ enum Undo {
     Draft(Box<crate::drafts::Draft>),
     /// #89 keep the discarded new-paper form's values again.
     NewDraft(Vec<String>),
+    /// #109 remove the memberships a filing run (a drop, Add to collection, Add #tag) added:
+    /// exactly the papers it changed, never one that had it before.
+    Filing {
+        op: crate::dnd::FilingOp,
+        name: String,
+        papers: Vec<PaperId>,
+    },
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -450,7 +461,7 @@ impl LibraryView {
             )),
             toasts: Default::default(),
             lifecycle_toast: None,
-            bulk_undo: None,
+            dnd: Default::default(),
             shell: shell_ui::ShellState::new(cx),
             action_focus: Default::default(),
             content_focus: None,
@@ -1447,6 +1458,18 @@ impl LibraryView {
             }
             Undo::Annotation => self.ann_undo(cx),
             undo @ (Undo::Draft(_) | Undo::NewDraft(_)) => self.undo_discard(undo, cx),
+            Undo::Filing { op, name, papers } => {
+                let steps = papers
+                    .iter()
+                    .map(|&p| crate::bulk::organization_step(op.request(p, false)))
+                    .collect();
+                self.run_bulk(
+                    Lane::Organization,
+                    crate::dnd::undo_verb(op, &name),
+                    steps,
+                    cx,
+                );
+            }
         }
     }
     /// Move `papers` to Trash (`to_trash`) or restore them, one request each; the toast
@@ -1466,11 +1489,15 @@ impl LibraryView {
             .iter()
             .map(|&id| crate::bulk::lifecycle_step(id, to_trash))
             .collect();
-        // Only a run this call actually started may carry Undo metadata: a refused request
-        // (another bulk run, a busy lane) must not overwrite the running one's (#88 review).
-        if let Some(ticket) = self.run_bulk(Lane::Editor, verb, steps, cx) {
-            self.bulk_undo = Some((Lane::Editor, ticket, papers, to_trash));
-        }
+        // The Undo goes with the run it belongs to (its lane and ticket): a refused request
+        // (another bulk run, a busy lane) never touches the running one's (#88 review).
+        self.run_bulk_undoable(
+            Lane::Editor,
+            verb,
+            steps,
+            Some(crate::bulk::RunUndo::Lifecycle { papers, to_trash }),
+            cx,
+        );
     }
 }
 /// Resolve the theme for this frame from the settings and the window appearance (#87).
@@ -1713,6 +1740,8 @@ impl Render for LibraryView {
         }
         // The palette is a sibling of the "Library" key context, so while it has focus no
         // workbench shortcut (⌘N/⌘S/⌘1, Tab, Esc…) fires behind it.
+        // #109 a drag of ours that ended without a drop (released where nothing takes it).
+        self.drag_settle(cx.has_active_drag(), cx);
         let body = self.shell_body(window, cx);
         let workbench = div()
             .size_full()
@@ -1720,6 +1749,16 @@ impl Render for LibraryView {
             .flex_col()
             .track_focus(&self.focus)
             .key_context("Library")
+            // #109 files from the operating system: Add Papers' review (targets of their own,
+            // like the Inspector's attach area, take them first).
+            .on_drag_move(
+                cx.listener(|this, e: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    this.files_hover(e, cx)
+                }),
+            )
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.drop_files(paths, window, cx)
+            }))
             .on_action(cx.listener(Self::new_paper))
             .on_action(cx.listener(Self::save))
             .on_action(cx.listener(Self::refresh))
@@ -1824,6 +1863,13 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &SplitOtherPane, w, cx| {
                 this.run_command(crate::commands::pdf_ids::SPLIT_OTHER_PANE, w, cx)
             }))
+            // #109 move the active tab.
+            .on_action(cx.listener(|this, _: &MoveTabLeft, w, cx| {
+                this.run_command(crate::commands::shell_ids::MOVE_TAB_LEFT, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveTabRight, w, cx| {
+                this.run_command(crate::commands::shell_ids::MOVE_TAB_RIGHT, w, cx)
+            }))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));
@@ -1836,6 +1882,7 @@ impl Render for LibraryView {
         self.add_sync_input(cx);
         let add_dialog = self.add_dialog_overlay(cx);
         let smart_dialog = self.smart_dialog_overlay(cx);
+        let files_banner = self.files_banner();
         div()
             .size_full()
             .relative()
@@ -1843,7 +1890,14 @@ impl Render for LibraryView {
             .text_color(rgb(tok().text))
             .font_family(".SystemUIFont")
             .text_size(px(dims().font_body))
+            // #109 Esc cancels a drag of ours before anything else sees the key.
+            .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                if e.keystroke.key == "escape" && this.drag_escape(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .child(workbench)
+            .children(files_banner)
             .when(!self.toasts.is_empty(), |el| {
                 let on = cx.listener(|this, event: &ToastEvent, _, cx| this.toast_event(event, cx));
                 el.child(toast_stack(
@@ -1962,6 +2016,8 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::SplitView => KeyBinding::new(k, SplitView, c),
                 Bound::SplitSync => KeyBinding::new(k, SplitSync, c),
                 Bound::SplitOtherPane => KeyBinding::new(k, SplitOtherPane, c),
+                Bound::MoveTabLeft => KeyBinding::new(k, MoveTabLeft, c),
+                Bound::MoveTabRight => KeyBinding::new(k, MoveTabRight, c),
             }
         })
         .collect()
