@@ -273,6 +273,17 @@ pub fn object_exists(object: &ObjectRef, smart: &[SmartCollection]) -> Option<bo
     }
 }
 
+/// The smart collection's error box: why it lists nothing and what can be done about it
+/// (Edit Query only when the definition can be shown in the Search tab).
+pub fn error_text(reason: &str, editable: bool) -> String {
+    let next = if editable {
+        "Edit its query or delete it."
+    } else {
+        "Delete it and save a new search."
+    };
+    format!("This smart collection cannot list its papers: {reason}. {next}")
+}
+
 /// Whether tabs closed by a library change (`Workspace::forget`) need the "a deleted
 /// collection's tab was closed" notice: a smart collection's tab closes only after its own
 /// Delete, whose dialog and reply already say so, so its tabs alone need no second notice.
@@ -619,6 +630,13 @@ mod tests {
             menu_reason(DisabledReason::InTrash),
             DisabledReason::InTrash.text()
         );
+    }
+
+    #[test]
+    fn the_error_box_offers_only_what_is_available() {
+        assert!(error_text("x", true).ends_with("Edit its query or delete it."));
+        let text = error_text("saved with definition version 2", false);
+        assert!(text.contains("version 2") && text.ends_with("Delete it and save a new search."));
     }
 
     #[test]

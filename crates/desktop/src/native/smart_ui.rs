@@ -706,6 +706,7 @@ impl LibraryView {
             .filter(|f| f.id == id)
             .map(|f| f.text.clone());
         let error = found.error.clone().or(failure);
+        let editable = smart::edit(found, &self.organization).is_ok();
         let action = self.action_context();
         let action = ActionContext {
             smart: Some(id),
@@ -737,9 +738,27 @@ impl LibraryView {
                                     smart::summary(found, &self.organization)
                                 ))),
                         )
-                        .child(self.smart_button("smart-edit", "Edit query", cmd::EDIT_QUERY, &action, cx))
-                        .child(self.smart_button("smart-rename", "Rename", cmd::RENAME, &action, cx))
-                        .child(self.smart_button("smart-delete", "Delete", cmd::DELETE, &action, cx)),
+                        .child(self.smart_button(
+                            "smart-edit",
+                            "Edit query",
+                            cmd::EDIT_QUERY,
+                            &action,
+                            cx,
+                        ))
+                        .child(self.smart_button(
+                            "smart-rename",
+                            "Rename",
+                            cmd::RENAME,
+                            &action,
+                            cx,
+                        ))
+                        .child(self.smart_button(
+                            "smart-delete",
+                            "Delete",
+                            cmd::DELETE,
+                            &action,
+                            cx,
+                        )),
                 )
                 .child(hint(
                     "Papers appear here when they match the query; it cannot be added to by hand.",
@@ -753,9 +772,7 @@ impl LibraryView {
                             .rounded(px(RADIUS.md))
                             .bg(rgb(tok().danger_soft))
                             .text_color(rgb(tok().danger))
-                            .child(format!(
-                                "This smart collection cannot list its papers: {error}. Edit its query or delete it."
-                            )),
+                            .child(smart::error_text(&error, editable)),
                     )
                 }),
         )
