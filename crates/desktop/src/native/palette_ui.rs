@@ -17,6 +17,12 @@ pub(super) const CONNECTED: &[&str] = &[
     pdf::PAGE_FORWARD,
     pdf::TOGGLE_OUTLINE,
     pdf::FOCUS_MODE,
+    pdf::SPLIT,
+    pdf::SPLIT_SAME,
+    pdf::SPLIT_SYNC,
+    pdf::SPLIT_OTHER_PANE,
+    pdf::SPLIT_SWAP,
+    pdf::SPLIT_CLOSE,
     pdf::FIRST_PAGE,
     pdf::LAST_PAGE,
     pdf::FIND,
@@ -603,6 +609,12 @@ impl LibraryView {
             }
             pdf::TOGGLE_OUTLINE => self.toggle_outline(cx),
             pdf::FOCUS_MODE => self.toggle_focus_mode(window, cx),
+            // #95 Split View.
+            pdf::SPLIT | pdf::SPLIT_SAME => self.open_split(id == pdf::SPLIT_SAME, cx),
+            pdf::SPLIT_SYNC => self.toggle_split_sync(cx),
+            pdf::SPLIT_OTHER_PANE => self.focus_other_pane(window, cx),
+            pdf::SPLIT_SWAP => self.swap_split_sides(cx),
+            pdf::SPLIT_CLOSE => self.close_split(window, cx),
             pdf::ADD_NOTE => {
                 if !self.show_pdf_tab(cx) {
                     return;

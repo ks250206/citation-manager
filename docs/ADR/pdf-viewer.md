@@ -33,7 +33,12 @@ Status: accepted for #17. Builds on #11 (PDFium worker), #15 (Details › PDF sl
   budget. Render zoom is bucketed to 0.05 so tiny layout changes reuse bitmaps. Only the
   visible/prefetch working set refreshes recency; building the page column reads cached
   bitmaps without reordering (`peek`), so offscreen pages are evicted before visible ones.
-  (#30 lowered the budget to 64 MiB.)
+  (#30 lowered the budget to 64 MiB.) #95 (M6-12): the key also carries the user's quarter turns
+  (`RenderKey::turns`, the bitmap is rotated client-side), and the cache belongs to the window,
+  not to a viewer: the two sides of a Split View share it and its budget, a page one side
+  rendered is drawn by the other, and pages leave it only when no shown side uses their document
+  (or that rotation) any more (`RenderCache::retain`). Render serials are window-wide, so a reply
+  goes back to the side that asked ([application-shell §23](application-shell.md#23-m6-1295split-view)).
 - #85 page memory: the bitmap arrives as a raw binary IPC payload (no base64) and becomes the
   GPU image in place (no copy without a user rotation). A page is drawn by a canvas that calls
   `paint_image` and then flags the page as uploaded; from the next message-pump tick

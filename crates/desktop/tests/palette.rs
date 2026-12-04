@@ -56,8 +56,8 @@ fn ranking_puts_recent_first_for_empty_query_and_reports_availability() {
         copy.availability,
         Availability::Disabled(DisabledReason::SelectionRequired)
     );
-    // #21 and #26 connected the earlier deferred placeholders. #107 registers Split View
-    // (M6-12, #95) for the PDF toolbar: the only deferred entry, shown disabled with why.
+    // #21 and #26 connected the earlier deferred placeholders; #95 (M6-12) connected Split
+    // View, the one #107 registered for the PDF toolbar. No entry is deferred now.
     let deferred: Vec<_> = entries
         .iter()
         .filter(|e| {
@@ -68,7 +68,7 @@ fn ranking_puts_recent_first_for_empty_query_and_reports_availability() {
         })
         .map(|e| e.id)
         .collect();
-    assert_eq!(deferred, ["pdf.split"]);
+    assert_eq!(deferred, Vec::<&str>::new());
     let highlight = entries
         .iter()
         .find(|e| e.id == "pdf.highlight_selection")

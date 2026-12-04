@@ -5,7 +5,7 @@
 //! double-click) goes through `open_pdf`, so every path reuses the tab of that attachment and
 //! records the jump in that tab's page history. Rules: `crate::shell::pdf`; ADR §22.
 use super::*;
-use crate::shell::{ObjectRef, OpenMode, PdfRef, TabId, pdf::FocusMode};
+use crate::shell::{ObjectRef, OpenMode, PdfRef, TabId, pdf::FocusMode, split::Side};
 
 /// Width of the outline beside the pages (wireframe `pdf-dark.svg`).
 const OUTLINE_WIDTH: f32 = 200.;
@@ -29,6 +29,14 @@ pub(super) struct PdfWorkspace {
     /// A PDF was opened: the pages take the keyboard on the next frame (opening can happen
     /// outside a window update, e.g. when a paper's attachments arrive).
     pub(super) focus_viewer: bool,
+    /// #95 scroll sync between the two panes of the split shown (positions of the last frame).
+    pub(super) sync: crate::shell::split::ScrollSync,
+    /// #95 PDF attachments of each paper as last listed this session (the form's paper, and
+    /// the papers of Split View panes): a pane whose attachment is not listed any more shows
+    /// "no longer attached", whichever pane has the form.
+    pub(super) attached: HashMap<PaperId, Vec<AttachmentId>>,
+    /// #95 papers whose annotations were asked for to draw an unfocused split pane.
+    pub(super) notes_requested: std::collections::HashSet<PaperId>,
 }
 
 impl Default for PdfWorkspace {
@@ -41,26 +49,49 @@ impl Default for PdfWorkspace {
             pending_open: None,
             names: HashMap::new(),
             focus_viewer: false,
+            sync: Default::default(),
+            attached: HashMap::new(),
+            notes_requested: std::collections::HashSet::new(),
         }
     }
 }
 
 impl LibraryView {
-    /// The active tab, when it is a PDF tab shown without a route over it.
-    pub(super) fn active_pdf(&self) -> Option<(TabId, PdfRef)> {
+    /// The focused pane of the active tab shown without a route over it: a PDF tab's only
+    /// pane, or (#95) a Split View's focused side. Everything that acts on "the open PDF"
+    /// (commands, find, annotations, jumps, the sidebar) acts on this pane only.
+    pub(super) fn active_pane(&self) -> Option<(TabId, Side, PdfRef)> {
         if self.shell.route.is_some() {
             return None;
         }
         let tab = self.shell.workspace.active();
-        match &tab.object {
-            ObjectRef::Pdf(pdf) => Some((tab.id, *pdf)),
+        tab.focused_pane().map(|(side, pdf)| (tab.id, side, pdf))
+    }
+    /// The active tab's focused PDF (see `active_pane`), without the side.
+    pub(super) fn active_pdf(&self) -> Option<(TabId, PdfRef)> {
+        self.active_pane().map(|(tab, _, pdf)| (tab, pdf))
+    }
+    /// #95 the active tab is a Split View shown without a route over it.
+    pub(super) fn active_split(&self) -> Option<(TabId, PdfRef, PdfRef)> {
+        if self.shell.route.is_some() {
+            return None;
+        }
+        let tab = self.shell.workspace.active();
+        match tab.object {
+            ObjectRef::Split { left, right } => Some((tab.id, left, right)),
             _ => None,
         }
     }
-    /// The viewer is drawing the active PDF tab (what "a PDF is open" means for commands).
+    /// The viewer is drawing the active PDF tab's focused pane (what "a PDF is open" means
+    /// for commands).
     pub(super) fn pdf_shown(&self) -> bool {
-        match (self.active_pdf(), &self.viewer) {
-            (Some((tab, pdf)), Some(v)) => v.tab_id() == tab && v.attachment_id() == pdf.attachment,
+        match (self.active_pane(), &self.viewer) {
+            (Some((tab, side, pdf)), Some(v)) => v.is_pane(
+                tab,
+                side,
+                pdf.attachment,
+                self.shell.workspace.active().pane_epoch(),
+            ),
             _ => false,
         }
     }
@@ -88,11 +119,13 @@ impl LibraryView {
     /// PR #121 review: a page jump for the active PDF tab showing `attachment` (nothing when
     /// another tab or document is shown); it belongs to that tab only.
     pub(super) fn request_jump(&mut self, attachment: AttachmentId, page: u32) {
+        // #95 the focused pane's (a Split View's other pane never takes it).
         self.pending_jump = self
-            .active_pdf()
-            .filter(|(_, pdf)| pdf.attachment == attachment)
-            .map(|(tab, _)| crate::shell::pdf::PendingJump {
+            .active_pane()
+            .filter(|(_, _, pdf)| pdf.attachment == attachment)
+            .map(|(tab, side, _)| crate::shell::pdf::PendingJump {
                 tab,
+                side,
                 attachment,
                 page,
             });
@@ -112,7 +145,19 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) {
         self.remember_names();
-        self.shell_open(ObjectRef::Pdf(pdf), mode, cx);
+        // #95 a Split View that shows this PDF keeps it: the pane showing it (the focused one
+        // first) takes the keyboard and the jump, instead of a separate PDF tab.
+        let pane = self.active_split().and_then(|(tab, left, right)| {
+            self.shell
+                .workspace
+                .tab(tab)
+                .and_then(|t| t.split_view())
+                .and_then(|view| view.side_showing(left, right, pdf))
+        });
+        match pane {
+            Some(side) if mode != OpenMode::NewTab => self.focus_split_side(side, cx),
+            _ => self.shell_open(ObjectRef::Pdf(pdf), mode, cx),
+        }
         if self.active_pdf().is_some_and(|(_, p)| p == pdf) {
             if let Some(page) = page {
                 self.request_jump(pdf.attachment, page);
@@ -187,6 +232,12 @@ impl LibraryView {
     pub(super) fn pdf_attachments_loaded(&mut self, cx: &mut Context<Self>) {
         for (a, _) in &self.host.attachments {
             self.shell.pdf.names.insert(a.id, a.original_name.clone());
+        }
+        if let Some(paper) = self.host.paper
+            && !self.busy(Lane::Attachments)
+        {
+            let ids = self.host.attachments.iter().map(|(a, _)| a.id).collect();
+            self.shell.pdf.attached.insert(paper, ids);
         }
         if let Some((_, pdf)) = self.active_pdf()
             && self.host.paper == Some(pdf.paper)
@@ -277,38 +328,54 @@ impl LibraryView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // The attachment was removed while the tab was open (its paper's list says so).
-        let detached = self.host.paper == Some(pdf.paper)
-            && !self.busy(Lane::Attachments)
-            && !self
-                .host
-                .attachments
-                .iter()
-                .any(|(a, _)| a.id == pdf.attachment);
-        if detached {
-            return div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .child(
-                    empty_state(
-                        "pdf-detached",
-                        Icon::FileText,
-                        "This PDF is no longer attached to the paper.",
-                    )
-                    .hint("The paper and its other attachments are unaffected.")
-                    .build(),
-                )
-                .child(
-                    button("pdf-detached-paper", "Open paper", true).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.shell_open(ObjectRef::Paper(pdf.paper), OpenMode::Reuse, cx)
-                        },
-                    )),
-                )
-                .into_any_element();
+        if self.pane_detached(pdf) {
+            return self.detached_pane(pdf, cx);
         }
         self.viewer_panel(window, cx)
+    }
+    /// #95 whether `pdf` is no longer one of its paper's attachments: from the form's list
+    /// when that paper is the one loaded, else from the list last read for it this session.
+    /// Unknown (never listed) is not "detached".
+    pub(super) fn pane_detached(&self, pdf: PdfRef) -> bool {
+        if self.host.paper == Some(pdf.paper) {
+            // Still loading: unknown until the list arrives (never a stale "detached").
+            return !self.busy(Lane::Attachments)
+                && !self
+                    .host
+                    .attachments
+                    .iter()
+                    .any(|(a, _)| a.id == pdf.attachment);
+        }
+        self.shell
+            .pdf
+            .attached
+            .get(&pdf.paper)
+            .is_some_and(|ids| !ids.contains(&pdf.attachment))
+    }
+    /// "This PDF is no longer attached" with the way to its paper (a PDF tab, or one pane).
+    pub(super) fn detached_pane(&self, pdf: PdfRef, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(
+                empty_state(
+                    "pdf-detached",
+                    Icon::FileText,
+                    "This PDF is no longer attached to the paper.",
+                )
+                .hint("The paper and its other attachments are unaffected.")
+                .build(),
+            )
+            .child(
+                button("pdf-detached-paper", "Open paper", true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.shell_open(ObjectRef::Paper(pdf.paper), OpenMode::Reuse, cx)
+                    },
+                )),
+            )
+            .into_any_element()
     }
 
     /// The outline beside the pages: one row per bookmark, indented by depth; the current

@@ -87,7 +87,7 @@ Settings はグローバルナビゲーションの最下部から開き、メ�
 | 検索結果 | `Search(Scope)` | ヘッダーの検索ボックスで ↩ | ⌘F（現在のスコープ）、⇧⌘F（全ライブラリ） | Reuse（同じスコープの Search タブを再利用） |
 | PDF | `Pdf(PdfRef)` | 行のダブルクリック、Inspector の Open PDF、検索ヒット | ↩（PDF があれば PDF、なければ Paper）、`paper://` リンク | Reuse |
 | ノート | `Note { paper, annotation }` | 注釈サイドバー / Inspector の Notes | Palette「Open Note」 | Reuse |
-| Split View | `Split { left, right }` | PDF ツールバーの Split、タブを左右へドロップ（M6-19） | Palette「Split with…」 | Reuse |
+| Split View | `Split { left, right }` | PDF ツールバーの Split、PDF タブのメニュー「Split View with Current PDF」、タブを左右へドロップ（M6-19） | ⌘\、Palette「Split View」「Split View: This PDF Twice」（M6-12、§23） | Reuse |
 | 設定 | `Settings` | ナビゲーションの Settings | ⌘, | Reuse |
 
 - 文献を 1 回クリックすると選択だけが変わり、Inspector が追従する。タブは開かない（Zotero と同じ）。
@@ -429,7 +429,8 @@ GPUI 実装は `crates/desktop/src/native/shell_ui.rs`、保存形式は `cm_des
   ツールバーへ行ってもツリーの操作にならない）。
 - **選択に応じた操作:** 未選択 Add / Import、1 件 Open / Cite / Edit、複数 Tag / Export、コレクション
   Rename / New subcollection、PDF Annotate / Split / Find、テキスト選択 Highlight / Add note / Copy。
-  Split（M6-12 #95）は deferred として登録し、理由付きで無効表示する（実行経路はない）。
+  Split（M6-12 #95）は deferred として登録し、理由付きで無効表示する（実行経路はない）。M6-12 が `pdf.split`
+  として接続した（§23）。
 - **対象の取り込み:** `invoke` が実行時点の対象 ID（文献の集合・コレクション・PDF・テキスト範囲）を
   `Invocation` に取り込み、メニュー・ツールバーはそれを保持する。実行直前に `verify` で再確認し、対象を現在の
   選択で置き換えない。開いている文献のフォームや PDF・テキスト選択に作用する操作は、それが変わっていれば
@@ -831,8 +832,117 @@ GPUI 側は `native/pdf_tab_ui.rs`（PDF タブ・目次・注釈サイドバー
   足して持たせ、`TabView::for_object` でその kind のタブにだけ残す。ツールバー操作は M6-17 の Command Registry に
   コマンドを登録し、`Group` を足して ⑥ とフローティングツールバーに出す。Literature Matrix / Figure Board /
   Citation Graph / AI 連携そのものは作っていない。
-- **Split View（M6-12）との契約:** `ObjectRef::Split` と復元規則（§6.1）は変えていない。Split は左右それぞれに
+- **Split View（M6-12）との契約:** （M6-12 が §23 のとおり実装した。）`ObjectRef::Split` と復元規則（§6.1）は変えていない。Split は左右それぞれに
   `PdfView` を持つ想定で、M6-12 が `TabView` に追加する。今のビューアは 1 本だけ描くので、Split は 2 つ目の
   ビューアを持つ必要がある（`renders` の規則は「表示されている面だけ」に広げる）。
 - **範囲外:** Split View の中身（M6-12）、タブのドラッグでの並べ替え（M6-19）、タブストリップがアクティブな
   タブまで自動でスクロールすること（溢れたタブは横スクロールで探す。M6-16 のまま）、M7 機能。
+
+## 23. M6-12（#95）Split View
+
+2 つの PDF（2 本の論文、または 1 本の論文の 2 か所）を 1 つのタブ（`ObjectRef::Split { left, right }`）に左右に
+並べる。純粋なロジック（各側の表示状態、フォーカスされた側、スクロール同期、組む相手、開いた PDF が入る側、
+M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desktop/tests/split_view.rs`）、GPUI 側は
+`native/split_ui.rs`（Split タブ・バー・各側の枠）と `native/pdf_viewer_ui.rs`（2 つのビューア、共有キャッシュ）。
+コマンドとキーは [desktop-commands-keymap の #95](desktop-commands-keymap.md#95-split-view)。
+ワイヤーフレームは [split-view.svg](../design/shell/split-view.svg)。
+
+- **開き方:** PDF タブで ⌘\（`pdf.split`、PDF ツールバー⑥の Split、Palette「Split View」）。左はそのタブの PDF、
+  右は直前に表示していた別の PDF タブの PDF（アプリ全体の履歴を新しい順にたどり、まだ開いているもの。履歴に
+  なければ隣の PDF タブ。`split::partner`）。別の PDF タブがなければ同じ PDF を左右に出す。同じ PDF を 2 か所で
+  比べたいときは Palette「Split View: This PDF Twice」（`pdf.split_same`）。相手を明示するには、別の PDF タブの
+  タブメニュー「Split View with Current PDF」（アクティブな PDF が左、そのタブが右）。どの場合も各側はその元の
+  タブのページ・ズーム・回転・ページ履歴から始まり（`Workspace::open_split`）、元のタブはそのまま残る。同じ組
+  （左右の順序込み）の Split タブが開いていればそれを再利用し、その時点の表示を保つ（§6.2 の Reuse）。上限 32 タブ
+  のときは開かずに知らせる。Split タブは複製できる（§6.1）。
+- **表示状態（§4 の表の「タブの表示状態」）:** `TabView::split: SplitView { left: PdfView, right: PdfView, sync,
+  focus }`。各側は PDF タブと同じ `PdfView`（ページ・ズーム・回転・ページ履歴、範囲の切り詰めも同じ）。
+  数値と ID だけで、既定値（両側 1 ページ目・幅合わせ・同期オフ・左にフォーカス）なら書かない。複製・閉じる /
+  再度開く・再起動で左右とも戻り、別の種類のタブへは付かない（`TabView::for_object`）。`SavedTab::view` の
+  追加フィールドなので Split を持たないセッションは #95 より前のアプリでも読め、持つセッションを古いアプリが
+  読むと `deny_unknown_fields` で既定の窓に戻る（§6.5 で許容した扱い）。
+- **フォーカスされた側:** Split タブでは片側が「キーボードを持つ側」（`SplitView::focus`）。キーボード、
+  PDF 内検索バー、注釈バー（色・Highlight・Note・Undo / Redo）、選択時のフローティングツールバー、注釈
+  サイドバー⑧、Action Context（§16）と PDF コマンド（Find、Zoom、Rotate、Page Back など）はすべてこの側に
+  作用する。フォームが読み込む文献もこの側の文献（`Tab::focus_object`、`loads::form_paper` に渡す）なので、
+  注釈の作成・変更・削除と Undo / Redo は、この側の文献がフォームに読み込まれてからだけ、その文献にだけ入る
+  （§22 の `pdf_action_paper` / `pdf_tab_writable` をそのまま使う）。もう片側をクリック（どこでも）すると、
+  そのクリックの処理より前にその側へフォーカスが移る（capture フェーズ）。⌥⌘O（`pdf.split_other_pane`）、
+  Split バーの Other side、Tab でもう片側のページ欄やページへ移ったときも同じ。左右で文献が違えば移った側の
+  文献を読み込み、その間は書き込み系が無効になる（PDF タブで文献を読み込み中のときと同じ）。左右が同じ文献
+  なら読み込みはない。フォーカスは保存する（再起動後も同じ側）。
+- **各側で独立するもの:** ページ・ズーム・回転・ページ履歴（⌥← / ⌥→ とツールバーの ← / →）、テキスト選択、
+  PDF 内検索。検索はその側（タブと側の組）に属し、もう片側へフォーカスが移るとその側のビューアに一時保管
+  （`ParkedFind`: 検索語、バーの開閉、現在の一致のページ）される。保管中も一致箇所は自分の描画済みのページに
+  印を付け、フォーカスが戻ると同じ検索語で検索し直して、カーソルはそのページから続ける（最初の一致へは
+  飛ばない）。注釈はフォーカスされた側ではフォームの一覧（§22 と同じ状態）、もう片側では同じ文献なら同じ一覧、
+  別の文献ならその文献の最後に読んだ一覧（フォーカスが離れるときに写し、なければ一度だけ読む）を描く。
+  もう片側で注釈を選んだり書いたりすることはない（クリックすればまずその側へフォーカスが移る）。
+- **2 つのビューアと共有キャッシュ（#85 / M6-2 の予算）:** フォーカスされた側のビューアは従来どおり
+  `LibraryView::viewer`、もう片側は `split_peer`（それぞれのフォーカスハンドルとページ欄を持ち、フォーカスが
+  移ると入れ替わる。作り直さない）。ページ画像はウィンドウに 1 つの `page_cache`（`RenderCache`、予算は
+  PDF 1 本分の 64 MB / 48 枚のまま）に入り、両側で共有する。キーは添付・ページ・描画倍率に回転を加えた
+  `RenderKey { turns }`（回転はクライアント側で行うため、回転の違う 2 側は別の画像）。同じ文書・倍率・回転の
+  ページはもう片側の画像をそのまま描き、もう片側が要求中のページは二重に要求しない。描画の返事は窓全体で
+  一意な serial で要求した側にだけ戻し、ページの寸法・文字・ラベル・ページ数・文書エラーは同じ文書を表示する
+  両側に配る。キャッシュから外すのは、残ったどの側も表示していない文書（`RenderCache::retain`）と、回転を
+  変えた側の古い回転のうちもう片側が使っていないもの。描画するのは表示中のタブの側だけ
+  （`pdf::rendering_panes`。ルートで覆われている間や非アクティブな Split タブは状態だけ）。予算を 2 倍にしない
+  理由: 各側は幅が半分なので同じページの画像は約 1/4 の画素で、2 側の表示ページと前後 1 ページずつが
+  1 本分の予算に収まる。計測は [ISSUE_95](../validation/ISSUE_95.md)。
+- **スクロール同期（`pdf.split_sync`、⌥⌘S、Split バーの Sync scrolling）:** 既定はオフで、Split タブごとに
+  保存する。位置は「先頭に見えているページの番号 + そのページを過ぎた割合」（`pdf_viewer::page_position`）で、
+  ズームやページの大きさが違っても 1 ページ動けば相手も 1 ページ動く。相対同期で、オンにした時点の左右の
+  ずれ（例: 3 ページ目と 7 ページ目）を保つ。毎フレーム、片側だけが動いたときにもう片側を同じページ数だけ
+  動かす（`ScrollSync::follow`。両側が同時に動いたとき、相手がまだレイアウトされていない・保存ページの適用待ち
+  のとき、前のフレームでレイアウト前だった側は動かさない）。同期で動かした側の次のフレームの位置は「自分の
+  移動」として扱わないので、文書の末尾で切り詰められても先導側を引き戻さない。ページ欄・目次以外のジャンプ
+  （検索ヒットなど）でも相手は同じだけ動く。
+- **非同期の返事と保留中の作業（PR #121 の教訓）:** ページジャンプ（`PendingJump`）と PDF 内検索はタブと側の
+  組に属し、同じ添付を表示するもう片側は取らない。その側が描画前に離れたら、その側の保存表示へ入れる。
+  描画の返事は要求した側の serial と一致したときだけ使う。開いた側でのマウス移動・ボタンを離す処理は、その
+  要素の側がフォーカスされているときだけ働く（もう片側の「外で離した」処理がフォーカス側のドラッグを
+  終わらせない）。フォーカスの切替は添付一覧待ちの「Open PDF」を捨て、読み込み中の別の文献の返事が新しい側の
+  フォームを置き換えないよう `PaperLoads::navigated` を呼ぶ。
+- **PDF を開く導線（§22）:** 検索ヒット・注釈カード・`paper://` リンク・サイドバーなどの `open_pdf` は、
+  アクティブな Split タブのどちらかの側がその PDF（文献と添付の両方が一致）を表示していれば、その側（フォーカス
+  側を優先）へフォーカスを移してそこでジャンプし、別の PDF タブを開かない（`SplitView::side_showing`）。
+  そうでなければ従来どおりその添付の PDF タブ。
+- **添付が消えた・文献の読み込み中:** 復元時に片側の添付がなければ、そのタブは残った側の PDF タブになり、
+  その側のページ・ズーム・回転・ページ履歴を引き継ぐ（`TabView::for_replacement`、§6.5。両側ともなければ閉じる）。
+  起動中に削除された場合（`Workspace::forget`）も同じで、`forget` も Split を左右の PDF の有無で判定するように
+  した。置き換え先は常にその Split 自身の `PdfRef` で、別の文献へ付け替えることはない。起動中に片側の添付が
+  文献の添付一覧から消えた場合は、その側だけ「This PDF is no longer attached to the paper.」と Open paper を出す
+  （フォームの文献ならその一覧、そうでなければその起動中に最後に読んだその文献の一覧で判定。Split を開くとき
+  に右側の文献の一覧を一度読む。読んでいなければ判定しない）。ファイルが壊れた・読めない場合はその側だけ
+  ビューアの文書エラー。復元時の通知は「n Split View(s) lost a PDF that is no longer attached and show the other
+  PDF」。
+- **Split バーと各側の枠:** Split タブの上に「Split View」バー（Sync scrolling、Swap sides、Close split、
+  Other side、Focus mode、注釈サイドバー）を出し、各側の上にファイル名と論文名、Left / Right を出す。
+  フォーカスされた側は枠の上辺をアクセント色にして名前を強調する。各側のツールバーは半分の幅に 1 行で
+  収まるよう、ページ送り・ページ欄・ズーム・幅合わせ・ページ履歴だけにした（Fit page と回転は Palette、
+  目次は出さない — `pdf.toggle_outline` は Split では「The outline is not shown in Split View」で無効）。
+  Swap sides（`pdf.split_swap`）は左右の PDF を各自の表示ごと入れ替え、キーボードは同じ PDF に残す。
+  Close split（`pdf.split_close`）はそのタブをフォーカス側の PDF タブ（その表示のまま）にする。Back で Split に
+  戻れる（アプリ全体の履歴に残る）。Focus mode（§22）は Split タブでも同じく働く。
+- **各側の表示の付け替え（PR #122 のレビュー）:** Swap sides・Close split・側への PDF の差し込み（M6-19 の
+  フック）・削除後の置き換え・Navigate は、タブの各側に属する保存表示そのものを付け替える。左右が同じ添付だと
+  （タブ・側・添付）の組は変わらないので、`Tab::pane_epoch`（保存しない世代番号）をこれらの操作だけで進め、
+  ビューアは作られたときの世代を持つ。世代の違うビューアはその枠に使い回さず、その表示をタブへ書き戻さず
+  （`viewer_current`）、その側の保留ジャンプと検索も捨てて、新しい保存表示から作り直す。自分の表示の保存
+  （`set_view` / `update_split`）とフォーカスの移動では世代は変わらない。フォーカスの移動は毎回、離れる側の
+  ために要求した文献の読み込み（`PaperLoads::navigated`）と、添付一覧待ちのヒット・リンクの続き
+  （`find_search.open`）を無効にしてから、新しい側に読み込みが要るかを決める。フォーカスされた側の変更は、
+  側の切替（`focus_split_side`）でも、Split の識別子が変わらない操作（同じ PDF を「Show in Right Side」で
+  入れ直す、Swap sides）でも、すべて一つの `reconcile_focused_paper` で終わる。`shell_go` はタブ・対象に加えて
+  フォーカスされた側（`Tab::shown_key`）の変化でも `enter_active` を呼ぶ。
+- **M6-19（#109）への接続点:** `Workspace::set_split_side(tab, side, pdf, view)`（純粋。指定した側をその PDF と
+  表示に置き換え、もう片側は保ち、その側にフォーカス。Split 以外は `TabError::NotSplit`）と、それを呼ぶ
+  `LibraryView::place_in_split(source_tab, side)`（`source_tab` が PDF タブのときだけ、その位置の表示で入れる）。
+  M6-19 はタブを Split の左右の側へドロップしたときにこれを呼べばよい。今はタブメニューの「Show in Left / Right
+  Side of Split View」（Split タブを表示中に別の PDF タブのメニュー）がこの経路を使う。ドラッグ自体は作っていない。
+- **ワイヤーフレームとの違い:** 注釈サイドバーは非表示から始めず、PDF タブ（§22）と同じく Inspector の開閉
+  状態に従う（⌥⌘B で隠せる。種類ごとのペイン状態を増やさないため）。左右の幅は半分ずつで、境界のドラッグでの
+  変更は作っていない。
+- **範囲外:** タブのドラッグ & ドロップ（M6-19）、左右の幅の変更、3 つ以上の分割、Note や Paper を並べる Split
+  （識別子は PDF の組だけ、§6.1）、Split ごとの目次、M7 機能。

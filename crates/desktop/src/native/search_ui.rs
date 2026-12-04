@@ -165,8 +165,9 @@ pub(super) struct FindState {
     /// Bumped when a find starts, is closed or its attachment goes away; replies from an
     /// older chain are dropped so two chains never merge their pages.
     pub generation: u64,
-    /// PR #121 review: the PDF tab the find was started in (duplicates do not share it).
-    pub tab: Option<crate::shell::TabId>,
+    /// PR #121 review: the PDF tab the find was started in (duplicates do not share it);
+    /// #95 and its pane (the two panes of a Split View do not share it either).
+    pub pane: Option<(crate::shell::TabId, crate::shell::split::Side)>,
 }
 impl FindState {
     pub fn new(cx: &mut Context<LibraryView>) -> Self {
@@ -175,7 +176,7 @@ impl FindState {
             open: false,
             query: String::new(),
             attachment: None,
-            tab: None,
+            pane: None,
             pages: vec![],
             current: 0,
             status: String::new(),
@@ -525,11 +526,12 @@ impl LibraryView {
         self.find.anchor = anchor;
         self.find.query = query.trim().to_owned();
         self.find.attachment = Some(attachment);
-        // PR #121 review: the find (and its jumps) belongs to the tab it was started in.
-        self.find.tab = self
-            .active_pdf()
-            .filter(|(_, pdf)| pdf.attachment == attachment)
-            .map(|(tab, _)| tab);
+        // PR #121 review: the find (and its jumps) belongs to the tab it was started in, #95
+        // and to its pane.
+        self.find.pane = self
+            .active_pane()
+            .filter(|(_, _, pdf)| pdf.attachment == attachment)
+            .map(|(tab, side, _)| (tab, side));
         self.find.pages.clear();
         self.find.current = 0;
         self.find.loaded_only = false;
@@ -627,9 +629,11 @@ impl LibraryView {
                     }
                     if let Some((current, jump)) = find_start(&self.find.pages, self.find.anchor) {
                         self.find.current = current;
-                        // Only into the tab the find was started in (not a duplicate).
+                        // Only into the pane the find was started in (not a duplicate tab, not
+                        // the other pane of a split).
                         if let Some(page) = jump
-                            && self.active_pdf().map(|(tab, _)| tab) == self.find.tab
+                            && self.active_pane().map(|(tab, side, _)| (tab, side))
+                                == self.find.pane
                         {
                             self.request_jump(attachment, page);
                         }
@@ -649,9 +653,11 @@ impl LibraryView {
             return;
         };
         // #94 the matches belong to the PDF tab they were found in (PR #121 review: not to a
-        // duplicate tab on the same document).
-        if self.active_pdf().map(|(tab, p)| (tab, p.attachment))
-            != self.find.tab.map(|tab| (tab, attachment))
+        // duplicate tab on the same document), #95 and to its pane.
+        if self
+            .active_pane()
+            .map(|(tab, side, p)| (tab, side, p.attachment))
+            != self.find.pane.map(|(tab, side)| (tab, side, attachment))
         {
             return;
         }
@@ -678,7 +684,7 @@ impl LibraryView {
         self.find.current = 0;
         self.find.status.clear();
         self.find.attachment = None;
-        self.find.tab = None;
+        self.find.pane = None;
         self.find.loaded_only = false;
     }
     /// Where keyboard focus goes on the Library screen: the table, or the results list while

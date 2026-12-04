@@ -175,25 +175,22 @@ const TEST_DEFERRED: Command = Command {
 };
 
 #[test]
-fn former_placeholders_are_connected_providers_and_only_split_is_deferred() {
+fn former_placeholders_are_connected_providers_and_none_is_deferred() {
     let registry = CommandRegistry::m1();
     // #20 connected `pdf.save`; #21 connected the PDF selection/annotation and full-text
-    // placeholders; #26 connected `api.open_settings`. #107 (M6-17) registers Split View
-    // for the PDF toolbar before M6-12 (#95) implements it: the one deferred command.
+    // placeholders; #26 connected `api.open_settings`. #107 (M6-17) registered Split View for
+    // the PDF toolbar as the one deferred command; #95 (M6-12) connected it.
     let deferred: Vec<_> = deferred_commands().iter().map(|c| c.id).collect();
-    assert_eq!(deferred, ["pdf.split"]);
+    assert_eq!(deferred, Vec::<&str>::new());
     let in_registry: Vec<_> = registry
         .iter()
         .filter(|c| matches!(c.requirement, Requirement::Deferred { .. }))
         .map(|c| c.id)
         .collect();
-    assert_eq!(in_registry, ["pdf.split"]);
+    assert_eq!(in_registry, Vec::<&str>::new());
     assert_eq!(
-        registry.availability("pdf.split", &connected()),
-        Availability::Disabled(DisabledReason::Deferred {
-            issue: 95,
-            reason: "Split View arrives with M6-12"
-        })
+        registry.get("pdf.split").map(|c| c.requirement),
+        Some(Requirement::PdfSplit)
     );
     for id in [
         "pdf.save",
@@ -201,6 +198,7 @@ fn former_placeholders_are_connected_providers_and_only_split_is_deferred() {
         "pdf.show_annotations",
         "search.full_text",
         "api.open_settings",
+        "pdf.split",
     ] {
         let command = registry.get(id).expect(id);
         assert!(

@@ -44,6 +44,10 @@ pub(super) enum MenuAction {
     Pin(crate::shell::TabId, bool),
     Duplicate(crate::shell::TabId),
     Close(crate::shell::TabId),
+    /// #95 the active PDF tab beside this tab's PDF in a new Split View …
+    SplitWith(crate::shell::TabId),
+    /// … or this tab's PDF into one side of the split shown (M6-19's drop does the same).
+    PlaceInSplit(crate::shell::TabId, crate::shell::split::Side),
     /// #90 add a picked filter chip to the search (a picked tag again removes it).
     SearchChip(crate::search::unified::Chip),
     /// #90 open the editor of a typed chip (Year, Type, Author).
@@ -551,7 +555,9 @@ impl LibraryView {
             | MenuAction::Favorite(_)
             | MenuAction::Pin(..)
             | MenuAction::Duplicate(_)
-            | MenuAction::Close(_) => self.run_shell_menu_action(action, cx),
+            | MenuAction::Close(_)
+            | MenuAction::SplitWith(_)
+            | MenuAction::PlaceInSplit(..) => self.run_shell_menu_action(action, cx),
             MenuAction::SearchChip(chip) => self.add_search_chip(chip, cx),
             MenuAction::SearchEditChip(kind) => self.edit_search_chip(kind, window, cx),
             MenuAction::SearchRecall(spec) => self.recall_search(spec, cx),

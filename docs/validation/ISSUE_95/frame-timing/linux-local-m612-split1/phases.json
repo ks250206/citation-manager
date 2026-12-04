@@ -1,0 +1,157 @@
+{
+  "started_unix": 1796228445.2967684,
+  "phases": {
+    "startup": {
+      "start_unix": 1796228445.2967684,
+      "expect": null,
+      "end_unix": 1796228460.8152375
+    },
+    "list_wheel": {
+      "start_unix": 1796228460.9301302,
+      "expect": "list_scroll",
+      "end_unix": 1796228472.2738345
+    },
+    "list_keys": {
+      "start_unix": 1796228472.2738783,
+      "expect": "list_scroll",
+      "end_unix": 1796228485.0651648
+    },
+    "list_far_wheel": {
+      "start_unix": 1796228485.0652175,
+      "expect": "list_scroll",
+      "end_unix": 1796228493.3917375
+    },
+    "list_to_end": {
+      "start_unix": 1796228493.557004,
+      "expect": "list_scroll",
+      "end_unix": 1796228515.3816357
+    },
+    "list_compact": {
+      "start_unix": 1796228518.4149525,
+      "expect": "list_scroll",
+      "end_unix": 1796228527.3597775
+    },
+    "list_cards": {
+      "start_unix": 1796228529.1921103,
+      "expect": "list_scroll",
+      "end_unix": 1796228538.190711
+    },
+    "pdf_open": {
+      "start_unix": 1796228542.634777,
+      "expect": "pdf_first_page",
+      "input_unix": 1796228545.6932993,
+      "input_method": "return",
+      "first_page_seen": true,
+      "end_unix": 1796228547.2499166
+    },
+    "page_turn_forward": {
+      "start_unix": 1796228556.7453334,
+      "expect": "page_turn",
+      "end_unix": 1796228571.5824432
+    },
+    "page_turn_back": {
+      "start_unix": 1796228571.697365,
+      "expect": "page_turn",
+      "end_unix": 1796228586.5354953
+    },
+    "page_jump": {
+      "start_unix": 1796228586.5355396,
+      "expect": "page_turn",
+      "end_unix": 1796228604.044728
+    },
+    "pdf_wheel": {
+      "start_unix": 1796228605.1498454,
+      "expect": "pdf_scroll",
+      "end_unix": 1796228616.4895012
+    },
+    "pdf_keys": {
+      "start_unix": 1796228616.4895358,
+      "expect": "pdf_scroll",
+      "end_unix": 1796228624.5981722
+    },
+    "second_pdf_open": {
+      "start_unix": 1796228627.7136579,
+      "expect": "pdf_first_page",
+      "input_unix": 1796228630.1563654,
+      "input_method": "return",
+      "first_page_seen": true,
+      "end_unix": 1796228631.719999
+    },
+    "split_open": {
+      "start_unix": 1796228636.7206905,
+      "expect": "pdf_first_page",
+      "input_unix": 1796228636.7206957,
+      "first_page_seen": true,
+      "end_unix": 1796228638.8276963
+    },
+    "split_page_left": {
+      "start_unix": 1796228645.0469346,
+      "expect": "page_turn",
+      "end_unix": 1796228659.8796191
+    },
+    "split_page_right": {
+      "start_unix": 1796228660.9861095,
+      "expect": "page_turn",
+      "end_unix": 1796228675.8189723
+    },
+    "split_sync_wheel": {
+      "start_unix": 1796228680.7540703,
+      "expect": "pdf_scroll",
+      "end_unix": 1796228692.0829003
+    },
+    "idle": {
+      "start_unix": 1796228695.1980724,
+      "expect": null,
+      "end_unix": 1796228700.1982882
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)"
+  ],
+  "exit_code": 0,
+  "driver": "xdotool",
+  "rss": {
+    "list_idle": {
+      "t_unix": 1796228542.6347249,
+      "gui_rss_mib": 162.828125,
+      "papersd_rss_mib": 17.5703125,
+      "total_rss_mib": 180.3984375
+    },
+    "one_pdf_tab": {
+      "t_unix": 1796228552.3668816,
+      "gui_rss_mib": 181.12890625,
+      "papersd_rss_mib": 29.03125,
+      "total_rss_mib": 210.16015625
+    },
+    "one_pdf_tab_paged": {
+      "t_unix": 1796228627.7136183,
+      "gui_rss_mib": 245.3984375,
+      "papersd_rss_mib": 29.53515625,
+      "total_rss_mib": 274.93359375
+    },
+    "two_pdf_tabs": {
+      "t_unix": 1796228636.7206414,
+      "gui_rss_mib": 221.23046875,
+      "papersd_rss_mib": 29.5390625,
+      "total_rss_mib": 250.76953125
+    },
+    "split_view": {
+      "t_unix": 1796228643.9430478,
+      "gui_rss_mib": 223.078125,
+      "papersd_rss_mib": 29.62109375,
+      "total_rss_mib": 252.69921875
+    },
+    "split_view_paged": {
+      "t_unix": 1796228678.9845912,
+      "gui_rss_mib": 232.28125,
+      "papersd_rss_mib": 29.62109375,
+      "total_rss_mib": 261.90234375
+    },
+    "split_view_synced": {
+      "t_unix": 1796228695.1980233,
+      "gui_rss_mib": 232.33984375,
+      "papersd_rss_mib": 29.62109375,
+      "total_rss_mib": 261.9609375
+    }
+  }
+}

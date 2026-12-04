@@ -227,18 +227,26 @@ impl PdfView {
 /// A page jump waiting for its PDF's pages (a hit, a link, an annotation, a find match,
 /// first / last page right after opening). It belongs to the tab that asked (PR #121 review):
 /// another tab on the same attachment — a duplicate — never takes it; if its own tab is left
-/// before the pages load, the jump goes into that tab's saved view instead.
+/// before the pages load, the jump goes into that tab's saved view instead. #95 within a
+/// Split View it belongs to one pane (`side`; a PDF tab's only pane is `Left`): both panes
+/// may show the same attachment, and only the pane that asked takes the jump.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingJump {
     pub tab: TabId,
+    pub side: super::split::Side,
     pub attachment: cm_protocol::domain::AttachmentId,
     pub page: u32,
 }
 
 impl PendingJump {
-    /// Whether the viewer of `tab` showing `attachment` takes this jump.
-    pub fn applies_to(&self, tab: TabId, attachment: cm_protocol::domain::AttachmentId) -> bool {
-        self.tab == tab && self.attachment == attachment
+    /// Whether the viewer of pane `side` of `tab` showing `attachment` takes this jump.
+    pub fn applies_to(
+        &self,
+        tab: TabId,
+        side: super::split::Side,
+        attachment: cm_protocol::domain::AttachmentId,
+    ) -> bool {
+        self.tab == tab && self.side == side && self.attachment == attachment
     }
 }
 
@@ -351,4 +359,17 @@ pub fn current_section(rows: &[OutlineRow], page: u32) -> Option<usize> {
 /// until a PDF tab is shown (ADR §6.5, #94).
 pub fn renders(tab: TabId, active: TabId, route_shown: bool) -> bool {
     tab == active && !route_shown
+}
+
+/// #95 the panes that draw (and render pages) now: the active tab's panes (a PDF tab's one
+/// pane, a Split View's two, the focused pane first) while no route covers it; nothing for
+/// any other tab. Both panes of a split share one render cache and its budget.
+pub fn rendering_panes(
+    active: &super::Tab,
+    route_shown: bool,
+) -> Vec<(super::split::Side, super::PdfRef)> {
+    if route_shown {
+        return vec![];
+    }
+    active.panes()
 }

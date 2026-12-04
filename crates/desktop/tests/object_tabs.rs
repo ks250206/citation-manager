@@ -10,6 +10,7 @@ use cm_desktop::shell::{
         current_section, move_page, renders, turn_target,
     },
     session::{SavedListView, UiSession, restore_text},
+    split::Side,
 };
 use cm_protocol::{
     domain::{AttachmentId, PaperId},
@@ -32,6 +33,7 @@ fn at_page(page: u32) -> TabView {
             page,
             ..Default::default()
         }),
+        ..Default::default()
     }
 }
 fn page_of(w: &Workspace, index: usize) -> Option<u32> {
@@ -133,6 +135,7 @@ fn closing_and_reopening_brings_the_page_back_and_navigating_away_drops_it() {
                 turns: 1,
                 history: PageHistory::default(),
             }),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -169,6 +172,7 @@ fn the_session_saves_pdf_views_as_numbers_and_restores_them_without_rendering() 
                 turns: 0,
                 history: history.clone(),
             }),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -298,11 +302,25 @@ fn the_page_history_is_per_tab_and_separate_from_the_app_history() {
     let mut view = PdfView::default();
     view.history.record(0, 9);
     view.page = 9;
-    w.set_view(a, TabView { pdf: Some(view) }).unwrap();
+    w.set_view(
+        a,
+        TabView {
+            pdf: Some(view),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let b = w.duplicate(a).unwrap();
     let mut other = w.tab(b).unwrap().view.pdf.clone().unwrap();
     other.history.record(9, 50);
-    w.set_view(b, TabView { pdf: Some(other) }).unwrap();
+    w.set_view(
+        b,
+        TabView {
+            pdf: Some(other),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     // The original's history did not get the duplicate's step.
     let original = w.tab(a).unwrap().view.pdf.clone().unwrap();
     assert_eq!(original.history.back_pages().collect::<Vec<_>>(), [0]);
@@ -482,6 +500,7 @@ fn the_fingerprint_finds_a_change_to_every_persisted_value_once() {
                     zoom: PdfZoom::Percent(125),
                     ..Default::default()
                 }),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -695,19 +714,27 @@ fn a_pending_jump_belongs_to_the_tab_that_asked_even_on_a_duplicate() {
     w.set_view(b, at_page(12)).unwrap();
     let jump = PendingJump {
         tab: a,
+        side: Side::Left,
         attachment: pdf(1, 1).attachment,
         page: 29,
     };
-    assert!(jump.applies_to(a, pdf(1, 1).attachment));
+    assert!(jump.applies_to(a, Side::Left, pdf(1, 1).attachment));
     assert!(
-        !jump.applies_to(b, pdf(1, 1).attachment),
+        !jump.applies_to(b, Side::Left, pdf(1, 1).attachment),
         "never the duplicate"
     );
-    assert!(!jump.applies_to(a, pdf(1, 2).attachment));
+    assert!(!jump.applies_to(a, Side::Left, pdf(1, 2).attachment));
     // Parked into A's view when A is not shown.
     let mut view = w.tab(a).unwrap().view.pdf.clone().unwrap();
     view.jump(jump.page);
-    w.set_view(a, TabView { pdf: Some(view) }).unwrap();
+    w.set_view(
+        a,
+        TabView {
+            pdf: Some(view),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let a_view = w.tab(a).unwrap().view.pdf.clone().unwrap();
     assert_eq!(a_view.page, 29);
     assert_eq!(a_view.history.back_pages().collect::<Vec<_>>(), [3]);

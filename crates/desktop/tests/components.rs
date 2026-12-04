@@ -163,7 +163,7 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     );
     // #94 (M6-11) adds the PDF tab's page history (⌥← / ⌥→ in the pages, ADR §6.4) and Focus
     // mode (⇧⌘↩), after the list forms.
-    let pdf_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 31..]
+    let pdf_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 31..before.len() + 34]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context, f.action))
         .collect();
@@ -180,6 +180,33 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     assert_eq!(
         shortcuts::fixed_keys(pdf::FOCUS_MODE),
         Some("Cmd+Shift+Enter")
+    );
+    // #95 (M6-12) adds Split View (⌘\), its scroll sync (⌥⌘S) and the other pane (⌥⌘O),
+    // window-wide, after the PDF tab's keys.
+    let split_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 34..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    let alt_split = |n: &str| {
+        if cfg!(target_os = "macos") {
+            format!("cmd-alt-{n}")
+        } else {
+            format!("ctrl-alt-{n}")
+        }
+    };
+    assert_eq!(
+        split_keys,
+        vec![
+            (primary("\\"), Some("Library"), Bound::SplitView),
+            (alt_split("s"), Some("Library"), Bound::SplitSync),
+            (alt_split("o"), Some("Library"), Bound::SplitOtherPane),
+        ]
+    );
+    assert_eq!(shortcuts::fixed_keys(pdf::SPLIT), Some("Cmd+\\"));
+    assert_eq!(shortcuts::fixed_keys(pdf::SPLIT_SYNC), Some("Cmd+Alt+s"));
+    assert_eq!(
+        shortcuts::fixed_keys(pdf::SPLIT_OTHER_PANE),
+        Some("Cmd+Alt+o")
     );
     // The app-wide history keeps ⌘[ / ⌘]; the page history never takes them.
     assert_eq!(shortcuts::fixed_keys(shell::BACK), Some("Cmd+["));

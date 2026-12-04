@@ -32,6 +32,7 @@ mod pdf_viewer_ui;
 mod search_ui;
 mod settings_ui;
 mod shell_ui;
+mod split_ui;
 pub(crate) mod text_input;
 mod unified_search_ui;
 use self::text_input::TextInput;
@@ -122,6 +123,9 @@ actions!(
         PdfPageBack,
         PdfPageForward,
         PdfFocusMode,
+        SplitView,
+        SplitSync,
+        SplitOtherPane,
     ]
 );
 enum Event {
@@ -252,7 +256,18 @@ struct LibraryView {
     palette_index: usize,
     palette_query: Entity<TextInput>,
     palette_scroll: ScrollHandle,
+    /// The viewer of the active tab's focused pane (a PDF tab's, or #95 a Split View's
+    /// focused side).
     viewer: Option<pdf_viewer_ui::Viewer>,
+    /// #95 the viewer of a Split View's other pane, with its own focus handle and page field
+    /// (they trade places with `viewer`'s when the focus moves to that pane).
+    split_peer: Option<pdf_viewer_ui::Viewer>,
+    peer_focus: FocusHandle,
+    peer_page_input: Entity<TextInput>,
+    /// #95 the page images of every shown pane (one budget, `pdf_viewer::CACHE_BUDGET_BYTES`,
+    /// shared by both panes of a split) and the serial of the last render asked for.
+    page_cache: crate::pdf_viewer::RenderCache<crate::pdf_viewer::PageImage<Arc<RenderImage>>>,
+    render_serial: u64,
     /// Page images that left the viewer cache; their GPU textures are released from the
     /// message pump (outside any window update, so the current window's atlas is reached).
     retired_images: Vec<Arc<RenderImage>>,
@@ -405,6 +420,11 @@ impl LibraryView {
             palette_query: cx.new(|cx| TextInput::new("Type a command…", cx)),
             palette_scroll: ScrollHandle::new(),
             viewer: None,
+            split_peer: None,
+            peer_focus: cx.focus_handle().tab_stop(true),
+            peer_page_input: cx.new(|cx| TextInput::new("Page", cx)),
+            page_cache: Default::default(),
+            render_serial: 0,
             retired_images: Vec::new(),
             ann: annotations_ui::AnnotationState::new(cx),
             find_search: search_ui::SearchState::new(cx),
@@ -800,7 +820,10 @@ impl LibraryView {
                     if !self.park_draft(cx) {
                         // A Paper tab waiting for this paper shows it once the edits are
                         // saved or discarded.
-                        if crate::shell::loads::form_paper(self.shell.active()) == Some(p.id) {
+                        if crate::shell::loads::form_paper(
+                            &self.shell.workspace.active().focus_object(),
+                        ) == Some(p.id)
+                        {
                             self.shell.loads.block(p.id);
                         }
                         self.status(
@@ -1758,6 +1781,16 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &PdfFocusMode, w, cx| {
                 this.run_command(crate::commands::pdf_ids::FOCUS_MODE, w, cx)
             }))
+            // #95 Split View.
+            .on_action(cx.listener(|this, _: &SplitView, w, cx| {
+                this.run_command(crate::commands::pdf_ids::SPLIT, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SplitSync, w, cx| {
+                this.run_command(crate::commands::pdf_ids::SPLIT_SYNC, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SplitOtherPane, w, cx| {
+                this.run_command(crate::commands::pdf_ids::SPLIT_OTHER_PANE, w, cx)
+            }))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));
@@ -1891,6 +1924,9 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::PdfPageBack => KeyBinding::new(k, PdfPageBack, c),
                 Bound::PdfPageForward => KeyBinding::new(k, PdfPageForward, c),
                 Bound::PdfFocusMode => KeyBinding::new(k, PdfFocusMode, c),
+                Bound::SplitView => KeyBinding::new(k, SplitView, c),
+                Bound::SplitSync => KeyBinding::new(k, SplitSync, c),
+                Bound::SplitOtherPane => KeyBinding::new(k, SplitOtherPane, c),
             }
         })
         .collect()

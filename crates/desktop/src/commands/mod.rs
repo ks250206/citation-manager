@@ -68,6 +68,12 @@ pub enum DisabledReason {
     NoConflict,
     /// #94 Previous / Next Location with nothing on that side of the PDF's page history.
     NoPageHistory,
+    /// #95 a Split View action outside a Split View tab.
+    SplitRequired,
+    /// #95 "Split View" in a tab that already is one.
+    AlreadySplit,
+    /// #95 the outline is not drawn in a Split View (no room beside two panes).
+    OutlineInSplit,
 }
 
 impl DisabledReason {
@@ -90,6 +96,9 @@ impl DisabledReason {
             NoDraft => "This paper has no unsaved edits".into(),
             NoConflict => "The paper did not change elsewhere; nothing to resolve".into(),
             NoPageHistory => "No other location in this PDF's history yet".into(),
+            SplitRequired => "Open a Split View first".into(),
+            AlreadySplit => "This tab is already a Split View".into(),
+            OutlineInSplit => "The outline is not shown in Split View".into(),
         }
     }
 }
@@ -159,6 +168,14 @@ pub enum Requirement {
     PdfHistory {
         forward: bool,
     },
+    /// #95 a PDF tab shown (its paper loaded), not already a Split View: open a split from it.
+    PdfSplit,
+    /// #95 a PDF tab whose outline is drawn: like `Pdf`, but not in a Split View.
+    PdfOutline,
+    /// #95 a Split View tab shown (no route over it), whatever its panes are loading. Pure
+    /// view operations (scroll sync, the focused pane): like `Ui`, never blocked by a busy
+    /// library.
+    Split,
     /// #89 one paper (selected or shown) that has an unsaved draft. The paper need not be
     /// open: the action acts on the draft kept for it.
     Draft,
@@ -212,7 +229,7 @@ impl Command {
         if !context.connected_handlers.contains(&self.id) {
             return Err(NotConnected);
         }
-        if matches!(self.requirement, Requirement::Ui) {
+        if matches!(self.requirement, Requirement::Ui | Requirement::Split) {
             return Ok(());
         }
         if context.busy {
@@ -230,6 +247,9 @@ impl Command {
         let pdf = action.pdf.as_ref();
         match self.requirement {
             Requirement::Ui | Requirement::Library | Requirement::Deferred { .. } => Ok(()),
+            // #95 inside a split only; it needs no selection (the panes may still load).
+            Requirement::Split if action.split => Ok(()),
+            Requirement::Split => Err(SplitRequired),
             Requirement::Collection if action.collection.is_none() => Err(CollectionRequired),
             Requirement::Collection => Ok(()),
             Requirement::Draft | Requirement::DraftConflict => match action.papers.as_slice() {
@@ -250,7 +270,13 @@ impl Command {
             Requirement::OnePaper => Ok(()),
             Requirement::Filing if action.trash => Err(InTrash),
             Requirement::Filing => Ok(()),
-            Requirement::Pdf | Requirement::PdfText | Requirement::PdfHistory { .. }
+            Requirement::PdfSplit if action.split => Err(AlreadySplit),
+            Requirement::PdfOutline if action.split => Err(OutlineInSplit),
+            Requirement::Pdf
+            | Requirement::PdfText
+            | Requirement::PdfHistory { .. }
+            | Requirement::PdfSplit
+            | Requirement::PdfOutline
                 if pdf.is_none() =>
             {
                 Err(PdfRequired)
@@ -259,7 +285,10 @@ impl Command {
             Requirement::PdfHistory { forward: true } if !action.page_forward => Err(NoPageHistory),
             Requirement::PdfHistory { .. } => Ok(()),
             Requirement::PdfText if pdf.is_some_and(|p| p.text.is_none()) => Err(TextRequired),
-            Requirement::Pdf | Requirement::PdfText => Ok(()),
+            Requirement::Pdf
+            | Requirement::PdfText
+            | Requirement::PdfSplit
+            | Requirement::PdfOutline => Ok(()),
         }
     }
     pub fn availability(&self, context: &CommandContext<'_>) -> Availability {

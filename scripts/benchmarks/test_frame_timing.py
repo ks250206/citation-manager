@@ -81,6 +81,15 @@ class TabLinks(unittest.TestCase):
         # More PDFs than papers per block: step 1, owner k.
         self.assertIn('-000000000003/attachment/a2/', ft.pdf_link(seed, 2, 20, 20))
 
+    def test_the_split_view_partner_is_the_last_pdf_never_the_first(self):
+        # #95: the PDF put beside the first one is outside the `--tabs` PDFs.
+        seed = dict(attachments=['a0', 'a1', 'a2'])
+        self.assertIn('/attachment/a2/', ft.split_partner_link(seed, 20, 20))
+        self.assertIn('/attachment/a1/', ft.split_partner_link(seed, 20, 2))
+        self.assertIsNone(ft.split_partner_link(dict(attachments=['a0']), 20, 20))
+        # ⌘\ is typeable on the macOS driver.
+        self.assertEqual(ft.Quartz.CODES['\\'], 42)
+
 
 if __name__ == '__main__':
     unittest.main()

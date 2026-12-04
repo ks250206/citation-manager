@@ -41,11 +41,12 @@ not claim a palette/clipboard implementation exists here. `paper.open` means pap
 not claim a PDF viewer is available. The small `commands::deferred` provider holds only known
 design examples, with an issue and disabled reason, until their owner connects them. Every former
 placeholder is connected now; #107 (M6-17) registered one new one, because the PDF toolbar names
-Split before Split View exists:
+Split before Split View exists, and #95 (M6-12) connected it (below), so `deferred_commands()` is
+empty. The provider and `Requirement::Deferred` stay for the next feature that has to be named early:
 
 | ID | Connecting owner | Reason |
 |---|---|---|
-| `pdf.split` | #95 (M6-12) | "Split View arrives with M6-12" — shown disabled with this reason, never runs |
+| `pdf.split` | #95 (M6-12) — connected | was "Split View arrives with M6-12", shown disabled and never run until #95 |
 
 `pdf.save` was connected by #20: `commands::pdf_export` registers "Save Current PDF…"
 (Selection requirement) and the native host dispatches it ([pdf-export](pdf-export.md)).
@@ -180,7 +181,7 @@ most-recent-first history of at most 16 registered IDs. Ranking never executes a
 reading layout, export entry, Vim toggle, keymap reload/copy). The native host connects every
 library and workbench ID through one `run_command`, which rechecks availability before running.
 Deferred descriptors remain disabled and show their issue in the palette (#20, #21 and #26 connected theirs;
-#107 registered `pdf.split` for #95).
+#107 registered `pdf.split` for #95, which connected it).
 
 Keys: platform shortcuts (⌘ on macOS, Ctrl on Linux) are GPUI bindings — ⌘K palette, ⌘N/⌘S/⌘F,
 ⌘1–⌘4 / ⌘, / ⇧⌘I places and the #106 shell keys (application-shell ADR §7), ↑↓/↩/Esc in the
@@ -324,3 +325,41 @@ toolbar's Copy button moved to the floating toolbar at a text selection, which s
 `Group::PdfText` contextual actions (Highlight / Add note / Copy) and Cite from the registry.
 Design: [application-shell §22](application-shell.md); evidence:
 [ISSUE_94](../validation/ISSUE_94.md).
+
+## #95: Split View
+
+`commands::pdf` (the #21 provider) connects the `pdf.split` ID that #107 registered as a deferred
+placeholder (same ID, so a user keymap naming it stays valid) and adds five more, all dispatched
+through `dispatch` / `run_invocation`:
+
+| ID | Title | Requirement | Disabled reason outside its state |
+|---|---|---|---|
+| `pdf.split` | Split View — the PDF tab shown beside the PDF tab used before it, or beside itself | `PdfSplit` | `PdfRequired` ("Open a PDF first"); in a split `AlreadySplit` ("This tab is already a Split View") |
+| `pdf.split_same` | Split View: This PDF Twice | `PdfSplit` | same |
+| `pdf.split_sync` | Sync Split View Scrolling (on / off) | `Split` | `SplitRequired` ("Open a Split View first") |
+| `pdf.split_other_pane` | Focus Other Split Pane | `Split` | same |
+| `pdf.split_swap` | Swap Split View Sides | `Split` | same |
+| `pdf.split_close` | Close Split View (the tab keeps the focused side as a PDF tab) | `Split` | same |
+
+`Requirement::PdfSplit` is `Pdf` (a PDF tab shown, its paper loaded; the invocation captures that PDF
+and `verify` refuses it with `TargetChanged` when another PDF is shown, or `AlreadySplit` when the tab
+became a split) and not already a split. `Requirement::Split` needs `ActionContext::split` (a Split
+View tab shown without a route) and nothing else: like `Ui` it ignores a busy library and does not
+need the focused side's paper to be loaded, because these only change the view; its invocation
+captures no target and `verify` refuses it outside a split. `pdf.toggle_outline` now uses
+`Requirement::PdfOutline` (`Pdf`, but `OutlineInSplit` — "The outline is not shown in Split View" —
+in a split, where no outline is drawn). In a split every other PDF command acts on the focused side
+(`ActionContext::pdf` is that side's PDF once its paper is loaded). The decision is pure and tested
+(`split_view::split_view_commands_are_available_exactly_when_they_can_act`,
+`a_split_invocation_is_refused_when_what_it_captured_changed`).
+
+Fixed bindings appended to `ui::shortcuts::FIXED` after the #94 slice, all in the window-wide
+`Library` context so they work from either side and from the split's own bar: **⌘\\** (`Cmd+\`,
+Ctrl+\ off macOS) Split View, **⌥⌘S** (`Cmd+Alt+s`) scroll sync, **⌥⌘O** (`Cmd+Alt+o`) the other
+side. None of these keys was bound before in any context (`Cmd+Alt+1..3` are the list forms, ⌥⌘B the
+Inspector; the PDF Vim handler ignores keys with modifiers); `components::bindings_table_registers_exactly_the_keys_the_host_bound_before`
+bounds the #94 slice and checks the new one, and no two bindings share keys and context.
+`pdf.split_same`, `pdf.split_swap` and `pdf.split_close` have no default key (palette, the split's
+bar, the PDF toolbar). The contextual action "Split" of `Group::Pdf` (#107) is now runnable.
+Design: [application-shell §23](application-shell.md#23-m6-1295split-view); evidence:
+[ISSUE_95](../validation/ISSUE_95.md).
