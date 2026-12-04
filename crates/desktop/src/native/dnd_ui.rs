@@ -49,6 +49,10 @@ pub(super) struct DndState {
 pub(super) struct DropGhost {
     host: WeakEntity<LibraryView>,
     title: SharedString,
+    /// Where the pointer grabbed the dragged element: GPUI draws the image at the pointer
+    /// minus this, so the card is padded by it to sit just below-right of the pointer, not
+    /// at the grabbed element's far left.
+    grab: Point<Pixels>,
 }
 
 impl Render for DropGhost {
@@ -63,7 +67,7 @@ impl Render for DropGhost {
             Some(h) => (Some(format!("⊘ {}", h.label)), tok().error_text),
             None => (None, tok().muted),
         };
-        div()
+        let card = div()
             .flex()
             .flex_col()
             .gap(px(2.))
@@ -88,7 +92,11 @@ impl Render for DropGhost {
             )
             .when_some(line, |el, line| {
                 el.child(div().text_color(rgb(color)).child(line))
-            })
+            });
+        div()
+            .pl(self.grab.x + px(14.))
+            .pt(self.grab.y + px(12.))
+            .child(card)
     }
 }
 
@@ -152,9 +160,10 @@ impl LibraryView {
     pub(super) fn ghost(
         host: WeakEntity<Self>,
         title: SharedString,
+        grab: Point<Pixels>,
         cx: &mut App,
     ) -> Entity<DropGhost> {
-        cx.new(|_| DropGhost { host, title })
+        cx.new(|_| DropGhost { host, title, grab })
     }
     /// A paper row's drag starts (`on_drag`'s constructor): the payload is the selection the
     /// row belongs to, in list order, or the row alone — taken now.
@@ -446,6 +455,14 @@ impl LibraryView {
             Resolution::Allowed(TabPlan::Place { tab, side, .. }) => {
                 self.drag_ended(DragEnd::Dropped, None, cx);
                 self.place_in_split(tab, side, cx);
+                self.status(
+                    match side {
+                        Side::Left => "Shown on the left of the Split View",
+                        Side::Right => "Shown on the right of the Split View",
+                    },
+                    false,
+                    cx,
+                );
             }
             Resolution::Refused(refusal) => self.drag_ended(DragEnd::Refused, Some(&refusal), cx),
         }
@@ -505,8 +522,8 @@ impl LibraryView {
         let dropped = Self::dropped(paths);
         match dnd::resolve_files(&dropped, self.add_busy()) {
             Resolution::Allowed(route) => {
-                let _ = route;
                 self.drag_ended(DragEnd::Dropped, None, cx);
+                self.status(dnd::files_label(&route), false, cx);
                 // The dialog routes them again (the same `route_files`) and shows its review.
                 let files = dropped.into_iter().map(|d| d.path).collect();
                 self.add_open_with_paths(files, window, cx);

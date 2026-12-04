@@ -326,6 +326,9 @@ fn display_follows_the_platform() {
     assert_eq!(display("Enter"), "↩");
     assert_eq!(display("Down"), "↓");
     assert_eq!(display("Esc"), "esc");
+    // #109 a named key keeps its name after modifiers.
+    assert!(display("Ctrl+Shift+PageUp").ends_with("PageUp"));
+    assert!(display("Ctrl+Tab").ends_with("Tab"));
     assert_eq!(to_gpui("Cmd++"), primary("+"));
 }
 

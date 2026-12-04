@@ -547,7 +547,8 @@ pub fn display(keys: &str) -> String {
                 "Enter" => "↩".to_owned(),
                 "Delete" if mods.is_empty() && cfg!(target_os = "macos") => "⌦".to_owned(),
                 "Esc" => "esc".to_owned(),
-                k if !mods.is_empty() => k.to_uppercase(),
+                // `Ctrl+k` → `Ctrl+K`; a named key keeps its name (`Ctrl+Shift+PageUp`).
+                k if !mods.is_empty() && k.chars().count() == 1 => k.to_uppercase(),
                 k => k.to_owned(),
             };
             let mods = if cfg!(target_os = "macos") {

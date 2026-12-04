@@ -611,7 +611,9 @@ pub fn start_text(kind: &DragKind) -> String {
 /// The status line when a drag ends without running anything.
 pub fn end_text(end: DragEnd, refusal: Option<&Refusal>) -> String {
     match (end, refusal) {
-        (DragEnd::Refused, Some(r)) => format!("{}. Nothing changed", r.text()),
+        (DragEnd::Refused, Some(r)) => {
+            format!("{}. Nothing changed", r.text().trim_end_matches('.'))
+        }
         (DragEnd::Dropped, _) => String::new(),
         _ => "Drag cancelled. Nothing changed".into(),
     }
@@ -1103,6 +1105,11 @@ mod tests {
         assert_eq!(
             end_text(DragEnd::Refused, Some(&Refusal::Trash)),
             "Dropping never deletes papers: use Move to Trash to delete them. Nothing changed"
+        );
+        // A reason that ends a sentence of its own is not given a second full stop.
+        assert_eq!(
+            end_text(DragEnd::Refused, Some(&Refusal::Files("x.txt: not here.".into()))),
+            "x.txt: not here. Nothing changed"
         );
     }
 }

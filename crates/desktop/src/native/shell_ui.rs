@@ -2208,6 +2208,22 @@ impl LibraryView {
         div()
             .id("tab-strip-host")
             .track_focus(&self.shell.tabs_focus)
+            // #109 Shift+F10 / Menu with the strip focused (F6): the active tab's menu (move,
+            // split sides, pin, close) from the keyboard. The strip, not a tab, holds focus,
+            // so the tab list's key context is set here.
+            .key_context(crate::ui::shortcuts::contexts::TAB_LIST)
+            .on_action(cx.listener(|this, _: &ShowActions, window, cx| {
+                let active = this.shell.workspace.active().id;
+                let index = this
+                    .shell
+                    .workspace
+                    .tabs()
+                    .iter()
+                    .position(|t| t.id == active)
+                    .unwrap_or(0);
+                let at = this.tab_menu_position(index, window);
+                this.open_menu(menu_ui::MenuKind::Tab(active), at, window, cx)
+            }))
             .focus_visible(|s| s.shadow(crate::ui::components::ring(tok().accent)))
             .h(px(dims().tab_height))
             .flex_shrink_0()
@@ -2307,27 +2323,14 @@ impl LibraryView {
                                         .tip(tip)
                                         // #109 drag along the strip, or onto a side of the
                                         // Split View shown.
-                                        .on_drag(dnd_ui::TabDrag(id), move |drag, _, _, cx| {
+                                        .on_drag(dnd_ui::TabDrag(id), move |drag, grab, _, cx| {
                                             let title = host
                                                 .update(cx, |this, cx| {
                                                     this.tab_drag_started(drag.0, cx)
                                                 })
                                                 .unwrap_or_default();
-                                            LibraryView::ghost(host.clone(), title, cx)
+                                            LibraryView::ghost(host.clone(), title, grab, cx)
                                         })
-                                        // #109 Shift+F10 / Menu on a focused tab: its menu
-                                        // (move, split sides, pin, close) from the keyboard.
-                                        .on_action(cx.listener(
-                                            move |this, _: &ShowActions, window, cx| {
-                                                let at = this.tab_menu_position(i, window);
-                                                this.open_menu(
-                                                    menu_ui::MenuKind::Tab(id),
-                                                    at,
-                                                    window,
-                                                    cx,
-                                                )
-                                            },
-                                        ))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.shell_go(cx, |w| w.activate(id).ok());
                                         }))

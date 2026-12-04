@@ -1890,7 +1890,14 @@ impl Render for LibraryView {
             .text_color(rgb(tok().text))
             .font_family(".SystemUIFont")
             .text_size(px(dims().font_body))
-            // #109 Esc cancels a drag of ours before anything else sees the key.
+            // #109 Esc cancels a drag of ours before anything else sees it. In the library
+            // Esc is bound to Back, and a bound key reaches its action, not key listeners:
+            // the action is caught on its way down as well as the bare key.
+            .capture_action(cx.listener(|this, _: &Back, window, cx| {
+                if this.drag_escape(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 if e.keystroke.key == "escape" && this.drag_escape(window, cx) {
                     cx.stop_propagation();

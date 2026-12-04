@@ -548,11 +548,11 @@ impl LibraryView {
             // #96 / #109 drag papers onto a collection or a tag in the navigation (adds them;
             // a smart collection, Trash and the Library refuse). What the drag carries — this
             // row's selection, in list order — is taken now, when the drag starts.
-            .on_drag(super::dnd_ui::PaperDrag(id), move |drag, _, _, cx| {
+            .on_drag(super::dnd_ui::PaperDrag(id), move |drag, grab, _, cx| {
                 let title = host
                     .update(cx, |this, cx| this.paper_drag_started(drag.0, cx))
                     .unwrap_or_default();
-                LibraryView::ghost(host.clone(), title, cx)
+                LibraryView::ghost(host.clone(), title, grab, cx)
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 focus.focus(window, cx);
