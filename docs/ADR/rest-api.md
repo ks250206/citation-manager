@@ -99,7 +99,7 @@ write. None of them returns stored content.
 | `PATCH /annotations/{id}`, `DELETE /annotations/{id}` | annotations:write | color/comment |
 | `GET /collections`, `GET /tags` | papers:read | |
 | `GET /smart-collections`, `GET /smart-collections/{id}` | papers:read | #96 saved definitions (`query` canonical DSL, `sources`, `filter` by ID, `revision`, `error` when it no longer evaluates); 404 for an unknown ID |
-| `GET /smart-collections/{id}/papers` | papers:read | #96 current members, the `GET /papers` page shape (`limit`, `cursor`, `sort`, `direction`); evaluated per page; a definition that no longer evaluates is 400 `invalid_input` with its reason, never every paper |
+| `GET /smart-collections/{id}/papers` | papers:read + files:read + annotations:read (as `GET /search`) | #96 current members, a full-text search over the definition's sources, so it needs the search's scopes (403 `forbidden` otherwise, like `GET /search`); the `GET /papers` page shape (`limit`, `cursor`, `sort`, `direction`); evaluated per page; a definition that no longer evaluates is 400 `invalid_input` with its reason, never every paper |
 | `POST /collections`, `PATCH /collections/{id}`, `POST /collections/{id}/papers`, `POST /tags` | papers:write | |
 | `POST /collections/{id}/papers/bulk-move` | papers:write + bulk:elevated | add, optional `from` removal (one transaction per paper: a failed item changes nothing) |
 | `DELETE /collections/{id}`, `DELETE /tags/{id}` | papers:delete | |

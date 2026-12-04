@@ -84,7 +84,7 @@ default window. The ADR (§6.5) accepts this; it was not run.
 | Edit Query / Rename / Delete are explicit | **Done** (header, tree menu, palette, contextual toolbar; reasons) | `contextual_actions::smart_collection_actions_say_why_and_keep_their_target`; shots 13–17, 25–26 |
 | Drag / "add to collection" onto a smart collection refused with a reason | **Done** | `smart::tests::papers_are_never_added_to_a_smart_collection`; shots 09, 10, 12 |
 | Invalid stored query → error state, never everything | **Done** | storage `stored_definitions_that_do_not_evaluate_are_error_states`; core `stored_definitions_that_do_not_check_are_errors_not_everything`; shots 21, 21b |
-| Membership via the same search path as the Search tab | **Done** (`matching_papers` shares `plan` and the FTS match; it asks for the matching papers without ranking) | storage `members_follow_the_search_path_and_chip_conditions_by_id` (compares with the Search service's own results); `unranked_fts_papers_are_the_papers_of_every_fts_row` |
+| Membership via the same search path as the Search tab | **Done** (`matching_papers` shares `plan` and the FTS match; it asks for the matching papers without ranking) | storage `members_follow_the_search_path_and_chip_conditions_by_id` (compares with the Search service's own results); `unranked_fts_papers_are_the_papers_of_every_fts_row`; `smart_search_equivalence` (the desktop's Search tab path vs the saved definition, chips + short PDF terms; R1 fix 2) |
 | Deleting a smart collection never deletes papers | **Done** | storage `definitions_are_stored_canonical_revised_and_deleted_without_touching_papers`; shot 27 (10 papers before and after) |
 | Per-smart-tab list view state restored on restart; deleted → tab closes cleanly | **Done** | `a_smart_tab_and_its_list_view_survive_a_restart_by_id`, `a_deleted_smart_collection_closes_its_tab_and_is_forgotten`, `a_smart_views_sort_scroll_and_selection_are_session_changes`; shots 18–19, 27–30 |
 | GUI run under Xvfb with screenshots | **Done (Linux / Xvfb / lavapipe only)** | below |
@@ -254,6 +254,116 @@ Reading:
 - RSS after the 48 switches is 202 MiB, the same in both runs.
 - These are two runs on one host at one scale. n = 8 per smart kind, so a single slow switch sets its p95.
 
+## R1 review fixes (PR #124, Codex)
+
+1. **The evaluation deadline is enforced inside SQLite (P2).**
+   - Before: membership was evaluated with an index that had no interrupt handler, so
+     `set_deadline` did nothing. The unranked FTS lookup, the filter-only lookup and the chip
+     scope could run past the 10 s budget. A query without short terms never compared the
+     elapsed time before returning success. On the desktop this ran on the library worker, so a
+     broad saved query could hold up later operations.
+   - Fix, the connection: `LibraryDb`'s connection now has the same deadline-backed progress
+     handler the search readers have (`fts::interruptible`). The deadline is set only while one
+     smart collection is evaluated (`smart::members_within`), and a guard clears it however the
+     evaluation ends. Any statement still running at the deadline fails with
+     `SQLITE_INTERRUPT`. The read transaction stays open, and the library query rolls it back.
+   - Fix, the checks: `matching_papers` checks the deadline before every FTS call. An answer
+     that arrives after the deadline is also the timeout error ("took too long to evaluate"),
+     never a late success.
+   - Tests (`crates/storage/src/repositories/smart.rs`):
+     - `the_connection_interrupts_a_statement_only_past_its_deadline`: a heavy statement is
+       interrupted once the deadline has passed, and runs normally before it or when cleared.
+     - `an_evaluation_past_its_budget_is_the_timeout_error_and_the_connection_stays_usable`:
+       covers FTS, chip scope plus FTS, and a short-term scan. Each returns the timeout error.
+       Afterwards the deadline is cleared, the connection is out of the transaction, a heavy
+       statement and a write run, and the same definition lists its members.
+     - `a_long_running_member_query_is_interrupted_inside_sqlite`: 3,000 papers with a 200 µs
+       budget ends at once and leaves the connection usable.
+2. **Chips the DSL cannot say narrow the search as in the Search tab (P2).**
+   - Before: the Search tab turns a Type, Author or no-PDF chip into a prefilter. It searches
+     only the papers a library query with the chips finds (`request.papers`), which makes the
+     filter narrowing, so short terms are also scanned in PDF page text. The saved definition
+     carried those chips only as list predicates. A Type-only or Author-only saved search
+     therefore lost short-substring matches in PDFs.
+   - Fix, the chip scope: when the definition has such a chip, the repository first finds the
+     active papers the chips allow, with the list's own predicates (`queries::chip_papers`).
+     They become the evaluation's paper scope (`MatchScope::papers`): an empty scope matches
+     nothing, otherwise it is the filter's `papers`, exactly as the Search tab's request has
+     them.
+   - Fix, the paper filter: the FTS and scan SQL now passes the paper filter as one JSON
+     parameter, so the scope may hold more papers than SQLite's parameter limit.
+   - The one intended difference: the Search tab searches only the first 500 prefiltered
+     papers and says so. A smart collection is exhaustive.
+   - Test: `crates/daemon/tests/smart_search_equivalence.rs`, run with `desktop-bootstrap`.
+     - It runs the desktop's own Search tab path: `unified::plan`, the prefilter library query
+       and `unified::narrow`, then the search service page by page.
+     - It compares that with the definition `smart::definition` saves, listed through the
+       library query.
+     - Cases: Type, Author, Author + Year and no-PDF chips, with a 2-character term that occurs
+       only inside longer PDF page tokens, for the All and PDF text targets. Also a longer term,
+       no chip, and a chip nothing matches.
+     - With the fix disabled, the first case failed: the Search tab found 2 papers, the smart
+       collection 1.
+3. **Self-review for siblings.**
+   - Other places where the two paths could differ:
+     - Sources, normalization and short terms share `plan` and `SourceSet`.
+     - Year, tag, collection and PDF chips are DSL conditions in the Search tab and the same
+       ID filter here.
+     - The Search tab's FTS candidate cap is the documented paging difference; membership is
+       exhaustive.
+   - Other evaluation paths: none. REST, MCP, CLI, export and the desktop all list members
+     through the library query.
+   - The definition write paths (`decode`, `check_references`) do not run the search.
+
+## Security fix (PR #124, Codex, Medium): smart collection members need the full-text read scopes
+
+- **Verified.** A smart collection's members come from the full-text search over its stored
+  sources, page text and annotations included. Before the fix:
+  - `Command::Query` with `smart_collection` was authorized as `LibraryQuery`, which needs
+    `papers:read` only.
+  - A grant with `papers:read` + `papers:write`, but without `files:read` or `annotations:read`,
+    could save a page-only or annotation-only term and read which papers match. That is a
+    term-by-term oracle over content it may not read.
+  - The direct IPC tests below returned the members with the fix disabled.
+- **Fix, at the authorization layer.** `Command::operation` maps a query with `smart_collection`
+  set to `Operation::FulltextSearch`. Every surface goes through it: REST, MCP, CLI and direct
+  IPC.
+  - The requirement and the refusal are the full-text search's own: `LibraryRead`, or
+    `papers:read + files:read + annotations:read`. That gives `Denial::Forbidden(FulltextSearch)`,
+    and REST 403 `forbidden` with the same `required_scopes`.
+  - Like the search, the requirement does not depend on the stored sources. No source is
+    dropped for a weaker caller, so the members never differ by caller.
+- **Scope table.** The `ENDPOINTS` rows changed: `GET /smart-collections/{id}/papers`, MCP
+  `get_smart_collection` and `papers smart show` now list `FulltextSearch` with the three read
+  scopes. `docs/openapi.json` was regenerated.
+- **Decision on definitions.** Listing and getting definitions stays `papers:read`.
+  - A definition (name, canonical DSL text, sources, filter by ID) is library metadata the
+    owner wrote, like a collection name, and holds no extracted text. That follows
+    api-tokens-grants, where `papers:read` covers "papers, collections/tags, queries".
+  - Recorded in [api-tokens-grants](../ADR/api-tokens-grants.md) ("#96: smart collection members
+    are a full-text search").
+  - The desktop's bootstrap grant holds every capability and is unaffected.
+- **Tests per surface.**
+  - REST (`every_endpoint_normal_case_matches_the_contract`): a `papers:read + papers:write`
+    token is refused the members with 403 `forbidden`. Its `required_scopes` are identical to
+    `GET /search`'s refusal. It still gets the definition (200). A token with the three read
+    scopes gets the members. The generic `every_endpoint_enforces_exactly_its_scopes` now
+    checks the row's three scopes too.
+  - MCP (`smart_collection_members_need_the_full_text_read_scopes`): a metadata + write grant
+    lists definitions over IPC but is refused the members, with the same operation as
+    `Command::Search`. A grant with the three read capabilities gets them, and the
+    `get_smart_collection` tool returns members with papers-mcp's default read grant.
+  - CLI (`smart_collections_list_and_show_their_current_members`): the same checks over IPC with
+    the CLI's credential. `papers smart show` with the metadata grant exits 5, and with a read
+    grant prints the members.
+  - Protocol: `smart_collection_members_are_authorized_as_a_full_text_search`.
+  - With the operation mapping disabled (papersd rebuilt), the MCP and CLI tests failed: the
+    members came back.
+- **Already true before this fix.** papers-mcp and the `papers` CLI narrow every session to a
+  `LibraryRead`-based ceiling, so a grant holding only fine-grained capabilities cannot use
+  those adapters at all. Through them, the oracle was reachable only by direct IPC clients and
+  REST. The fix is in the daemon, so it covers both.
+
 ## Self-review (the five classes from earlier reviews)
 
 1. **Persistable state is in the session fingerprint.** Smart tabs, Favorites, Recents, views, scroll and
@@ -297,8 +407,11 @@ Reading:
   `InvalidInput` they map are tested; the CLI refusal was seen in the app run (21).
 - Two windows or two processes editing the same smart collection at once. Only the desktop writes, and lane
   tickets guard one window; concurrent writers were reasoned, not run.
-- A smart collection whose evaluation times out (`MAX_TIMEOUT_MS`) in the app: covered by the core timeout path
-  and reasoning, not provoked in the GUI.
+- A smart collection whose evaluation times out (`MAX_TIMEOUT_MS`) in the app. The SQLite interruption and the
+  timeout error are covered by storage tests with a shortened budget (R1 fix 1); a 10 s evaluation was not
+  provoked in the GUI.
+- A Type / Author / no-PDF chip scope larger than the Search tab's 500-paper prefilter: the smart collection is
+  exhaustive there and the Search tab is not (documented difference). Only the ≤ 500 case is compared.
 - The search path's sources other than Papers, and chip filters (year / type / author / tag / collection chips)
   through the GUI: covered by the storage and desktop unit tests. The GUI run used text, Papers and a `year:` DSL
   clause.

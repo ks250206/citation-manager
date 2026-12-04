@@ -175,6 +175,17 @@ M1 の文字列を MATCH にそのまま渡して意味を変えたり、metadat
   対象は active な論文だけで、Trash を指定すると InvalidInput になる。
   評価は全件か失敗かのどちらかである。期限（`MAX_TIMEOUT_MS`）を越えたら InvalidInput
   にし、部分集合を返すことはない。
+  - 期限は SQLite の中でも守る。`LibraryDb` の接続には progress handler を付けてあり、
+    評価の間だけ期限を設定する。期限を過ぎると、実行中の文（FTS、走査、チップの範囲）は
+    `SQLITE_INTERRUPT` で止まる。結果が期限の後に出た場合もタイムアウトとして扱う。
+    評価が終われば成功でも失敗でも期限を外すので、同じ接続の後続処理は止まらない。
+  - DSL で書けないチップ（Type、Author、PDF なし）があるときは、Search タブの prefilter
+    と同じく、まずライブラリの述語でそのチップに合う論文を求め、検索をその論文に絞る
+    （`MatchScope::papers`）。こうすると、短語による PDF ページの走査も Search タブと
+    同じ条件で行われる。違いは一つだけで、Search タブは先頭 500 件で打ち切って注記を
+    出すが、スマートコレクションは打ち切らない。
+  - 読み出し側の権限：メンバーはページ本文と注釈に対する全文検索なので、daemon は
+    `FulltextSearch` として認可する（[api-tokens-grants](api-tokens-grants.md) の #96 節）。
 - **エラー状態**：次のいずれかに当たる行は、一覧に `error` 付きで現れ、メンバーは持たない。
   - 版が不明。
   - `options_json` が壊れている。

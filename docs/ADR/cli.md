@@ -121,6 +121,9 @@ one page of current members. papersd evaluates the members for every page
 - A whitespace-collapsed name must match exactly one smart collection. If it matches more, the
   command fails with `conflict` and lists the IDs.
 - A definition that does not evaluate is an error with its reason, never the whole library.
+- `smart show` reads members, a full-text search over page text and annotations: papersd
+  authorizes it as `FulltextSearch`, so it needs what `papers search` needs (exit 5
+  `permission_denied` otherwise). `smart list` needs `papers:read` only.
 - There is no create, edit or delete subcommand: smart collections are edited in the desktop.
 
 ## Write discipline

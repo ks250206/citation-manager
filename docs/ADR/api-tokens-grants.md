@@ -52,7 +52,10 @@ to its operations and required scopes (`Access::Scoped`), `Public` (`GET /health
 - `papers:read`: `GET /papers`, `GET /papers/{id}`, `GET /collections`, `GET /tags`,
   `GET /papers/{id}/fulltext/status`; MCP `search_papers`, `get_paper`; CLI list/show.
 - `papers:read + files:read + annotations:read`: `GET /search`, MCP `search_fulltext`,
-  `papers search` (snippets carry page and annotation text).
+  `papers search` (snippets carry page and annotation text); #96 smart collection members
+  (`GET /smart-collections/{id}/papers`, MCP `get_smart_collection`, `papers smart show`).
+- `papers:read` alone still lists and gets smart collection definitions
+  (`GET /smart-collections[/{id}]`, `list_smart_collections`, `papers smart list`).
 - `files:read`: `GET /papers/{id}/fulltext`, `GET /attachments/{id}/pages/{page}`,
   `get_paper_fulltext`, `papers fulltext`.
 - `annotations:read` / `annotations:write`: annotation list / create, patch, delete;
@@ -228,3 +231,24 @@ can still read the fallback file and the desktop credential (security ADR). The 
 is a rate limit, not a transaction: up to 10 deletes/25 moves per minute succeed without
 elevation. Last-use timestamps are lost if the daemon crashes. The GUI wrapper cannot
 zeroize copies GPUI or the OS clipboard make while a secret is revealed or copied.
+
+## #96: smart collection members are a full-text search
+
+A smart collection's members are evaluated by the full-text search over the sources its
+definition names, page text and annotations included. Returning them to a caller that may not
+read that content would be an oracle: with `papers:write` to save a page-only or
+annotation-only term and `papers:read` to list the members, a token could learn, term by term,
+what the PDFs and notes contain. So:
+
+- The daemon authorizes `Command::Query` with `LibraryFilter::smart_collection` set as
+  `Operation::FulltextSearch`, not `LibraryQuery` (`Command::operation`). This is the
+  authorization layer every surface goes through (REST, MCP, CLI and direct IPC), and the
+  refusal is the one the full-text search gives (`Denial::Forbidden(FulltextSearch)`; REST
+  403 `forbidden` with the same `required_scopes`).
+- The requirement is the search's, regardless of the stored sources, as the search itself
+  does: `LibraryRead`, or `MetadataRead + ContentRead + AnnotationsRead`. Sources are never
+  dropped for a weaker caller, so the members never differ by caller.
+- A definition (name, canonical DSL text, sources, filter by ID) is library metadata the
+  owner wrote, like a collection's name: listing and getting definitions stays `papers:read`
+  (`OrganizationList`). It holds no extracted text.
+- The desktop's bootstrap grant holds every capability and is unaffected.
