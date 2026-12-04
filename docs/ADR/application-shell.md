@@ -678,7 +678,7 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
   した。1 件はヘッダーとセクション、複数は要約と一括操作、選択した文献の読み込み中は「Loading paper…」
   （フォームにまだ残っている前の文献を表示しない）。Paper タブは常にその文献。
 - **ヘッダー:** タイトル（`font_title`、省略せず折り返す）、著者（3 名まで、以降 et al.）、年 · 誌名。
-  操作は Open PDF（主操作、新しい `paper.open_pdf`）、Copy citation（`citation.copy`）、Edit（`paper.open`）、
+  操作は Open PDF（主操作、新しい `paper.open_pdf`）、Copy citation（`citation.copy`。M6-14 で「Copy Citation (ACS)」と形式を表示し、隣に「Cite as…」を足した。§25）、Edit（`paper.open`）、
   More（一覧の行メニュー。一覧の選択がこの文献のときだけ出す）。ボタンは §16 と同じく Command Registry の
   `commands::item` から作り、取り込んだ対象を `run_invocation` で実行する（無効なら理由をツールチップと
   ステータスバーに出す）。Open PDF は添付が読み込み中・未添付なら理由付きで無効。下書きがあれば上に警告色の
@@ -722,7 +722,7 @@ GPUI 側は `native/list_view_ui.rs`。daemon / IPC / ストレージ / マイ�
     違えば `TargetChanged`（「The selection changed; nothing was edited」）で何もしない。複数選択中・処理中も
     始めない。別の文献を表示した時点で編集は終わり、描かれていない入力欄にフォーカスが残っていれば Inspector
     に移す（見えない欄への打鍵が別の文献の下書きにならない）。ゴミ箱の文献は従来どおり編集できる。
-- **複数選択:** 「N papers selected」、一括操作 Copy N citations（`citation.copy`）、Export…、Tag、More（行メニュー:
+- **複数選択:** 「N papers selected」、一括操作 Copy N citations（`citation.copy`。M6-14 で「Copy 3 Citations (ACS)」と「Cite as…」。§25）、Export…、Tag、More（行メニュー:
   コレクションへの追加、Favorites、Trash）。共通情報は読み込み済みの行だけから計算する（年の範囲と年のない
   件数、種類・誌名が同じか何種類か、PDF のある件数、未保存の下書きの件数）。コレクションとタグは比較しない
   （行に含まれず、文献ごとに要求が要るため。その旨を表示する）。選択の一覧は 50 件まで。単一文献の編集は
@@ -820,7 +820,7 @@ GPUI 側は `native/pdf_tab_ui.rs`（PDF タブ・目次・注釈サイドバー
   限ったもので、どちらで作成・選択・Undo しても両方が同じものを示す。「Page | All」でこのページだけに絞れる
   （未配置の注釈は常に出す）。カードを選ぶとそのページへジャンプする（ページ履歴に入る）。
 - **選択時のフローティングツールバー:** ドラッグを終えたテキスト選択の最後の文字の下に、M6-17 の
-  `contextual_actions(Group::PdfText)`（Highlight / Add note / Copy）と Cite（`citation.copy`）を Command Registry
+  `contextual_actions(Group::PdfText)`（Highlight / Add note / Copy）と Cite（`citation.copy`。M6-14 で「Cite (ACS)」）を Command Registry
   から出す（`commands::item` で可否・理由・ショートカット・取り込んだ対象。実行は `run_invocation`）。ページの
   右端で切れないよう幅 400 を確保する。PDF ツールバーの Copy はこちらへ移した（⌘C と ⑥ の Copy は従来どおり）。
 - **計測（M6-2 / M6-3）:** フレーム記録に `tab_switch` span（タブが変わる → その後に描いた最初のフレームの終わり）を
@@ -1034,3 +1034,58 @@ frame_timing の `list_first_page` span は、一覧の切り替えから、最�
 - ネスト。
 - スマートコレクションの中の検索。
 - REST / MCP / CLI からの書き込み。
+
+## 25. M6-14（#97）引用のクイックコピー
+
+選択した文献の引用を、ACS・RSC・Nature・IEEE・APA の書式、または BibTeX・RIS でクリップボードへ写す。
+- 書式の規則、CSL 処理系を使わない判断、BibTeX / RIS の公開形式は [citation-copy](citation-copy.md) を参照。
+- 純粋なロジック（コマンドと書式の対応、表示ラベル、返事と依頼の対応付け）は `cm_desktop::citation` にある。
+  テストは `crates/desktop/tests/citation_copy.rs`。GPUI 側は `native/citation_ui.rs`。
+- コマンドとキーは [desktop-commands-keymap の #97](desktop-commands-keymap.md#97-quick-copy-of-citations) を参照。
+
+### 入口
+
+すべて Command Registry の同じコマンドを `dispatch` で実行し、選んだ時点の文献（`Target::Papers`）に作用する。
+- **コマンドパレット:** 「Copy Citation」（前回の書式）、「Copy Citation As…」、書式ごとの 7 コマンド。
+  2 行目に今写すもの（「Copy 3 Citations (IEEE) in list order」）を出す。
+- **行のメニュー:** 「Copy 3 Citations (ACS)」と「Copy Citation As」のサブメニュー（各行「IEEE — 3 citations,
+  list order」、前回の書式にチェック）。
+- **キー:** ⌘⇧C と Vim の `y` は前回の書式で写す。⌥⌘C は書式メニューを開く（前回の書式が選ばれた状態で開くので
+  ↩ でそのまま写せる）。
+- **Inspector:** 1 件でも複数でも「Copy Citation (ACS)」/「Copy 3 Citations (ACS)」と「Cite as…」。
+- **コンテキストツールバー（M6-17）:** 1 件は Open / Cite / Cite as / Edit、複数は Cite / Cite as / Tag / Export。
+  Cite は「Cite (ACS)」「Cite 3 (ACS)」と件数と書式を出す。PDF のテキスト選択ツールバーの Cite も同じ。
+
+### 順序・件数・結果
+
+- **順序は一覧の順（上から下）**で、クリックした順ではない。IEEE の [1], [2]… もこの順。APA も並べ替えない。
+- **件数と書式は実行前に見える:** ラベル、メニュー、パレットのすべてが件数と書式を出す。
+- **結果:** 写せたら通知とステータスに「Copied 3 citations (Nature)」。失敗したら理由（「“…” cannot be written as
+  BibTeX」など）を出し、クリップボードは変えない。
+- **無効の理由:** 選択なし、ゴミ箱の中（「Restore the papers from Trash first」）、5,000 件超（「Copy at most 5000
+  papers at a time; export larger sets to a file」）。
+- **テキストのみ:** GPUI のクリップボードはテキストだけなので、斜体などは付かない。
+
+### 非同期の返事
+
+本文は papersd が作る（`LibraryRequest::Cite`、読み取りのみ、UI スレッドの外）。
+- 返事は依頼の番号（`CopyState` の serial）で対応付ける。新しいコピーが置き換えた古い返事は黙って捨てる。
+- 返事が来る前に選択が変わったら写さず、その旨を出す（「The selection changed before the citations were ready;
+  nothing was copied」）。
+- 依頼と書式・件数が合わない返事は使わない。
+
+### 前回の書式の保存
+
+書式ごとのコマンドかメニューで選んだ書式を「前回の書式」として覚える。
+- `ui-session.json` の `"citation"`（ACS のときは書かない）。§6 のセッション指紋に入るので、変更はほかの窓の状態と
+  同じく保存され、終了時にも書き出される。
+- #97 より前のアプリは知らないフィールドを持つセッションを読めず、既定の窓に戻る（§6.5 で許容した扱い。
+  ACS のままなら書かないので影響しない）。
+
+### 範囲外
+
+- CLI / REST / MCP からの引用。
+- ユーザーが追加する CSL スタイル。
+- 本文中引用。
+- リッチテキスト（HTML / RTF）のクリップボード。
+- 著者や年での並べ替え。

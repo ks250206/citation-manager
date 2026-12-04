@@ -7,7 +7,7 @@
 | crate | 許可する workspace 依存 | 責務 / 後続 |
 |---|---|---|
 | domain | なし | Paper/Attachment、typed UUID、ページ、provenance |
-| core | domain | 最小 Repository / AttachmentStore / ImportService port |
+| core | domain | 最小 Repository / AttachmentStore / ImportService port、引用スタイルの整形 (#97) |
 | storage | core, domain | SQLite/migration (#8)、ファイル (#9) |
 | search | core, domain | FTS (#18) |
 | pdf | core, domain | PDFium、座標 (#11) |

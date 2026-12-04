@@ -167,6 +167,31 @@ Malformed non-indented content makes that draft review-only; valid neighboring r
 Conflicting mapped singleton fields/aliases do not silently win. RIS standalone carriage
 returns cannot be represented exactly and fail export explicitly (CRLF file framing works).
 
+## Public form for the clipboard (#97)
+
+`BibtexSerializer::encode_public` and `RisSerializer::encode_public` write one paper for "Copy as BibTeX"
+/ "Copy as RIS" (#97, [citation-copy](citation-copy.md)). They share `encode` with the file export and differ
+in two ways:
+
+- The stored type is mapped to a standard BibTeX type by `exchange::public_type`. `journal-article`,
+  `article-journal` → `article`; `book-chapter`, `chapter` → `incollection`; `proceedings-article`,
+  `paper-conference` → `inproceedings`; `thesis`, `dissertation` → `phdthesis`; and so on. Unknown types
+  become `misc`, and RIS maps the result to its `TY` as usual (`JOUR`, `BOOK`, `CHAP`, `CONF`, `THES`, `GEN`).
+- No `cm_data` field and no `cm-v1` RIS extension is written. A pasted entry is meant for other tools, and a
+  round trip through this app is what the file export is for.
+
+The same validation applies as for the file export: an unsafe citation key, an unrepresentable DOI or URL and so
+on fail the copy. `crates/metadata/tests/public_copy.rs` pins the exact output, checks that it parses again
+and that the file export still carries the extension.
+
+Known gaps, unchanged by #97 and shared with the file export:
+- Pages are written as stored (with the en dash that import normalization produces), not as `--` / `SP`+`EP`.
+- The RIS writer writes the RIS fields an import kept (`extra_json.ris`) but not the BibTeX ones
+  (`extra_json.bibtex`: `booktitle`, `publisher`, `edition`, `school`). A paper imported from BibTeX and
+  copied as RIS loses them; the file export keeps them only inside the `cm-v1` extension.
+- The file export writes the stored type as is, so a paper typed `journal-article` (the type the desktop gives a
+  new paper) is exported as `@journal-article{` and `TY  - GEN`. The public form maps it.
+
 ## Migration boundary and ownership
 
 **BibTeX/RIS do not move PDFs, attachments or annotations.** Collection/tag relationships,
