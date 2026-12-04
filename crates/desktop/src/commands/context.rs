@@ -164,7 +164,7 @@ impl ActionContext {
             // the others ignore it.
             Requirement::Library if self.papers.is_empty() => Target::None,
             Requirement::Library => Target::Papers(self.papers.clone()),
-            Requirement::Selection | Requirement::Filing => {
+            Requirement::Selection | Requirement::Filing | Requirement::Cite => {
                 let papers = self.selected();
                 if papers.is_empty() {
                     Target::None
@@ -319,6 +319,9 @@ pub fn verify(
         (Requirement::Selection | Requirement::Filing, Target::Papers(p)) if !p.is_empty() => {
             Ok(())
         }
+        // #97 the papers captured when the copy was chosen, in their list order.
+        (Requirement::Cite, Target::Papers(p)) => super::cite_availability(action.trash, p.len()),
+        (Requirement::Cite, _) => Err(SelectionRequired),
         (Requirement::Selection | Requirement::Filing, _) => Err(SelectionRequired),
         (Requirement::OnePaper, Target::Papers(p)) if p.len() > 1 => Err(SinglePaperOnly),
         (Requirement::OnePaper, Target::Papers(p)) if p.len() == 1 => {
@@ -407,12 +410,17 @@ const NOTHING: &[ContextAction] = &[
     action(ids::ADD_MENU, "Add"),
     action(ids::IMPORT_MENU, "Import"),
 ];
+/// #97 "Cite" copies in the format chosen last (the host shows it: "Cite (ACS)", "Cite 3
+/// (ACS)"); "Cite as" opens the format menu.
 const ONE_PAPER: &[ContextAction] = &[
     action(shell_ids::OPEN_PAPER_TAB, "Open"),
     action(ids::COPY, "Cite"),
+    action(super::citation_ids::COPY_AS, "Cite as"),
     action(ids::OPEN, "Edit"),
 ];
 const PAPERS: &[ContextAction] = &[
+    action(ids::COPY, "Cite"),
+    action(super::citation_ids::COPY_AS, "Cite as"),
     action(ids::TAG, "Tag"),
     action(workbench_ids::EXPORT, "Export"),
 ];

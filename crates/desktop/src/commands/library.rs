@@ -36,7 +36,7 @@ pub mod ids {
 }
 
 pub fn library_commands() -> Vec<Command> {
-    use Requirement::{Filing, Library, OnePaper, Selection, Ui};
+    use Requirement::{Cite, Filing, Library, OnePaper, Selection, Ui};
     let commands = super::rows([
         (
             ids::NEXT,
@@ -78,9 +78,9 @@ pub fn library_commands() -> Vec<Command> {
         ),
         (
             ids::COPY,
-            "Copy citation",
-            "Copy a citation for the selected paper",
-            Selection,
+            "Copy Citation",
+            "Copy the selected papers' citations in the format chosen last (list order)",
+            Cite,
         ),
         (
             ids::RESTORE_FOCUS,

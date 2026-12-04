@@ -31,7 +31,7 @@ Known M1 descriptors (library/import dispatch ownership stays with #16):
 | IDs | Resource requirement / meaning |
 |---|---|
 | `library.select_next`, `library.select_previous`, `library.select_first`, `library.select_last` | Ready library, navigate visible library/search rows |
-| `paper.open`, `citation.copy` | Selection; open paper details, copy its citation |
+| `paper.open`, `citation.copy` | Selection; open paper details, copy its citation (#97: `citation.copy` now uses `Requirement::Cite`) |
 | `paper.new`, `paper.save` | Ready library; manual draft/create/save |
 | `paper.add_by_doi`, `import.bibliography` | Ready library; request DOI or BibTeX/RIS preview and explicit review |
 | `search.focus`, `focus.restore`, `palette.open` | Connected UI handler; library search field, navigation focus, palette |
@@ -409,3 +409,55 @@ menu, the smart collection header and the Search tab.
 
 Design: [application-shell §24](application-shell.md#24-m6-1396スマートコレクション).
 Evidence: [ISSUE_96](../validation/ISSUE_96.md).
+
+## #97: Quick copy of citations
+
+`commands::citation` (`citation_commands()`, in the registry after the #96 smart rows) adds eight commands.
+The existing `citation.copy` (#16, ⌘⇧C, Vim `y`) keeps its ID, so a user keymap that names it stays valid. All
+nine are dispatched through `dispatch` (`palette_ui::CONNECTED`):
+
+| ID | Title | What it copies |
+|---|---|---|
+| `citation.copy` | Copy Citation | the selected papers in the format chosen last (ACS until one is chosen) |
+| `citation.copy_as` | Copy Citation As… | opens the format menu, on the format chosen last (↩ copies in it) |
+| `citation.copy_acs` / `_rsc` / `_nature` / `_ieee` / `_apa` | Copy Citation as ACS / RSC / Nature / IEEE / APA | that style; it becomes the format chosen last |
+| `citation.copy_bibtex` / `_ris` | Copy as BibTeX / Copy as RIS | the public BibTeX / RIS form; it becomes the format chosen last |
+
+All of them use the new `Requirement::Cite`:
+
+- It needs a selection, like `Selection`. The invocation captures `Target::Papers` in list order (the open paper
+  when nothing is ticked), and `verify` checks that target again.
+- It is disabled in the Trash (`InTrash`, "Restore the papers from Trash first"), because the daemon cites
+  active papers only.
+- It is disabled above 5,000 papers with the new `DisabledReason::TooManyToCite` ("Copy at most 5000 papers at
+  a time; export larger sets to a file").
+- The decision is the pure `commands::cite_availability(trash, count)`, used by the registry and by `verify`.
+  Tests: `citation_copy::availability_is_decided_by_one_pure_helper`, and the availability table and toolbar
+  groups in `contextual_actions`.
+
+Keys:
+
+- ⌘⇧C (`PaperTable`) and Vim `y` keep running `citation.copy`.
+- New fixed binding **⌥⌘C** (`Cmd+Alt+c`, Ctrl+Alt+C off macOS) for `citation.copy_as`, appended to
+  `ui::shortcuts::FIXED` after the #95 slice. It is in the window-wide `Library` context, so it also works
+  from the Inspector and a PDF tab. No fixed binding or default keymap entry used ⌥⌘C before
+  (`components::bindings_table_registers_exactly_the_keys_the_host_bound_before` bounds the #95 slice and checks
+  the new one, and no two bindings share keys and context;
+  `citation_copy::shortcuts_reach_the_copy_commands_without_collisions` checks `default.json`).
+- The per-format commands have no default key. They are in the palette, and a user keymap can bind them.
+
+Contextual actions (#107):
+
+- `Group::OnePaper` is now Open / Cite / Cite as / Edit.
+- `Group::Papers` is now Cite / Cite as / Tag / Export.
+- The host labels Cite with the count and format: "Cite (ACS)", "Cite 3 (ACS)". Cite as opens the format menu.
+
+Other entry points:
+
+- The row menu: "Copy 3 Citations (ACS)" and a "Copy Citation As" submenu.
+- The Inspector, for one paper and for several: "Copy Citation (ACS)" / "Copy 3 Citations (ACS)" and "Cite as…".
+- The PDF text toolbar: "Cite (ACS)".
+- The palette's second line says what would be copied ("Copy 3 Citations (IEEE) in list order").
+
+Design: [citation-copy](citation-copy.md) and [application-shell §25](application-shell.md#25-m6-1497引用のクイックコピー).
+Evidence: [ISSUE_97](../validation/ISSUE_97.md).

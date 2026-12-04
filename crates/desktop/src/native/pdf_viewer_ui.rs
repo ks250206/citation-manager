@@ -1803,7 +1803,13 @@ impl LibraryView {
                     Some(reason) => Tip::command(item.id).describe(reason.text()),
                     None => Tip::command(item.id),
                 };
-                let mut button = Button::new(("pdf-float", i), item.label)
+                // #97 Cite says the format it copies in (this PDF's paper): "Cite (ACS)".
+                let label: SharedString = if item.id == crate::commands::ids::COPY {
+                    crate::citation::toolbar_label(self.cite.format, 1).into()
+                } else {
+                    item.label.into()
+                };
+                let mut button = Button::new(("pdf-float", i), label)
                     .enabled(item.enabled())
                     .reason(reason.is_some())
                     .tip(tip);

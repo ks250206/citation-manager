@@ -330,8 +330,21 @@ fn has_cr(v: &serde_json::Value) -> bool {
     }
 }
 pub struct RisSerializer;
+impl RisSerializer {
+    /// #97 the same record for pasting into another tool (the clipboard copy): the TY of
+    /// the standard type ([`exchange::public_type`]) and no private `cm-v1` extension.
+    /// File export ([`BibliographySerializer::encode`]) is unchanged.
+    pub fn encode_public(&self, p: &Paper) -> Result<String, ServiceError> {
+        encode(p, Mode::Public).map(|e| e.text)
+    }
+}
 impl BibliographySerializer for RisSerializer {
     fn encode(&self, p: &Paper) -> Result<EncodedRecord, ServiceError> {
+        encode(p, Mode::Exchange)
+    }
+}
+fn encode(p: &Paper, mode: Mode) -> Result<EncodedRecord, ServiceError> {
+    {
         check_paper(p)?;
         // RIS uses physical CRLF/LF as framing. Standalone CR cannot be retained
         // exactly in public fields, so fail explicitly instead of replacing it.
@@ -348,7 +361,14 @@ impl BibliographySerializer for RisSerializer {
             out.push_str(&value.replace('\r', " ").replace('\n', "\n  "));
             out.push('\n');
         };
-        field("TY", ty(b.paper_type.as_deref().unwrap_or("misc")));
+        let original_type = b.paper_type.as_deref().unwrap_or("misc");
+        field(
+            "TY",
+            ty(match mode {
+                Mode::Exchange => original_type,
+                Mode::Public => public_type(original_type),
+            }),
+        );
         field("TI", &p.title);
         for a in &b.authors {
             if a.role == "author" || a.role == "editor" {
@@ -437,6 +457,12 @@ impl BibliographySerializer for RisSerializer {
             .ok_or_else(|| invalid("unrepresentable RIS record"))?;
         if native.diagnostics.iter().any(|d| d.error) {
             return Err(invalid("unrepresentable RIS fields"));
+        }
+        if mode == Mode::Public {
+            return Ok(EncodedRecord {
+                text: out,
+                diagnostics: vec![],
+            });
         }
         let ext = extension(p, native)?;
         out.truncate(out.len() - "ER  - \n".len());

@@ -183,7 +183,8 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     );
     // #95 (M6-12) adds Split View (⌘\), its scroll sync (⌥⌘S) and the other pane (⌥⌘O),
     // window-wide, after the PDF tab's keys.
-    let split_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 34..]
+    let split_keys: Vec<(String, Option<&str>, Bound)> = FIXED
+        [before.len() + 34..before.len() + 37]
         .iter()
         .map(|f| (to_gpui(f.keys), f.context, f.action))
         .collect();
@@ -207,6 +208,20 @@ fn bindings_table_registers_exactly_the_keys_the_host_bound_before() {
     assert_eq!(
         shortcuts::fixed_keys(pdf::SPLIT_OTHER_PANE),
         Some("Cmd+Alt+o")
+    );
+    // #97 (M6-14) adds "Copy Citation As…" (⌥⌘C), window-wide, after Split View's keys.
+    // ⌘⇧C and `y` keep running "Copy Citation" in the format chosen last.
+    let cite_keys: Vec<(String, Option<&str>, Bound)> = FIXED[before.len() + 37..]
+        .iter()
+        .map(|f| (to_gpui(f.keys), f.context, f.action))
+        .collect();
+    assert_eq!(
+        cite_keys,
+        vec![(alt_split("c"), Some("Library"), Bound::CopyCitationAs)]
+    );
+    assert_eq!(
+        shortcuts::fixed_keys(cm_desktop::commands::citation_ids::COPY_AS),
+        Some("Cmd+Alt+c")
     );
     // The app-wide history keeps ⌘[ / ⌘]; the page history never takes them.
     assert_eq!(shortcuts::fixed_keys(shell::BACK), Some("Cmd+["));

@@ -81,3 +81,20 @@ NFKC は `unicode-normalization` crate を使わず、cm-core 内の生成テー
 cm-core は serde/serde_json/uuid 以外の外部依存を持てない（`scripts/check_architecture.py`）ため。
 cm-storage の `test-support` feature は dev-dependency 専用（TEST_ONLY_FEATURES）。
 判断は [search-normalization ADR](../ADR/search-normalization.md)。
+
+## #97 引用のクイックコピー（2026-12-04）
+
+新しい crate は追加していない（`Cargo.lock` 変更なし）。ACS・RSC・Nature・IEEE・APA の整形は cm-core 内の
+自前実装（`cm_core::citation`）で、CSL 処理系も CSL スタイルファイルも同梱しない。比較のため crates.io を
+`cargo info` と、依存を 1 つだけ持つ検証用 crate の lock で確認した:
+
+| crate | version | ライセンス | 確認したこと |
+|---|---|---|---|
+| hayagriva | 0.10.1 | MIT OR Apache-2.0 | 既定 feature `biblatex` + `archive`。`archive/` に CSL スタイル 91 本（`american-chemical-society`・`royal-society-of-chemistry`・`nature`・`ieee`・`apa` を含む）とロケールを同梱し、NOTICE によりそれらは CC BY-SA 3.0。`hayagriva = "=0.10.1"` だけに依存する crate の lock は 82 crate を解決する（ICU collator/normalizer、quick-xml、serde_yaml 0.9.34+deprecated、biblatex 0.12、ciborium など） |
+| citationberg | 0.7.0 | MIT OR Apache-2.0 | hayagriva が使う CSL パーサ |
+| citeproc（citeproc-rs） | — | — | crates.io に公開されていない（git のみ）ため、リリース依存の方針に合わない |
+| weavon-citeproc / citum | 0.2.0 / 0.84.1 | MIT OR Apache-2.0 | crates.io にある別の CSL 処理系。いずれも CSL スタイル（CC BY-SA 3.0）またはその変換が必要で、採らない理由は hayagriva と同じ |
+
+採らなかった理由（CC BY-SA の同梱物をバイナリに含めない、cm-core は serde/serde_json/uuid 以外に依存できない、
+クリップボードがテキストのみで CSL の書式の多くが失われる）と規則の詳細は
+[citation-copy ADR](../ADR/citation-copy.md)。

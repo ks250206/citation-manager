@@ -16,6 +16,7 @@ mod actions_ui;
 mod add_ui;
 mod annotations_ui;
 mod api_ui;
+mod citation_ui;
 mod details_ui;
 mod drafts_ui;
 mod frame_probe;
@@ -129,6 +130,7 @@ actions!(
         SplitView,
         SplitSync,
         SplitOtherPane,
+        CopyCitationAs,
     ]
 );
 enum Event {
@@ -182,6 +184,9 @@ enum Event {
     /// #89 the drafts file and the reads / saves of draft actions (bypass the lanes; the
     /// message's ticket is the draft request's serial).
     Draft(Box<drafts_ui::DraftReply>),
+    /// #97 the citation text for the copy with this serial (bypasses the lanes; bound to its
+    /// copy by `citation::CopyState`).
+    Cite(u64, Result<LibraryReply, ServiceError>),
 }
 struct Message {
     lane: Lane,
@@ -325,6 +330,9 @@ struct LibraryView {
     inspector: inspector_ui::InspectorState,
     /// #96 the smart collection dialogs, Edit Query and the last member query failure.
     smart: smart_ui::SmartState,
+    /// #97 the citation copy in flight and the format "Copy Citation" uses (saved in the
+    /// window session).
+    cite: crate::citation::CopyState,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -463,6 +471,7 @@ impl LibraryView {
             pdf_destination: None,
             inspector: inspector_ui::InspectorState::new(cx),
             smart: smart_ui::SmartState::new(cx),
+            cite: Default::default(),
         };
         view.subscribe_smart_inputs(cx);
         view.subscribe_viewer_inputs(window, cx);
@@ -720,6 +729,10 @@ impl LibraryView {
             }
             Event::Draft(reply) => {
                 self.draft_reply(message.ticket, *reply, cx);
+                return;
+            }
+            Event::Cite(serial, result) => {
+                self.cite_reply(serial, result, cx);
                 return;
             }
             event => Message { event, ..message },
@@ -986,7 +999,8 @@ impl LibraryView {
             | Event::PdfExport(..)
             | Event::Shell(..)
             | Event::SearchPrefilter(..)
-            | Event::Draft(..) => (),
+            | Event::Draft(..)
+            | Event::Cite(..) => (),
         }
         self.lock_fields(cx);
         cx.notify();
@@ -1824,6 +1838,10 @@ impl Render for LibraryView {
             .on_action(cx.listener(|this, _: &SplitOtherPane, w, cx| {
                 this.run_command(crate::commands::pdf_ids::SPLIT_OTHER_PANE, w, cx)
             }))
+            // #97 the format menu of Copy Citation, window-wide.
+            .on_action(cx.listener(|this, _: &CopyCitationAs, w, cx| {
+                this.run_command(crate::commands::citation_ids::COPY_AS, w, cx)
+            }))
             .child(self.header(window, cx))
             .child(body)
             .child(self.status_bar(cx));
@@ -1962,6 +1980,7 @@ pub(crate) fn key_bindings() -> Vec<KeyBinding> {
                 Bound::SplitView => KeyBinding::new(k, SplitView, c),
                 Bound::SplitSync => KeyBinding::new(k, SplitSync, c),
                 Bound::SplitOtherPane => KeyBinding::new(k, SplitOtherPane, c),
+                Bound::CopyCitationAs => KeyBinding::new(k, CopyCitationAs, c),
             }
         })
         .collect()

@@ -350,7 +350,7 @@ fn tex_character(rest: &str) -> Option<(String, usize)> {
 }
 /// Remove protection groups and decode escaped punctuation. Unknown TeX commands
 /// stay verbatim (with a warning); only the finite character table is converted.
-fn decode(text: &str) -> (String, bool) {
+pub(crate) fn decode(text: &str) -> (String, bool) {
     let mut out = String::new();
     let mut rest = text;
     let mut unsupported = false;
@@ -779,11 +779,28 @@ fn identifier(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-:".contains(&b))
 }
 pub struct BibtexSerializer;
+impl BibtexSerializer {
+    /// #97 the same record for pasting into another tool (the clipboard copy): standard
+    /// BibTeX entry types ([`exchange::public_type`]) and no private `cm_data` extension.
+    /// File export ([`BibliographySerializer::encode`]) is unchanged.
+    pub fn encode_public(&self, p: &Paper) -> Result<String, ServiceError> {
+        encode(p, Mode::Public).map(|e| e.text)
+    }
+}
 impl BibliographySerializer for BibtexSerializer {
     fn encode(&self, p: &Paper) -> Result<EncodedRecord, ServiceError> {
+        encode(p, Mode::Exchange)
+    }
+}
+fn encode(p: &Paper, mode: Mode) -> Result<EncodedRecord, ServiceError> {
+    {
         check_paper(p)?;
         let b = &p.bibliography;
         let kind = b.paper_type.as_deref().unwrap_or("misc");
+        let kind = match mode {
+            Mode::Exchange => kind,
+            Mode::Public => public_type(kind),
+        };
         let kind = if identifier(kind) { kind } else { "misc" };
         let key = b.citation_key.as_deref().unwrap_or("");
         if key
@@ -907,6 +924,13 @@ impl BibliographySerializer for BibtexSerializer {
             .ok_or_else(|| invalid("unrepresentable BibTeX record"))?;
         if native.diagnostics.iter().any(|d| d.error) {
             return Err(invalid("unrepresentable BibTeX fields"));
+        }
+        if mode == Mode::Public {
+            out.push_str("}\n");
+            return Ok(EncodedRecord {
+                text: out,
+                diagnostics: vec![],
+            });
         }
         let ext = extension(p, native)?;
         out.push_str(&format!("  cm_data = {{{ext}}},\n}}\n\n"));

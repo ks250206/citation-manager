@@ -46,6 +46,15 @@ pub(super) const CONNECTED: &[&str] = &[
     ids::OPEN,
     ids::SEARCH,
     ids::COPY,
+    // #97 copy citations in one format, and the format menu.
+    crate::commands::citation_ids::COPY_AS,
+    crate::commands::citation_ids::ACS,
+    crate::commands::citation_ids::RSC,
+    crate::commands::citation_ids::NATURE,
+    crate::commands::citation_ids::IEEE,
+    crate::commands::citation_ids::APA,
+    crate::commands::citation_ids::BIBTEX,
+    crate::commands::citation_ids::RIS,
     ids::RESTORE_FOCUS,
     ids::PALETTE,
     ids::NEW,
@@ -311,7 +320,9 @@ impl LibraryView {
                 }
             }
             ids::SEARCH => self.find(&Find, window, cx),
-            ids::COPY => self.copy_citations(&target.papers(), cx),
+            // #97 the plain copy and the per-format copies (format chosen last / this one).
+            id if crate::citation::is_copy(id) => self.copy_citations(id, &target, cx),
+            crate::commands::citation_ids::COPY_AS => self.open_cite_menu(window, cx),
             ids::RESTORE_FOCUS => self.back(&Back, window, cx),
             ids::PALETTE => self.open_palette(window, cx),
             ids::NEW => self.new_paper(&New, window, cx),
@@ -681,45 +692,6 @@ impl LibraryView {
         }
         cx.notify();
     }
-    /// One citation per paper the invocation captured, in that (table) order. Stored
-    /// values only: unsaved edits are not cited. A paper that is no longer loaded stops
-    /// the copy instead of citing a different one (#107).
-    pub(super) fn copy_citations(&mut self, ids: &[PaperId], cx: &mut Context<Self>) {
-        let papers: Vec<&Paper> = ids
-            .iter()
-            .filter_map(|id| {
-                self.editor
-                    .as_ref()
-                    .filter(|p| p.id == *id)
-                    .or_else(|| self.library.papers.iter().find(|p| p.id == *id))
-            })
-            .collect();
-        if papers.is_empty() {
-            self.status("Select a paper to copy its citation", true, cx);
-            return;
-        }
-        if papers.len() != ids.len() {
-            self.status(
-                "Some of those papers are no longer shown; nothing was copied",
-                true,
-                cx,
-            );
-            return;
-        }
-        let lines: Vec<String> = papers
-            .iter()
-            .map(|p| crate::details::citation_text(&p.title, &p.bibliography))
-            .collect();
-        cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
-        if let [line] = lines.as_slice() {
-            self.toast(ToastKind::Success, "Copied citation", None, cx);
-            self.status(format!("Copied: {line}"), false, cx);
-        } else {
-            let text = format!("Copied {} citations", lines.len());
-            self.toast(ToastKind::Success, text.clone(), None, cx);
-            self.status(text, false, cx);
-        }
-    }
     /// Keys the table's GPUI bindings did not consume go through the user keymap
     /// (Vim Normal mode, or VimOff bindings). Text fields never reach this handler.
     pub(super) fn table_key(
@@ -778,6 +750,8 @@ impl LibraryView {
     pub(super) fn palette_overlay(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let entries = self.palette_entries(cx);
         let selected = self.palette_index.min(entries.len().saturating_sub(1));
+        // #97 a copy row says what it would copy now (count, format).
+        let (cite_format, cite_count) = self.cite_facts();
         dialog_scrim("palette-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
@@ -812,6 +786,11 @@ impl LibraryView {
                             })
                             .children(entries.into_iter().enumerate().map(|(i, entry)| {
                                 let disabled = entry.availability.reason();
+                                let cite_hint = crate::citation::palette_hint(
+                                    entry.id,
+                                    cite_format,
+                                    cite_count,
+                                );
                                 let shortcut = self.shortcut_label(entry.id);
                                 let id = entry.id;
                                 div()
@@ -851,7 +830,9 @@ impl LibraryView {
                                             )
                                             .child(
                                                 hint(disabled.unwrap_or_else(|| {
-                                                    entry.description.to_owned()
+                                                    cite_hint.unwrap_or_else(|| {
+                                                        entry.description.to_owned()
+                                                    })
                                                 }))
                                                 .whitespace_nowrap()
                                                 .overflow_hidden()

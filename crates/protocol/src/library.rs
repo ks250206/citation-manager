@@ -14,12 +14,18 @@ pub enum LibraryRequest {
     Update(Box<Paper>),
     /// #27 merge-patch applied on the library worker (read + update in one step).
     Patch(PaperId, Box<PaperPatch>),
+    /// #97 the citation text of exactly these papers, in this order (read only: the same
+    /// operation as `Get`). Styles are formatted by `cm_core::citation`, BibTeX / RIS by
+    /// the #13 serializers.
+    Cite(crate::citation::CiteRequest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LibraryReply {
     Papers(Vec<Paper>),
     Paper(Box<Paper>),
+    /// #97 the answer to `Cite`.
+    Citations(crate::citation::Citations),
 }
 
 pub type Completion = Box<dyn FnOnce(Result<LibraryReply, ServiceError>) + Send>;
