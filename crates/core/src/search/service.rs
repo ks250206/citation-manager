@@ -141,6 +141,30 @@ pub trait SearchIndex {
         weights: &Weights,
         max: u32,
     ) -> Result<Vec<Candidate>, ServiceError>;
+    /// #96 every active paper with a document of `sources` matching `text` as one phrase
+    /// (the rows `fts` would return without a cap), unranked and without duplicates, for
+    /// `matching_papers`. The default asks `fts` for every row; an index can skip ranking.
+    fn fts_papers(
+        &self,
+        tokenizer: Tokenizer,
+        text: &str,
+        filter: &ResolvedFilter,
+        sources: &[DocumentSource],
+    ) -> Result<Vec<PaperId>, ServiceError> {
+        let papers: HashSet<PaperId> = self
+            .fts(
+                tokenizer,
+                text,
+                filter,
+                sources,
+                &Weights::default(),
+                u32::MAX,
+            )?
+            .into_iter()
+            .map(|c| c.paper_id)
+            .collect();
+        Ok(papers.into_iter().collect())
+    }
     /// Bibliographic documents of papers matching `filter` (filter-only queries).
     fn filtered(&self, filter: &ResolvedFilter, max: u32) -> Result<Vec<Candidate>, ServiceError>;
     /// Examines documents in id order after `after`, at most `max_rows`, stopping early at
@@ -1066,7 +1090,6 @@ fn match_all(
         return Ok(HashSet::new());
     }
     let version = index.normalization()?;
-    let weights = Weights::default();
     let mut papers: Option<HashSet<PaperId>> = None;
     for text in &plan.texts {
         let mut clause: HashSet<PaperId> = HashSet::new();
@@ -1079,15 +1102,9 @@ fn match_all(
                 &[Tokenizer::Words, Tokenizer::Trigram]
             };
             for tokenizer in tokenizers {
-                let found = index.fts(
-                    *tokenizer,
-                    &variant.text,
-                    filter,
-                    &sources_list,
-                    &weights,
-                    u32::MAX,
-                )?;
-                clause.extend(found.into_iter().map(|c| c.paper_id));
+                // Membership needs no ranking: the unranked port is the same match.
+                let found = index.fts_papers(*tokenizer, &variant.text, filter, &sources_list)?;
+                clause.extend(found);
             }
             if is_short(variant) && !needles.contains(&variant.text) {
                 needles.push(variant.text.clone());
