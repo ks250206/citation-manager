@@ -1,0 +1,179 @@
+{
+  "schema": "cm-visual-baselines/1",
+  "environment": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "packages": {
+      "xvfb": "2:21.1.12-1ubuntu1.9",
+      "mesa-vulkan-drivers": "25.2.8-0ubuntu0.24.04.5",
+      "libllvm20": "1:20.1.2-0ubuntu1~24.04.3",
+      "libvulkan1": "1.3.275.0-1build1",
+      "imagemagick": "8:6.9.12.98+dfsg1-5.2build2",
+      "fonts-ibm-plex": "6.1.1-1",
+      "fonts-ipafont-gothic": "00303-21ubuntu1",
+      "fonts-dejavu-core": "2.37-8"
+    }
+  },
+  "last_update_reason": "#110 initial baselines: Library, Search, Inspector, Add / Import review, PDF, Split View, empty / loading / error states and layout stress, built from main before #126 (menus, tab strip, drag images, toasts)",
+  "baselines": {
+    "cards-dark-compact": {
+      "sha256": "1516d31a41523c2900d0cef7e4d08bf5fe6249da1116ee9e96c8ce8340475278",
+      "width": 1320,
+      "height": 860
+    },
+    "cards-light-comfortable-w680": {
+      "sha256": "359944f14c6cfebbd0b8e15b980ff48f5680211db911fa985464fb651a50c4de",
+      "width": 680,
+      "height": 860
+    },
+    "cite-light-comfortable": {
+      "sha256": "7c004680ce46ac9cfea34d15ae4a15ffc75626bc3c6e0558fc6a398edfceed61",
+      "width": 1320,
+      "height": 860
+    },
+    "empty-dark-compact": {
+      "sha256": "0962f98b89944f6b4f471dddde0f62ef94db66581a565e1147798fe9e4602373",
+      "width": 1320,
+      "height": 860
+    },
+    "empty-light-comfortable": {
+      "sha256": "c15adfc9400a1a280b1d50b4aa66c9a4db22313171d228852fca279921d23015",
+      "width": 1320,
+      "height": 860
+    },
+    "error-dark-compact": {
+      "sha256": "244bbc44a274e8d81a6325f11a319489c9b360606dd22d0ad718827c7c61427f",
+      "width": 1320,
+      "height": 860
+    },
+    "error-light-comfortable": {
+      "sha256": "e553a8082745fadc9ae4af8e74def674085feaff752e2dd7e1eb0c4b820ff1e4",
+      "width": 1320,
+      "height": 860
+    },
+    "import-review-dark-compact": {
+      "sha256": "e4babcbbc9b776982f753a03ba469dd9fac64ee2e9e6d3a4e9c004694db55a18",
+      "width": 1320,
+      "height": 860
+    },
+    "import-review-light-comfortable": {
+      "sha256": "3c432c3fbcf1d008a27ce906d588c5718378a1f06f5b85e8a57a5eec2fd79bfb",
+      "width": 1320,
+      "height": 860
+    },
+    "inspector-dark-comfortable": {
+      "sha256": "34247e7f7d5424e43a054a9c9d376e63cfee13b7b0808534c365a35e06401059",
+      "width": 1320,
+      "height": 860
+    },
+    "inspector-light-comfortable": {
+      "sha256": "4d22d39166697e067adbcb69fc9b3efb8f97d3f786d8ff2b6506a1ec979181f1",
+      "width": 1320,
+      "height": 860
+    },
+    "library-multi-dark-compact": {
+      "sha256": "3f164e6b9b3a0d477eb44c899f27043a760daaf70853fe547af7d2bf655b66d9",
+      "width": 1320,
+      "height": 860
+    },
+    "library-multi-light-comfortable": {
+      "sha256": "c20bda5ecbf2f6606c8bc4d6f5fc5fcbad3157bacc765bca4f89ec0833e80152",
+      "width": 1320,
+      "height": 860
+    },
+    "library-multi-light-compact-w900": {
+      "sha256": "ad4a4f118b6b18968c64ff7afbc9c4ce3b37fd59f9187586ac418cc821858296",
+      "width": 900,
+      "height": 860
+    },
+    "library-single-dark-comfortable": {
+      "sha256": "6a4a922c0126667479ee816d928015cbad86261095566fde4e9e112b59f28baf",
+      "width": 1320,
+      "height": 860
+    },
+    "library-single-dark-compact": {
+      "sha256": "6c021fc3dab9a32bd9eecd2f02f7d2201e7264f18bc0c06532e0b53acf2bba0a",
+      "width": 1320,
+      "height": 860
+    },
+    "library-single-dark-compact-w680": {
+      "sha256": "ff9491d81b8565347865db2e566d7cfa3849b82eb7595913e3adb27307f4e4df",
+      "width": 680,
+      "height": 860
+    },
+    "library-single-light-comfortable": {
+      "sha256": "9c7cf76470db021d4d6908e2a0b0d40089cd63eb48629c0ba65a814805cec99a",
+      "width": 1320,
+      "height": 860
+    },
+    "library-single-light-comfortable-w900": {
+      "sha256": "c6976c0fafd303ab357f94b4dd5571e8794d5e49fa1c10c484764db267ba4fa3",
+      "width": 900,
+      "height": 860
+    },
+    "library-single-light-compact": {
+      "sha256": "ee5551898227123e4bb4a81e18debfb520180d7c243993f3fb7e974ec87b5d70",
+      "width": 1320,
+      "height": 860
+    },
+    "loading-dark-compact": {
+      "sha256": "1102060de418ed3ff65bf9177cddc9406d0e1a236db9ded8b7ba1bcc7a0de250",
+      "width": 1320,
+      "height": 860
+    },
+    "loading-light-comfortable": {
+      "sha256": "a0d104b1e00e8499ad6bd4a4a8532a1ec688787a48bbcdbaa451c8b5096dc6db",
+      "width": 1320,
+      "height": 860
+    },
+    "pdf-dark-compact": {
+      "sha256": "5d99626528b492365bdf7f91671e12442958ca7e13e97fa7105ce40bc36a384d",
+      "width": 1320,
+      "height": 860
+    },
+    "pdf-light-comfortable": {
+      "sha256": "0dfa0cf0547c8ccc64c7ddbfadb6e9d22e1833af608e313d1b4de67d6dc900de",
+      "width": 1320,
+      "height": 860
+    },
+    "pdf-light-comfortable-w900": {
+      "sha256": "111ff5d9a0ec2ddfa23cb7a1abfc69c51da92d92c4b595ee7fc47068f4770061",
+      "width": 900,
+      "height": 860
+    },
+    "search-dark-compact": {
+      "sha256": "4b587b8f9d7f8951492cedbaeb814ecf602be4b917948fc1ef7c1ff1080ecfed",
+      "width": 1320,
+      "height": 860
+    },
+    "search-light-comfortable": {
+      "sha256": "20fb39979bf65bbfd7659bb9b0c3f5159eb504778c26b7989589355fb147d2ba",
+      "width": 1320,
+      "height": 860
+    },
+    "search-light-comfortable-w760": {
+      "sha256": "5ce3ad42930e1d690350bc58a0ee313d5c3840448bca62a80abd2287fcadbf63",
+      "width": 760,
+      "height": 860
+    },
+    "split-dark-compact": {
+      "sha256": "17f4431a91e0834e8b00823e1ace904fa24bafe1aa78dc609c222ee933aba856",
+      "width": 1320,
+      "height": 860
+    },
+    "split-light-comfortable": {
+      "sha256": "8f06e2781389782ab6576d7a0b2881f4ac91ae2b198edb56798df2d702022fe0",
+      "width": 1320,
+      "height": 860
+    },
+    "tabs-light-comfortable": {
+      "sha256": "daac57e90b7bc04e2bb748449f4e5c762174992d3569e7386643b8d8a109a491",
+      "width": 1320,
+      "height": 860
+    },
+    "tabs-light-compact-w760": {
+      "sha256": "cfb534d10df02f1ec6afbc803cc756a2fb7af5161e20871afd946773725d5723",
+      "width": 760,
+      "height": 860
+    }
+  }
+}

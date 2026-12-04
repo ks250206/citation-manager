@@ -39,7 +39,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Drop non-cargo outputs restored with the build cache
         # rust-cache restores target/; PDF evidence, fetched runtimes and export fixtures must be fresh.
-        run: rm -rf target/pdfium-validation target/pdfium-poc target/pdfium-linux target/pdf-export-test-* target/pdfium-tools target/component-gallery
+        run: rm -rf target/pdfium-validation target/pdfium-poc target/pdfium-linux target/pdf-export-test-* target/pdfium-tools target/component-gallery target/visual
       # Platform-independent gates run here only (formerly on the macOS `contracts` job).
       - run: cargo fmt --all -- --check
       - run: python3 scripts/check_architecture.py
@@ -89,6 +89,31 @@ jobs:
           export CM_PDFIUM_LIBRARY="$GITHUB_WORKSPACE/target/pdfium-linux/lib/libpdfium.so"
           cargo test -p cm-pdf --features runtime --locked --test metadata_runtime --test runtime --test extract_runtime --test export_runtime --test layouts_runtime
           cargo test -p cm-daemon --features pdfium-runtime-tests --locked --test fulltext_runtime --test pdf_export_runtime
+      # #110 (M6-20) visual regression: the real app (citation-manager + papersd + the pinned
+      # PDFium) in fixed scenes on a private Xvfb with lavapipe, pinned fonts (SHA-256 checked),
+      # DPI 96, C.UTF-8 and UTC, compared with tests/visual/linux-xvfb-lavapipe (channel
+      # tolerance 4, at most 10 differing pixels; docs/validation/VISUAL_REGRESSION.md). Linux
+      # only: macOS has no baselines and is not run.
+      - name: Visual regression (Xvfb, lavapipe)
+        run: |
+          sudo apt-get install -y xvfb imagemagick mesa-vulkan-drivers fonts-ibm-plex \
+            fonts-ipafont-gothic fonts-dejavu-core
+          cargo build -p cm-daemon --bins --features desktop-bootstrap --locked
+          cargo build -p cm-storage --example visual_fixture --locked
+          python3 scripts/visual/run.py --build-dir target/debug \
+            --pdfium target/pdfium-linux/lib/libpdfium.so --out target/visual
+      - name: Keep the visual regression expected / actual / diff images
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: visual-regression
+          path: |
+            target/visual/actual/
+            target/visual/diff/
+            target/visual/report.json
+            target/visual/environment.json
+            target/visual/work/*/app.log
+          if-no-files-found: warn
       - name: Independent check of the annotated export (pypdf structure + poppler rendering, no PDFium)
         run: |
           sudo apt-get install -y poppler-utils
