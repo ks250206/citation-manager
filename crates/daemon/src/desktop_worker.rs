@@ -331,7 +331,10 @@ impl LibraryClient for InProcessLibraryClient {
         complete: Reply<Organization>,
     ) -> Result<(), ServiceError> {
         self.enqueue(complete, move |w| {
-            use cm_core::{collections::CollectionService, tags::TagService};
+            use cm_core::{
+                collections::CollectionService, smart_collections::SmartCollectionService,
+                tags::TagService,
+            };
             use cm_protocol::organization::OrganizationItem;
             let mut item = None;
             match request {
@@ -340,6 +343,7 @@ impl LibraryClient for InProcessLibraryClient {
                     return Ok(Organization {
                         collections: CollectionService::new(w.db.collections()).for_paper(id)?,
                         tags: TagService::new(w.db.tags()).for_paper(id)?,
+                        smart_collections: Vec::new(),
                         item: None,
                     });
                 }
@@ -386,10 +390,24 @@ impl LibraryClient for InProcessLibraryClient {
                         s.remove_paper(p, t)?;
                     }
                 }
+                OrganizationRequest::CreateSmartCollection(v) => {
+                    item = Some(OrganizationItem::SmartCollection(
+                        SmartCollectionService::new(w.db.smart_collections()).create(v)?,
+                    ));
+                }
+                OrganizationRequest::UpdateSmartCollection(id, v) => {
+                    item = Some(OrganizationItem::SmartCollection(
+                        SmartCollectionService::new(w.db.smart_collections()).update(id, v)?,
+                    ));
+                }
+                OrganizationRequest::DeleteSmartCollection(id) => {
+                    SmartCollectionService::new(w.db.smart_collections()).delete(id)?
+                }
             }
             Ok(Organization {
                 collections: CollectionService::new(w.db.collections()).list()?,
                 tags: TagService::new(w.db.tags()).list()?,
+                smart_collections: SmartCollectionService::new(w.db.smart_collections()).list()?,
                 item,
             })
         })

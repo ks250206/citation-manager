@@ -2,7 +2,7 @@
 //! snippets are claimed here. #18 can implement this port and extend search via
 //! a separate fulltext contract without changing organization/filter semantics.
 use crate::{ServiceError, papers::PaperVisibility};
-use cm_domain::{CollectionId, Paper, PaperId, TagId};
+use cm_domain::{CollectionId, Paper, PaperId, SmartCollectionId, TagId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -34,6 +34,11 @@ pub struct LibraryFilter {
     /// MIME application/pdf (parameters and surrounding SP/HTAB ignored). This is
     /// metadata presence, not a claim about file existence or PDF validity.
     pub has_pdf: Option<bool>,
+    /// #96: the current members of this smart collection (its saved search, evaluated for
+    /// every page), ANDed with the other conditions. Active papers only. A definition that
+    /// does not evaluate is `InvalidInput`; an unknown ID is `NotFound`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smart_collection: Option<SmartCollectionId>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum SortField {
@@ -88,6 +93,7 @@ impl LibraryQuery {
         if f.tags.len() > 100
             || f.tags.iter().any(|id| id.0.is_nil())
             || f.collection.is_some_and(|id| id.0.is_nil())
+            || f.smart_collection.is_some_and(|id| id.0.is_nil())
         {
             return Err(invalid("filter requires non-nil IDs and at most 100 tags"));
         }
@@ -108,6 +114,9 @@ impl LibraryQuery {
             && from > to
         {
             return Err(invalid("inverted year range"));
+        }
+        if f.smart_collection.is_some() && f.visibility != PaperVisibility::Active {
+            return Err(invalid("smart collections list active papers only"));
         }
         if let Some(cursor) = &self.after {
             cursor.position_for(self)?;

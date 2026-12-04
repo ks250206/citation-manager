@@ -15,6 +15,8 @@ pub mod pdf_export;
 pub mod policy;
 pub mod ports;
 pub mod search;
+/// #96 (M6-13) smart collections: saved searches evaluated on every listing.
+pub mod smart_collections;
 pub mod tags;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -6,9 +6,11 @@ use cm_core::{
         SortValue, TagMatch,
     },
     papers::PaperVisibility,
+    smart_collections::SmartFilter,
 };
 use cm_domain::{Paper, PaperId};
 use rusqlite::{Connection, params_from_iter, types::Value};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 pub struct SqliteLibraryQuery<'a> {
@@ -67,7 +69,45 @@ fn contributor_match(parameter: &str, authors_only: bool) -> String {
         "EXISTS(SELECT 1 FROM paper_people pp JOIN people person ON person.id=pp.person_id WHERE pp.paper_id=p.id {role} AND ({any}))"
     )
 }
-fn predicate(query: &LibraryQuery) -> Result<Predicate, ServiceError> {
+/// #96: a smart collection's chip conditions and, when it has search text, its members.
+type Smart = (SmartFilter, Option<HashSet<PaperId>>);
+fn smart_predicate(b: &mut Predicate, (filter, members): &Smart) {
+    if let Some(members) = members {
+        let ids: Vec<String> = members.iter().map(|id| id.0.to_string()).collect();
+        let v = b.bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()));
+        b.and(&format!("p.id IN (SELECT value FROM json_each({v}))"));
+    }
+    for tag in &filter.tags {
+        let v = b.bind(tag.0.to_string());
+        b.and(&format!(
+            "EXISTS(SELECT 1 FROM paper_tags pt WHERE pt.paper_id=p.id AND pt.tag_id={v})"
+        ));
+    }
+    for collection in &filter.collections {
+        let v = b.bind(collection.0.to_string());
+        b.and(&format!("EXISTS(SELECT 1 FROM paper_collections pc WHERE pc.paper_id=p.id AND pc.collection_id={v})"));
+    }
+    if let Some(author) = &filter.author {
+        let v = b.bind(author.clone());
+        b.and(&contributor_match(&v, true));
+    }
+    if let Some(year) = filter.year_from {
+        let v = b.bind(year);
+        b.and(&format!("p.year>={v}"));
+    }
+    if let Some(year) = filter.year_to {
+        let v = b.bind(year);
+        b.and(&format!("p.year<={v}"));
+    }
+    if let Some(kind) = &filter.paper_type {
+        let v = b.bind(kind.clone());
+        b.and(&format!("p.type={v}"));
+    }
+    if let Some(has) = filter.has_pdf {
+        b.and(&format!("{}{PDF}", if has { "" } else { "NOT " }));
+    }
+}
+fn predicate(query: &LibraryQuery, smart: Option<&Smart>) -> Result<Predicate, ServiceError> {
     let mut b = Predicate {
         sql: format!(
             "SELECT p.id,{} FROM papers p WHERE 1=1",
@@ -119,6 +159,9 @@ fn predicate(query: &LibraryQuery) -> Result<Predicate, ServiceError> {
     }
     if let Some(has) = f.has_pdf {
         b.and(&format!("{}{PDF}", if has { "" } else { "NOT " }));
+    }
+    if let Some(smart) = smart {
+        smart_predicate(&mut b, smart);
     }
     if let Some(keyword) = &f.keyword {
         for token in keyword.split_whitespace() {
@@ -237,11 +280,17 @@ fn sort_value(p: &Paper, field: SortField) -> Result<SortValue, ServiceError> {
 impl LibraryQueryRepository for SqliteLibraryQuery<'_> {
     fn query(&self, query: &LibraryQuery) -> Result<LibraryPage, ServiceError> {
         query.validate()?;
-        let b = predicate(query)?;
         let tx = self
             .connection
             .unchecked_transaction()
             .map_err(service_error)?;
+        // The definition is read and evaluated in the same read transaction as the page.
+        let smart = query
+            .filter
+            .smart_collection
+            .map(|id| super::smart::members(&tx, id))
+            .transpose()?;
+        let b = predicate(query, smart.as_ref())?;
         let ids = tx
             .prepare(&b.sql)
             .map_err(service_error)?

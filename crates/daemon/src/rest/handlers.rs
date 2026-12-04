@@ -30,7 +30,7 @@ use cm_protocol::{
         Edit, NewAnnotation, Source,
     },
     attachments::{PdfReply, RenderFailure},
-    domain::{AttachmentId, CollectionId, Paper, PaperId, TagId},
+    domain::{AttachmentId, CollectionId, Paper, PaperId, SmartCollectionId, TagId},
     exchange::{ExportRequest, ExportSelection, Format, ImportReply, ImportRequestUi},
     geometry::Quad,
     import::{ImportAction, ImportCommit, ImportDecision, ImportDestination, ImportPreview},
@@ -93,6 +93,12 @@ pub fn routes() -> Vec<(&'static str, MethodRouter<App>)> {
         ("DELETE /collections/{id}", delete(delete_collection)),
         ("POST /collections/{id}/papers", post(collection_member)),
         ("POST /collections/{id}/papers/bulk-move", post(bulk_move)),
+        ("GET /smart-collections", get(list_smart_collections)),
+        ("GET /smart-collections/{id}", get(get_smart_collection)),
+        (
+            "GET /smart-collections/{id}/papers",
+            get(smart_collection_papers),
+        ),
         ("GET /tags", get(list_tags)),
         ("POST /tags", post(create_tag)),
         ("DELETE /tags/{id}", delete(delete_tag)),
@@ -220,9 +226,39 @@ async fn list_papers(ctx: Ctx, uri: Uri) -> Result<Response, ApiError> {
         year_to: q.year_to,
         paper_type: q.paper_type,
         has_pdf: q.has_pdf,
+        smart_collection: None,
     };
-    let sort = LibrarySort {
-        field: match q.sort.as_deref() {
+    let sort = library_sort(q.sort.as_deref(), q.direction.as_deref())?;
+    let after = match q.cursor {
+        Some(c) => Some(LibraryCursor::from_encoded(decode_cursor(&c)?).map_err(ApiError::from)?),
+        None => None,
+    };
+    let request = LibraryQuery {
+        filter,
+        sort,
+        after,
+        limit: q.limit.unwrap_or(DEFAULT_PAGE_LIMIT),
+    };
+    library_page(&ctx, request).await
+}
+
+/// One page of a library query in the `GET /papers` shape.
+async fn library_page(ctx: &Ctx, request: LibraryQuery) -> Result<Response, ApiError> {
+    let page = ctx
+        .run(move |c| match c.call(Command::Query(request))? {
+            Reply::Page(page) => Ok(page),
+            other => unexpected(other),
+        })
+        .await?;
+    Ok(ok(json!({
+        "papers": page.papers,
+        "next_cursor": page.next.map(|c| encode_cursor(c.as_str())),
+    })))
+}
+
+fn library_sort(sort: Option<&str>, direction: Option<&str>) -> Result<LibrarySort, ApiError> {
+    Ok(LibrarySort {
+        field: match sort {
             None | Some("id") => SortField::Id,
             Some("title") => SortField::Title,
             Some("year") => SortField::Year,
@@ -234,32 +270,12 @@ async fn list_papers(ctx: Ctx, uri: Uri) -> Result<Response, ApiError> {
                 ));
             }
         },
-        direction: match q.direction.as_deref() {
+        direction: match direction {
             None | Some("asc") => SortDirection::Asc,
             Some("desc") => SortDirection::Desc,
             Some(_) => return Err(ApiError::invalid("direction must be asc or desc")),
         },
-    };
-    let after = match q.cursor {
-        Some(c) => Some(LibraryCursor::from_encoded(decode_cursor(&c)?).map_err(ApiError::from)?),
-        None => None,
-    };
-    let request = LibraryQuery {
-        filter,
-        sort,
-        after,
-        limit: q.limit.unwrap_or(DEFAULT_PAGE_LIMIT),
-    };
-    let page = ctx
-        .run(move |c| match c.call(Command::Query(request))? {
-            Reply::Page(page) => Ok(page),
-            other => unexpected(other),
-        })
-        .await?;
-    Ok(ok(json!({
-        "papers": page.papers,
-        "next_cursor": page.next.map(|c| encode_cursor(c.as_str())),
-    })))
+    })
 }
 
 async fn get_paper(ctx: Ctx, Path(id): Path<String>) -> Result<Response, ApiError> {
@@ -997,6 +1013,57 @@ async fn list_collections(ctx: Ctx) -> Result<Response, ApiError> {
     let o = organization(&ctx, OrganizationRequest::List).await?;
     Ok(ok(json!({ "collections": o.collections })))
 }
+// ---------------------------------------------------------------- smart collections (#96)
+
+fn smart_collection_id(text: &str) -> Result<SmartCollectionId, ApiError> {
+    uuid(text, "smart collection id").map(SmartCollectionId)
+}
+async fn list_smart_collections(ctx: Ctx) -> Result<Response, ApiError> {
+    let o = organization(&ctx, OrganizationRequest::List).await?;
+    Ok(ok(json!({ "smart_collections": o.smart_collections })))
+}
+async fn get_smart_collection(ctx: Ctx, Path(id): Path<String>) -> Result<Response, ApiError> {
+    let id = smart_collection_id(&id)?;
+    let o = organization(&ctx, OrganizationRequest::List).await?;
+    match o.smart_collections.into_iter().find(|s| s.id == id) {
+        Some(smart) => Ok(ok(json!({ "smart_collection": smart }))),
+        None => Err(ApiError::for_status(StatusCode::NOT_FOUND)),
+    }
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SmartPapersQuery {
+    limit: Option<u32>,
+    cursor: Option<String>,
+    sort: Option<String>,
+    direction: Option<String>,
+}
+/// Current members, evaluated for every page (the `GET /papers` shape). A definition that
+/// no longer evaluates is a 400 `invalid_input` with its reason, never every paper.
+async fn smart_collection_papers(
+    ctx: Ctx,
+    Path(id): Path<String>,
+    uri: Uri,
+) -> Result<Response, ApiError> {
+    let id = smart_collection_id(&id)?;
+    let q: SmartPapersQuery = query(&uri)?;
+    let request = LibraryQuery {
+        filter: LibraryFilter {
+            smart_collection: Some(id),
+            ..Default::default()
+        },
+        sort: library_sort(q.sort.as_deref(), q.direction.as_deref())?,
+        after: match q.cursor {
+            Some(c) => {
+                Some(LibraryCursor::from_encoded(decode_cursor(&c)?).map_err(ApiError::from)?)
+            }
+            None => None,
+        },
+        limit: q.limit.unwrap_or(DEFAULT_PAGE_LIMIT),
+    };
+    library_page(&ctx, request).await
+}
+
 async fn list_tags(ctx: Ctx) -> Result<Response, ApiError> {
     let o = organization(&ctx, OrganizationRequest::List).await?;
     Ok(ok(json!({ "tags": o.tags })))

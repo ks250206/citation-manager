@@ -8,9 +8,11 @@ pub use papers::SqlitePapers;
 pub(crate) mod collections;
 mod organization;
 mod queries;
+pub(crate) mod smart;
 mod tags;
 pub use collections::SqliteCollections;
 pub use queries::SqliteLibraryQuery;
+pub use smart::SqliteSmartCollections;
 pub use tags::SqliteTags;
 
 mod import;

@@ -7,6 +7,7 @@ pub mod import;
 pub mod mcp;
 pub mod read;
 pub mod server;
+pub mod smart;
 
 use crate::{
     Prompt,
@@ -39,6 +40,8 @@ pub fn name(command: &Command) -> String {
         Command::Search(_) => "search".into(),
         Command::List(_) => "list".into(),
         Command::Show(_) => "show".into(),
+        Command::Smart(crate::args::Smart::List) => "smart list".into(),
+        Command::Smart(crate::args::Smart::Show(_)) => "smart show".into(),
         Command::Fulltext(_) => "fulltext".into(),
         Command::Annotations(_) => "annotations".into(),
         Command::Export(_) => "export".into(),
@@ -82,6 +85,7 @@ pub fn dispatch(
         Command::Search(args) => read::search(&mut open(cli, Need::Read)?, args)?,
         Command::List(args) => read::list(&mut open(cli, Need::Read)?, args)?,
         Command::Show(args) => read::show(&mut open(cli, Need::Read)?, args)?,
+        Command::Smart(command) => smart::run(&mut open(cli, Need::Read)?, command)?,
         Command::Fulltext(args) => read::fulltext(&mut open(cli, Need::Read)?, args)?,
         Command::Annotations(args) => read::annotations(&mut open(cli, Need::Read)?, args)?,
         Command::Export(args) => {

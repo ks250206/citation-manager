@@ -386,3 +386,94 @@ fn year_range(value: &str) -> Option<ClauseKind> {
     let (from, to) = (year(from)?, year(to)?);
     (from <= to).then_some(ClauseKind::YearRange { from, to })
 }
+
+/// #96 canonical text of a parsed query: clauses in source order, separated by one space.
+/// Terms stay bare; phrases are quoted; field keys are lowercase and their values (already
+/// normalized by the parser: DOI, tag key, collection display name) are quoted only when
+/// they contain whitespace, `"` or `\`. `parse(canonical(q))` yields the same clause kinds,
+/// and canonicalizing that again yields the same text, so stored smart collection queries
+/// compare by text.
+pub fn canonical(query: &Query) -> String {
+    let mut out = String::new();
+    for clause in &query.clauses {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        match &clause.kind {
+            ClauseKind::Term(t) => out.push_str(t),
+            ClauseKind::Phrase(t) => push_quoted(&mut out, t),
+            ClauseKind::Doi(doi) => push_field(&mut out, "doi", doi),
+            ClauseKind::Tag(key) => push_field(&mut out, "tag", key.as_str()),
+            ClauseKind::Collection(name) => push_field(&mut out, "collection", name),
+            ClauseKind::YearRange { from, to } => out.push_str(&format!("year:{from:04}..{to:04}")),
+            ClauseKind::HasPdf => out.push_str("has:pdf"),
+        }
+    }
+    out
+}
+
+fn push_field(out: &mut String, key: &str, value: &str) {
+    out.push_str(key);
+    out.push(':');
+    if value
+        .chars()
+        .any(|c| c.is_whitespace() || matches!(c, '"' | '\\'))
+    {
+        push_quoted(out, value);
+    } else {
+        out.push_str(value);
+    }
+}
+
+fn push_quoted(out: &mut String, value: &str) {
+    out.push('"');
+    for c in value.chars() {
+        if matches!(c, '"' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod canonical_tests {
+    use super::*;
+
+    fn kinds(q: &Query) -> Vec<ClauseKind> {
+        q.clauses.iter().map(|c| c.kind.clone()).collect()
+    }
+
+    #[test]
+    fn canonical_text_round_trips_and_is_a_fixed_point() {
+        for input in [
+            "lithium",
+            "  lithium   anode ",
+            "\"solid electrolyte\"",
+            "\"say \\\"hi\\\" \\\\ there\"",
+            "DOI:10.1234/ABC.def",
+            "Tag:Anode tag:\"Two  Words\"",
+            "collection:\"Reading list\" collection:reading",
+            "year:0999..2020 has:PDF",
+            "\"a:b\" 界面 Ω",
+            "TAG:\"quote\\\"d\"",
+        ] {
+            let parsed = parse(input).unwrap();
+            let text = canonical(&parsed);
+            let again = parse(&text).unwrap_or_else(|e| panic!("{input:?} -> {text:?}: {e:?}"));
+            assert_eq!(kinds(&parsed), kinds(&again), "{input:?} -> {text:?}");
+            assert_eq!(canonical(&again), text, "fixed point for {input:?}");
+        }
+    }
+
+    #[test]
+    fn canonical_text_normalizes_keys_spacing_and_values() {
+        let q = parse("  DOI:10.1234/ABC   Tag:Anode  year:2020..2021 HAS:pdf \"x y\"").unwrap();
+        assert_eq!(
+            canonical(&q),
+            "doi:10.1234/abc tag:anode year:2020..2021 has:pdf \"x y\""
+        );
+        let q = parse("collection:\"My  list\"").unwrap();
+        assert_eq!(canonical(&q), "collection:\"My list\"");
+    }
+}

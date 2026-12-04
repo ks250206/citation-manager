@@ -163,16 +163,18 @@ impl Command {
             Self::Organization(r) => match r {
                 OrganizationRequest::List => O::OrganizationList,
                 OrganizationRequest::ForPaper(_) => O::OrganizationForPaper,
-                OrganizationRequest::DeleteCollection(_) | OrganizationRequest::DeleteTag(_) => {
-                    O::OrganizationDelete
-                }
+                OrganizationRequest::DeleteCollection(_)
+                | OrganizationRequest::DeleteTag(_)
+                | OrganizationRequest::DeleteSmartCollection(_) => O::OrganizationDelete,
                 OrganizationRequest::CreateCollection(_)
                 | OrganizationRequest::UpdateCollection(..)
                 | OrganizationRequest::CollectionMember(..)
                 | OrganizationRequest::MoveCollectionMember(..)
                 | OrganizationRequest::CreateTag(_)
                 | OrganizationRequest::UpdateTag(..)
-                | OrganizationRequest::TagMember(..) => O::OrganizationWrite,
+                | OrganizationRequest::TagMember(..)
+                | OrganizationRequest::CreateSmartCollection(_)
+                | OrganizationRequest::UpdateSmartCollection(..) => O::OrganizationWrite,
             },
             Self::Lifecycle { deleted: true, .. } => O::PaperTrash,
             Self::Lifecycle { deleted: false, .. } => O::PaperRestore,

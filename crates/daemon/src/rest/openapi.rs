@@ -476,6 +476,52 @@ const OPS: &[Op] = &[
         extra: &[],
     },
     Op {
+        name: "GET /smart-collections",
+        id: "listSmartCollections",
+        summary: "All smart collections (saved searches) with their definitions",
+        params: &[],
+        body: None,
+        ok: 200,
+        ok_also: None,
+        response: Some("SmartCollectionList"),
+        extra: &[],
+    },
+    Op {
+        name: "GET /smart-collections/{id}",
+        id: "getSmartCollection",
+        summary: "One smart collection: name, revision and versioned definition",
+        params: &[ID],
+        body: None,
+        ok: 200,
+        ok_also: None,
+        response: Some("SmartCollectionEnvelope"),
+        extra: &[404],
+    },
+    Op {
+        name: "GET /smart-collections/{id}/papers",
+        id: "listSmartCollectionPapers",
+        summary: "Current members of a smart collection (evaluated per page; 400 when the definition no longer evaluates)",
+        params: &[
+            LIMIT,
+            CURSOR,
+            q!(
+                "sort",
+                || enumeration(&["id", "title", "year", "created_at", "updated_at"]),
+                "Sort field (default id)"
+            ),
+            q!(
+                "direction",
+                || enumeration(&["asc", "desc"]),
+                "Sort direction (default asc)"
+            ),
+        ],
+        body: None,
+        ok: 200,
+        ok_also: None,
+        response: Some("PaperPage"),
+        extra: &[404],
+    },
+    Op {
         name: "GET /tags",
         id: "listTags",
         summary: "All tags",
@@ -1203,6 +1249,80 @@ fn schemas(limits: &Limits) -> Value {
         ),
         ("TagList", obj(&["tags"], vec![("tags", arr(r("Tag")))])),
         (
+            "SmartFilter",
+            obj(
+                &[],
+                vec![
+                    ("year_from", int()),
+                    ("year_to", int()),
+                    ("has_pdf", boolean()),
+                    ("paper_type", s()),
+                    ("author", s()),
+                    ("tags", arr(id())),
+                    ("collections", arr(id())),
+                ],
+            ),
+        ),
+        (
+            "SmartQuery",
+            obj(
+                &["version", "query", "sources", "filter"],
+                vec![
+                    (
+                        "version",
+                        json!({"type": "integer", "description": "Definition version (1); another version is reported in `error`"}),
+                    ),
+                    (
+                        "query",
+                        json!({"type": "string", "description": "Canonical search DSL (docs/ADR/search-dsl.md); empty when only the filter applies"}),
+                    ),
+                    (
+                        "sources",
+                        obj(
+                            &["bibliographic", "annotations", "pages"],
+                            vec![
+                                ("bibliographic", boolean()),
+                                ("annotations", boolean()),
+                                ("pages", boolean()),
+                            ],
+                        ),
+                    ),
+                    ("filter", r("SmartFilter")),
+                ],
+            ),
+        ),
+        (
+            "SmartCollection",
+            obj(
+                &["id", "name", "sort_order", "revision", "query"],
+                vec![
+                    ("id", id()),
+                    ("name", s()),
+                    ("sort_order", int()),
+                    ("revision", int()),
+                    ("query", r("SmartQuery")),
+                    (
+                        "error",
+                        json!({"type": "string", "description": "Present when the stored definition no longer evaluates (its members are then a 400)"}),
+                    ),
+                ],
+            ),
+        ),
+        (
+            "SmartCollectionList",
+            obj(
+                &["smart_collections"],
+                vec![("smart_collections", arr(r("SmartCollection")))],
+            ),
+        ),
+        (
+            "SmartCollectionEnvelope",
+            obj(
+                &["smart_collection"],
+                vec![("smart_collection", r("SmartCollection"))],
+            ),
+        ),
+        (
             "NewCollection",
             strict(
                 &["name"],
@@ -1543,5 +1663,55 @@ mod tests {
             }
         }
         walk(&doc, &doc);
+    }
+
+    /// #96: the documented smart collection schemas describe exactly what the daemon
+    /// serializes (every serialized key is a documented property; required keys appear).
+    #[test]
+    fn smart_collection_schema_matches_the_serialized_value() {
+        use cm_core::{
+            search::types::SourceSet,
+            smart_collections::{SmartCollection, SmartFilter, SmartQuery},
+        };
+        use cm_protocol::domain::{CollectionId, SmartCollectionId, TagId};
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
+        let check = |name: &str, value: &Value| {
+            let schema = &schemas[name];
+            let props = schema["properties"].as_object().unwrap();
+            for key in value.as_object().unwrap().keys() {
+                assert!(props.contains_key(key), "{name}.{key} is undocumented");
+            }
+            for key in schema["required"].as_array().unwrap() {
+                assert!(value.get(key.as_str().unwrap()).is_some(), "{name}.{key}");
+            }
+        };
+        let filter = SmartFilter {
+            year_from: Some(2020),
+            year_to: Some(2024),
+            has_pdf: Some(true),
+            paper_type: Some("article".into()),
+            author: Some("Tanaka".into()),
+            tags: vec![TagId(uuid::Uuid::from_u128(1))],
+            collections: vec![CollectionId(uuid::Uuid::from_u128(2))],
+        };
+        let smart = SmartCollection {
+            id: SmartCollectionId(uuid::Uuid::from_u128(3)),
+            name: "Recent".into(),
+            sort_order: 0,
+            revision: 2,
+            query: SmartQuery::new("lithium", SourceSet::default(), filter).unwrap(),
+            error: Some("example".into()),
+        };
+        let value = serde_json::to_value(&smart).unwrap();
+        check("SmartCollection", &value);
+        check("SmartQuery", &value["query"]);
+        check("SmartFilter", &value["query"]["filter"]);
+        let list = json!({ "smart_collections": [value.clone()] });
+        check("SmartCollectionList", &list);
+        check(
+            "SmartCollectionEnvelope",
+            &json!({ "smart_collection": value }),
+        );
     }
 }

@@ -1187,7 +1187,9 @@ fn bulk_kind(command: &Command) -> Option<BulkKind> {
     match command {
         Command::Lifecycle { .. }
         | Command::Organization(
-            OrganizationRequest::DeleteCollection(_) | OrganizationRequest::DeleteTag(_),
+            OrganizationRequest::DeleteCollection(_)
+            | OrganizationRequest::DeleteTag(_)
+            | OrganizationRequest::DeleteSmartCollection(_),
         )
         | Command::Annotations(AnnotationRequest::Delete(_)) => Some(BulkKind::Delete),
         Command::Organization(

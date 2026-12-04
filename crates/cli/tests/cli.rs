@@ -808,3 +808,49 @@ fn usage_unavailable_features_and_daemon_errors_have_distinct_exit_codes() {
         assert!(completion.stdout.contains("papers"), "{shell}");
     }
 }
+
+/// #96: smart collections are read-only from the CLI (created here over owner IPC, as the
+/// desktop does), list and show their current members, and resolve by name or ID.
+#[test]
+fn smart_collections_list_and_show_their_current_members() {
+    use cm_protocol::{
+        organization::{OrganizationRequest, SmartCollectionInput, SmartFilter, SmartQuery},
+        search::SourceSet,
+    };
+    let env = Env::new();
+    env.write("refs.bib", BIB);
+    env.papers(&["import", "refs.bib", "--yes"]).expect(0);
+    let mut owner = env.owner();
+    let created = ok(owner.call(Command::Organization(
+        OrganizationRequest::CreateSmartCollection(SmartCollectionInput::new(
+            "Interfaces",
+            SmartQuery::new("interface", SourceSet::default(), SmartFilter::default()).unwrap(),
+        )),
+    )));
+    let id = match created {
+        Reply::Organization(o) => o.smart_collections[0].id.0.to_string(),
+        other => panic!("{other:?}"),
+    };
+    drop(owner);
+
+    let listed = env.papers(&["smart", "list"]).expect(0);
+    assert_eq!(listed["count"], 1);
+    assert_eq!(listed["smart_collections"][0]["name"], "Interfaces");
+    assert_eq!(listed["smart_collections"][0]["query"], "interface");
+
+    for key in ["Interfaces", id.as_str()] {
+        let shown = env.papers(&["smart", "show", key]).expect(0);
+        assert_eq!(shown["smart_collection"]["id"], id.as_str());
+        assert_eq!(shown["count"], 1, "{shown}");
+        assert_eq!(
+            shown["papers"][0]["title"],
+            "Lithium magnesium interface dynamics"
+        );
+    }
+    let text = env.papers(&["--text", "smart", "show", "Interfaces"]);
+    assert_eq!(text.code, 0, "{}", text.stderr);
+    assert!(text.stdout.contains("Lithium magnesium interface dynamics"));
+    env.papers(&["smart", "show", "Missing"]).expect(3);
+    // Read-only: works under --read-only.
+    env.papers(&["--read-only", "smart", "list"]).expect(0);
+}

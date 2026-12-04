@@ -75,6 +75,12 @@ impl LibraryDb {
             connection: &mut self.connection,
         }
     }
+    /// #96 smart collection definitions (members: `library_query` with `smart_collection`).
+    pub fn smart_collections(&mut self) -> crate::repositories::SqliteSmartCollections<'_> {
+        crate::repositories::SqliteSmartCollections {
+            connection: &mut self.connection,
+        }
+    }
     pub fn library_query(&self) -> SqliteLibraryQuery<'_> {
         SqliteLibraryQuery {
             connection: &self.connection,
