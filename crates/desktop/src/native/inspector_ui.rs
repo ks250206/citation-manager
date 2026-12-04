@@ -849,7 +849,21 @@ impl LibraryView {
                     .flex_wrap()
                     .gap_2()
                     .child(open_pdf)
-                    .child(self.inspector_action("ins-cite", ids::COPY, "Copy citation", false, cx))
+                    // #97 the copy in the format chosen last, and the format menu.
+                    .child(self.inspector_action(
+                        "ins-cite",
+                        ids::COPY,
+                        self.cite_label(ids::COPY).unwrap_or_default(),
+                        false,
+                        cx,
+                    ))
+                    .child(self.inspector_action(
+                        "ins-cite-as",
+                        crate::commands::citation_ids::COPY_AS,
+                        "Cite as…",
+                        false,
+                        cx,
+                    ))
                     .child(self.inspector_action("ins-edit", ids::OPEN, "Edit", false, cx))
                     .when(row_menu, |el| {
                         el.child(
@@ -1410,7 +1424,14 @@ impl LibraryView {
                             .child(self.inspector_action(
                                 "ins-bulk-cite",
                                 ids::COPY,
-                                format!("Copy {n} citations"),
+                                self.cite_label(ids::COPY).unwrap_or_default(),
+                                false,
+                                cx,
+                            ))
+                            .child(self.inspector_action(
+                                "ins-bulk-cite-as",
+                                crate::commands::citation_ids::COPY_AS,
+                                "Cite as…",
                                 false,
                                 cx,
                             ))

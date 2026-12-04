@@ -228,17 +228,33 @@ impl LibraryView {
                     commands::Availability::Enabled => None,
                 };
                 // Menus open from these; the chevron says so.
-                let menu = matches!(item.id, ids::IMPORT_MENU | ids::TAG | wb::EXPORT);
+                let menu = matches!(
+                    item.id,
+                    ids::IMPORT_MENU | ids::TAG | wb::EXPORT | commands::citation_ids::COPY_AS
+                );
+                // #97 Cite says what it copies: "Cite (ACS)", "Cite 3 (ACS)".
+                let label: SharedString = if item.id == ids::COPY {
+                    let (format, n) = self.cite_facts();
+                    crate::citation::toolbar_label(format, n).into()
+                } else {
+                    item.label.into()
+                };
                 let tip = match reason {
                     Some(reason) => Tip::command(item.id).describe(reason.text()),
                     None => Tip::command(item.id),
                 };
-                let mut button =
-                    Button::new(("context-action", i), if narrow { "" } else { item.label })
-                        .aria_label(item.label)
-                        .enabled(item.enabled())
-                        .reason(reason.is_some())
-                        .tip(tip);
+                let mut button = Button::new(
+                    ("context-action", i),
+                    if narrow {
+                        SharedString::default()
+                    } else {
+                        label.clone()
+                    },
+                )
+                .aria_label(label)
+                .enabled(item.enabled())
+                .reason(reason.is_some())
+                .tip(tip);
                 if let Some(icon) = item.icon {
                     button = button.icon(icon);
                 }

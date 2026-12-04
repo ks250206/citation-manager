@@ -1343,6 +1343,10 @@ impl LibraryView {
         if self.inspector.sections.is_default() {
             self.inspector.sections = restored.inspector;
         }
+        // #97 the citation format chosen last, unless one was chosen meanwhile.
+        if self.cite.format.is_default() {
+            self.cite.format = restored.citation;
+        }
         // Searches run before the restore finished stay newest.
         let mut history = restored.search_history;
         for spec in self.find_search.history.entries().iter().rev() {
@@ -1585,6 +1589,7 @@ impl LibraryView {
             scroll,
             inspector: self.inspector.sections.clone(),
             views,
+            citation: self.cite.format,
         }
     }
     /// Something the session stores changed: save it shortly (never while restoring).

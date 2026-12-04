@@ -98,6 +98,8 @@ pub(super) enum MenuKind {
     /// #108 the Inspector's section menu and one paper's collection memberships.
     InspectorSections,
     Memberships(PaperId),
+    /// #97 Copy Citation As: one row per format for the selection.
+    CiteAs,
 }
 
 pub(super) struct OpenMenu {
@@ -264,6 +266,7 @@ impl LibraryView {
             MenuKind::AddTags => self.add_tag_entries(),
             MenuKind::InspectorSections => self.inspector_section_entries(),
             MenuKind::Memberships(paper) => self.membership_entries(paper),
+            MenuKind::CiteAs => self.cite_entries(),
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
@@ -407,10 +410,9 @@ impl LibraryView {
                 )
                 .enabled(false),
             },
-            self.command_entry(
-                many("Copy citation", format!("Copy {n} citations")),
-                ids::COPY,
-            ),
+            // #97 the copy in the format chosen last, and every format.
+            self.command_entry(self.cite_label(ids::COPY).unwrap_or_default(), ids::COPY),
+            Entry::submenu("Copy Citation As", self.cite_entries()),
             self.command_entry(many("Export…", format!("Export {n} papers…")), wb::EXPORT),
             Entry::Separator,
         ];
@@ -487,17 +489,18 @@ impl LibraryView {
         self.resolver.reset();
         let mut menu = Menu::new(self.menu_entries(kind));
         // A combobox list opens on the current choice.
-        if matches!(kind, MenuKind::HasPdf | MenuKind::AddCollection)
-            && let Some(i) = menu.entries.iter().position(|e| {
-                matches!(
-                    e,
-                    Entry::Item {
-                        checked: Some(true),
-                        ..
-                    }
-                )
-            })
-        {
+        if matches!(
+            kind,
+            MenuKind::HasPdf | MenuKind::AddCollection | MenuKind::CiteAs
+        ) && let Some(i) = menu.entries.iter().position(|e| {
+            matches!(
+                e,
+                Entry::Item {
+                    checked: Some(true),
+                    ..
+                }
+            )
+        }) {
             menu.index = i;
         }
         let restore = window
