@@ -106,7 +106,18 @@ impl LibraryView {
     /// Called whenever the open paper changes.
     pub(super) fn reset_annotations(&mut self) {
         let paper = self.editor.as_ref().map(|p| p.id);
-        if self.ann.history.open(paper) {
+        // #95 (PR #122 review) every change of the form's paper passes here, whatever started
+        // it: a Split View pane that still shows the paper being left draws the list the form
+        // read for it (with its latest edits) from now on.
+        let workspace = &self.shell.workspace;
+        let loaded = self.ann.loaded.then_some(self.ann.list.as_slice());
+        if self
+            .shell
+            .notes
+            .open_paper(&mut self.ann.history, paper, loaded, |left| {
+                crate::shell::split::split_shows(workspace, left)
+            })
+        {
             self.ann.refresh_comment = false;
             self.ann.loaded = false;
             self.ann.pending = None;
