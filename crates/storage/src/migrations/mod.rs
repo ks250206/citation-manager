@@ -428,7 +428,7 @@ mod tests {
         let mut raw = Connection::open(directory.database_path()).unwrap();
         raw.pragma_update(None, "foreign_keys", true).unwrap();
         run_registry(&mut raw, &migrations[..1], None).unwrap();
-        let mut old = LibraryDb { connection: raw };
+        let mut old = LibraryDb::wrap(raw).unwrap();
         let paper = old
             .papers()
             .create(NewPaper::titled("old version data"))

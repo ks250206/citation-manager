@@ -1016,6 +1016,11 @@ pub struct MatchScope {
     pub collections: Vec<CollectionId>,
     pub years: Option<(u16, u16)>,
     pub has_pdf: bool,
+    /// The papers the chips the DSL cannot say (Type, Author, no PDF) allow, found by the
+    /// library's own predicates: the paper scope the Search tab's prefilter gives its request
+    /// (`SearchRequest::papers`), so it narrows the search, PDF pages for short terms included,
+    /// exactly as there. `None`: no such chip. Empty: nothing matches.
+    pub papers: Option<Vec<PaperId>>,
 }
 
 /// #96: every active paper that matches the (nonblank) DSL `query` over `sources`, within
@@ -1038,11 +1043,15 @@ pub fn matching_papers(
     index.set_deadline(None);
     match result {
         Err(_) if index.interrupted() => Err(match_timeout()),
+        // Every path ends at the deadline: an answer that came after it is a timeout too,
+        // never a success that held the caller longer than the budget.
+        Ok(_) if Instant::now() >= deadline => Err(match_timeout()),
         other => other,
     }
 }
 
-fn match_timeout() -> ServiceError {
+/// The error a smart collection evaluation that reached its deadline reports.
+pub fn match_timeout() -> ServiceError {
     ServiceError::InvalidInput(
         "the smart collection query took too long to evaluate; narrow it".into(),
     )
@@ -1080,6 +1089,13 @@ fn match_all(
     filter.collections.extend(scope.collections.iter().copied());
     filter.years.extend(scope.years);
     filter.has_pdf |= scope.has_pdf;
+    if let Some(papers) = &scope.papers {
+        // The Search tab's prefilter: no paper allowed is nothing to search, never everything.
+        if papers.is_empty() {
+            return Ok(HashSet::new());
+        }
+        filter.papers = papers.clone();
+    }
     let filter = &plan.filter;
     if plan.texts.is_empty() {
         let found = index.filtered(filter, u32::MAX)?;
@@ -1102,6 +1118,9 @@ fn match_all(
                 &[Tokenizer::Words, Tokenizer::Trigram]
             };
             for tokenizer in tokenizers {
+                if Instant::now() >= deadline {
+                    return Err(match_timeout());
+                }
                 // Membership needs no ranking: the unranked port is the same match.
                 let found = index.fts_papers(*tokenizer, &variant.text, filter, &sources_list)?;
                 clause.extend(found);

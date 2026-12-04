@@ -129,13 +129,11 @@ pub(crate) fn filter(b: &mut Sql, f: &ResolvedFilter) {
         ));
     }
     if !f.papers.is_empty() {
-        let list = f
-            .papers
-            .iter()
-            .map(|p| b.bind(p.0.to_string()))
-            .collect::<Vec<_>>()
-            .join(",");
-        b.and(&format!("p.id IN ({list})"));
+        // One JSON array parameter: a smart collection's chip scope can hold every paper of
+        // the library, more than SQLite's parameter limit.
+        let ids: Vec<String> = f.papers.iter().map(|p| p.0.to_string()).collect();
+        let v = b.bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()));
+        b.and(&format!("p.id IN (SELECT value FROM json_each({v}))"));
     }
 }
 

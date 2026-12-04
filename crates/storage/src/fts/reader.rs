@@ -17,6 +17,16 @@ use std::{
 /// VM instructions between deadline checks (a few microseconds of work).
 const PROGRESS_OPS: i32 = 1_000;
 
+/// Installs the deadline-backed progress handler on `connection`: once the returned deadline
+/// is set and passed, every statement on the connection fails with `SQLITE_INTERRUPT` (a read
+/// transaction stays open; the caller decides). With no deadline set it never interrupts.
+pub(crate) fn interruptible(connection: &mut Connection) -> rusqlite::Result<Arc<Deadline>> {
+    let deadline = Arc::new(Deadline::new());
+    let handler = deadline.clone();
+    connection.progress_handler(PROGRESS_OPS, Some(move || handler.expired()))?;
+    Ok(deadline)
+}
+
 /// Interrupt deadline shared with the connection's progress handler.
 pub struct Deadline {
     base: Instant,
@@ -36,7 +46,7 @@ impl Deadline {
         });
         self.at.store(value, Ordering::SeqCst);
     }
-    fn expired(&self) -> bool {
+    pub(crate) fn expired(&self) -> bool {
         match self.at.load(Ordering::SeqCst) {
             0 => false,
             at => self.base.elapsed().as_nanos() as u64 + 1 >= at,
@@ -62,9 +72,7 @@ impl SearchReader {
         directory.check()?;
         configure(&connection, true)?;
         migrations::check_applied(&connection)?;
-        let deadline = Arc::new(Deadline::new());
-        let handler = deadline.clone();
-        connection.progress_handler(PROGRESS_OPS, Some(move || handler.expired()))?;
+        let deadline = interruptible(&mut connection)?;
         Ok(Self {
             connection,
             deadline,

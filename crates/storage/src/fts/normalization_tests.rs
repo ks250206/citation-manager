@@ -141,7 +141,7 @@ fn legacy_library() -> (tempfile::TempDir, LibraryDirectory, Vec<PaperId>) {
     .unwrap();
     configure(&connection, true).unwrap();
     migrations::run_until(&mut connection, BEFORE_91).unwrap();
-    let mut db = LibraryDb { connection };
+    let mut db = LibraryDb::wrap(connection).unwrap();
     let titles = [
         "Li₆PS₅Cl argyrodite",
         "Li6PS5Cl films",

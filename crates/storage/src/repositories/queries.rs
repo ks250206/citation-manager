@@ -1,4 +1,4 @@
-use crate::error::service_error;
+use crate::{error::service_error, fts::Deadline};
 use cm_core::{
     ServiceError,
     library_query::{
@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 pub struct SqliteLibraryQuery<'a> {
     pub(crate) connection: &'a Connection,
+    /// The connection's interrupt deadline (smart collection evaluation only).
+    pub(crate) deadline: &'a Deadline,
 }
 struct Predicate {
     sql: String,
@@ -106,6 +108,36 @@ fn smart_predicate(b: &mut Predicate, (filter, members): &Smart) {
     if let Some(has) = filter.has_pdf {
         b.and(&format!("{}{PDF}", if has { "" } else { "NOT " }));
     }
+}
+/// #96 the active papers a smart collection's chips allow, by the same predicates its list
+/// applies: the paper scope its search runs in when a chip is one the DSL cannot say (Type,
+/// Author, no PDF), as the Search tab's prefilter does.
+pub(crate) fn chip_papers(
+    db: &Connection,
+    filter: &SmartFilter,
+) -> Result<Vec<PaperId>, rusqlite::Error> {
+    let mut b = Predicate {
+        sql: "SELECT p.id FROM papers p WHERE p.deleted_at IS NULL".into(),
+        values: vec![],
+    };
+    smart_predicate(&mut b, &(filter.clone(), None));
+    let mut statement = db.prepare(&b.sql)?;
+    let ids = statement
+        .query_map(params_from_iter(b.values.iter()), |row| {
+            row.get::<_, String>(0)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ids.into_iter()
+        .map(|id| {
+            Uuid::parse_str(&id).map(PaperId).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    0,
+                    rusqlite::types::Type::Text,
+                    Box::new(e),
+                )
+            })
+        })
+        .collect()
 }
 fn predicate(query: &LibraryQuery, smart: Option<&Smart>) -> Result<Predicate, ServiceError> {
     let mut b = Predicate {
@@ -288,7 +320,7 @@ impl LibraryQueryRepository for SqliteLibraryQuery<'_> {
         let smart = query
             .filter
             .smart_collection
-            .map(|id| super::smart::members(&tx, id))
+            .map(|id| super::smart::members(&tx, self.deadline, id))
             .transpose()?;
         let b = predicate(query, smart.as_ref())?;
         let ids = tx

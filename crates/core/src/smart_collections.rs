@@ -102,7 +102,15 @@ impl SmartFilter {
             years: (self.year_from.is_some() || self.year_to.is_some())
                 .then(|| (year(self.year_from, 1), year(self.year_to, 9999))),
             has_pdf: self.has_pdf == Some(true),
+            // Found by the repository, which has the library's predicates (`needs_prefilter`).
+            papers: None,
         }
+    }
+    /// Whether a chip is one the search DSL cannot say (Type, Author, no PDF): the Search
+    /// tab then searches only the papers a library query with the chips finds first, so the
+    /// evaluation narrows its search to those papers too (`MatchScope::papers`).
+    pub fn needs_prefilter(&self) -> bool {
+        self.paper_type.is_some() || self.author.is_some() || self.has_pdf == Some(false)
     }
 }
 
@@ -395,6 +403,24 @@ mod tests {
         assert_eq!(scope.years, Some((2020, 9999)));
         assert!(scope.has_pdf);
         assert_eq!(scope.tags, vec![tag]);
+        // Tags, years and has-PDF are DSL conditions: no chip scope is needed.
+        assert!(!q.filter.needs_prefilter() && scope.papers.is_none());
+        for filter in [
+            SmartFilter {
+                paper_type: Some("article".into()),
+                ..Default::default()
+            },
+            SmartFilter {
+                author: Some("Tanaka".into()),
+                ..Default::default()
+            },
+            SmartFilter {
+                has_pdf: Some(false),
+                ..Default::default()
+            },
+        ] {
+            assert!(filter.needs_prefilter(), "{filter:?}");
+        }
     }
 
     #[test]
