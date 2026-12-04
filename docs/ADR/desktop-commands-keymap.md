@@ -396,8 +396,8 @@ Contextual actions:
   collection focused, or when a smart collection's list has no selection.
 - There is no "add to smart collection" command. `DisabledReason::SmartMembership` ("Smart
   collections are saved searches: papers appear in them when they match the query") is the
-  reason the pure `smart::file_into` returns for a drop onto a smart collection, and for its
-  disabled row in the paper menu's Add / Move to Collection list.
+  reason the pure `dnd::resolve_papers` (#109) returns for a drop onto a smart collection, and
+  for its disabled row in the paper menu's Add / Move to Collection list.
 
 The decisions are pure and tested:
 
@@ -461,3 +461,55 @@ Other entry points:
 
 Design: [citation-copy](citation-copy.md) and [application-shell §25](application-shell.md#25-m6-1497引用のクイックコピー).
 Evidence: [ISSUE_97](../validation/ISSUE_97.md).
+
+## #109: Direct Manipulation
+
+Every drop has a menu, key or palette equivalent that runs the same pure decision (`cm_desktop::dnd`)
+and the same command; nothing can only be done by dragging.
+
+`commands::shell` registers two commands (`Requirement::Ui`: they only change the view, so a busy
+library does not disable them), dispatched through `dispatch` / `run_invocation` like the other
+shell commands and connected in the palette:
+
+| ID | Title | Default key | Disabled reason |
+|---|---|---|---|
+| `tab.move_left` | Move Tab Left — the active tab one place left, within the pinned or unpinned tabs | ⌃⇧PageUp (`Ctrl+Shift+PageUp`, also on macOS) | "The tab is already the first of its group" |
+| `tab.move_right` | Move Tab Right | ⌃⇧PageDown (`Ctrl+Shift+PageDown`) | "The tab is already the last of its group" |
+
+Both run `dnd::tab_step`, the same `TabPlan` a tab dropped on the strip runs
+(`Workspace::move_tab` through `shell_go`, so the session is saved). The tab menu (right click on a
+tab) gained the same two rows with their shortcut and reason.
+
+Fixed bindings appended to `ui::shortcuts::FIXED` after the #97 key (⌥⌘C):
+
+- `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` in the window-wide `Library` context. No binding
+  used PageUp / PageDown with modifiers before.
+- `Shift+F10` and `Menu` in the `TabList` context → `ShowActions`. The tab strip holds focus as a
+  whole (F6 region), so the strip host now carries the `TabList` key context and opens the
+  **active** tab's menu. Before, `TabList` had only ←/→; a segmented control inside the paper
+  table already reached `ShowActions` through the `PaperTable` binding, so nothing else changes.
+
+`components::bindings_table_registers_exactly_the_keys_the_host_bound_before` bounds the #95 slice
+and the #97 key and checks the new slice; no two bindings share keys and context. Shortcut hints now keep a named
+key's name after modifiers (`Ctrl+Shift+PageUp`, `Ctrl+Tab`; a single letter is still upper-cased).
+
+Paper menus (row menu, ⇧F10 in the list, the Inspector's More):
+
+- "Add to collection ▸" is shown in every list (before #109 a collection's own list offered only
+  "Move to collection"). Each collection row is enabled or disabled with the reason from
+  `dnd::resolve_papers`, the drop's decision ("All 3 papers are already in Thesis"; a smart
+  collection "Saved search: lists what matches it"), and runs the same filing plan as a drop: add
+  only, a count of papers that already had it, a partial failure reported with where it stopped,
+  and an Undo that removes only what this run added.
+- "Move to collection ▸" stays in a collection's list (unchanged: it adds to the target and removes
+  from the collection shown).
+- "Tags ▸ Add #tag" (several papers selected; disabled with the reason when all are known to
+  have it) and checking a tag for one paper run the same resolution and plan; removing a tag is
+  unchanged.
+
+Esc during a drag cancels it. In the library Esc is bound to `Back`, and a bound key reaches its
+action rather than key listeners, so the window root catches `Back` in the capture phase while a
+drag is active (and the bare Esc key elsewhere); without a drag, Esc keeps its meaning.
+
+Design: [application-shell §26](application-shell.md#26-m6-19109direct-manipulationドラッグ--ドロップ).
+Evidence: [ISSUE_109](../validation/ISSUE_109.md).

@@ -564,9 +564,58 @@ impl LibraryView {
                     this.viewer_focus.focus(w, cx);
                 }))
             })
+            // #109 a PDF tab dragged here is shown in this side (`place_in_split`, the hook
+            // #95 left for it); the side says what the drop would do while it is over it.
+            .relative()
+            .on_drag_move(cx.listener(
+                move |this, e: &DragMoveEvent<super::dnd_ui::TabDrag>, _, cx| {
+                    this.side_hover(side, e, cx)
+                },
+            ))
+            .on_drop(cx.listener(move |this, _: &super::dnd_ui::TabDrag, _, cx| {
+                this.drop_tab(crate::dnd::TabTarget::Side(side), cx)
+            }))
             .child(header)
             .child(content)
+            .children(self.side_drop_overlay(side))
             .into_any_element()
+    }
+    /// #109 over a side while a tab is dragged onto it: what the drop would do.
+    fn side_drop_overlay(&self, side: Side) -> Option<Div> {
+        let hover = self.dnd.hover.as_ref().filter(|h| {
+            h.target == super::dnd_ui::HoverTarget::Tab(crate::dnd::TabTarget::Side(side))
+        })?;
+        let (fg, bg) = if hover.allowed {
+            (tok().accent, tok().accent_soft)
+        } else {
+            (tok().danger, tok().danger_soft)
+        };
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .border_2()
+                .border_color(rgb(fg))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .rounded(px(RADIUS.md))
+                        .bg(rgb(bg))
+                        .text_color(rgb(fg))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(if hover.allowed {
+                            format!("✓ {}", hover.label)
+                        } else {
+                            format!("⊘ {}", hover.label)
+                        }),
+                ),
+        )
     }
     /// Put the other pane's viewer, focus handle and page field in the focused pane's place
     /// (and back): `pane_panel` draws whichever is there.

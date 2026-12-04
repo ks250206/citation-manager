@@ -163,6 +163,11 @@ impl LibraryView {
         self.add_set_paths(paths, cx);
     }
 
+    /// #109 whether dropped files would be taken now (not while it reads or saves).
+    pub(super) fn add_can_take_files(&self) -> bool {
+        !matches!(self.add.stage, Stage::Working(_))
+    }
+
     fn add_set_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if matches!(self.add.stage, Stage::Working(_)) {
             return;

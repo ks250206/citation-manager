@@ -543,11 +543,16 @@ impl LibraryView {
     ) -> Stateful<Div> {
         let focus = focus.clone();
         let menu_focus = focus.clone();
+        let host = cx.entity().downgrade();
         el.cursor_pointer()
-            // #96 drag papers onto a collection in the tree (a smart collection refuses).
-            .on_drag(super::smart_ui::PaperDrag(id), |drag, _, _, cx| {
-                let _ = drag;
-                cx.new(|_| DragGhost("Paper".into()))
+            // #96 / #109 drag papers onto a collection or a tag in the navigation (adds them;
+            // a smart collection, Trash and the Library refuse). What the drag carries — this
+            // row's selection, in list order — is taken now, when the drag starts.
+            .on_drag(super::dnd_ui::PaperDrag(id), move |drag, grab, _, cx| {
+                let title = host
+                    .update(cx, |this, cx| this.paper_drag_started(drag.0, cx))
+                    .unwrap_or_default();
+                LibraryView::ghost(host.clone(), title, grab, cx)
             })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 focus.focus(window, cx);

@@ -472,7 +472,8 @@ fn bulk_runs_in_order_and_stops_at_the_first_failure() {
         BulkReport {
             total: 3,
             done: 3,
-            error: None
+            error: None,
+            changed: vec![true; 3],
         }
     );
     assert_eq!(calls.len(), 3);
@@ -507,6 +508,7 @@ fn bulk_runs_in_order_and_stops_at_the_first_failure() {
         total: 1,
         done: 1,
         error: None,
+        changed: vec![true],
     };
     assert_eq!(one.summary("Restored"), "Restored 1 paper");
 }
@@ -590,6 +592,7 @@ fn bulk_runs_are_serialized_and_completions_keep_their_own_state() {
     let tag = BulkRun {
         verb: "Tagged #x:".into(),
         refetch: false,
+        undo: None,
     };
     let mut pending: HashMap<&str, u64> = HashMap::new();
     fn key(lane: Lane) -> &'static str {
