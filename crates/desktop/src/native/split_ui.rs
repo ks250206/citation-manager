@@ -168,7 +168,8 @@ impl LibraryView {
 
     /// Give pane `side` of the split shown the keyboard, the find bar, the annotation bar and
     /// the form. The pane that loses it keeps its find (marked, searched again when it gets
-    /// the focus back) and draws its paper's annotations from the last list read. When the
+    /// the focus back) and draws its paper's annotations from the last list read (the form's
+    /// list, kept when the form leaves that paper: `reset_annotations`). When the
     /// panes show different papers the form loads the newly focused pane's paper; until it
     /// has, annotation writes are refused (`pdf_tab_writable`), as in a PDF tab.
     pub(super) fn focus_split_side(&mut self, side: Side, cx: &mut Context<Self>) {
@@ -179,12 +180,6 @@ impl LibraryView {
             return;
         }
         self.park_find(cx);
-        // The pane that loses the form keeps drawing its paper's annotations.
-        if let Some(paper) = self.ann.history.paper()
-            && self.ann.loaded
-        {
-            self.shell.notes.insert(paper, self.ann.list.clone());
-        }
         self.capture_pdf_view();
         let _ = self.shell.workspace.update_split(tab, |s| s.focus = side);
         self.sync_viewer();
@@ -218,7 +213,9 @@ impl LibraryView {
     /// for the pane that was focused is invalidated first and unconditionally — the paper
     /// load (`PaperLoads::navigated`), an Open PDF or a hit / link waiting for attachments —
     /// then the form shows the focused pane's paper (loaded if needed; until then annotation
-    /// writes are refused, `pdf_tab_writable`) and its attachment is the chosen one.
+    /// writes are refused, `pdf_tab_writable`) and its attachment is the chosen one. The paper
+    /// left keeps its latest annotation list for the pane that still shows it, on every path
+    /// (`show_paper` → `reset_annotations` → `PaperNotes::open_paper`).
     pub(super) fn reconcile_focused_paper(&mut self, cx: &mut Context<Self>) {
         self.shell.loads.navigated();
         self.shell.pdf.pending_open = None;

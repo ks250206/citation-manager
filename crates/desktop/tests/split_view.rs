@@ -3,6 +3,7 @@
 //! gone), which pane a PDF opened from elsewhere goes to, the partner a new split pairs with, the
 //! M6-19 hook that puts a PDF into one side, page-for-page scroll sync, jumps bound to a pane,
 //! the shared render cache, and the availability of the Split View commands.
+use cm_desktop::annotations::{PaperHistory, PaperNotes};
 use cm_desktop::commands::{
     ActionContext, Availability, CommandContext, CommandRegistry, DisabledReason, Invocation,
     OpenPdf, Target, invoke, pdf_ids as pdf_cmd, verify,
@@ -15,8 +16,11 @@ use cm_desktop::shell::{
     Workspace,
     pdf::{PdfView, PdfZoom, PendingJump, rendering_panes},
     session::{SessionFingerprint, UiSession, restore_text},
-    split::{SYNC_EPSILON, ScrollSync, Side, SplitView, pane_pdf, partner, sync_target},
+    split::{
+        SYNC_EPSILON, ScrollSync, Side, SplitView, pane_pdf, partner, split_shows, sync_target,
+    },
 };
+use cm_protocol::annotations::{Anchor, Annotation, AnnotationId, AnnotationKind, Source};
 use cm_protocol::domain::{AttachmentId, PaperId};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -268,6 +272,156 @@ fn the_m6_19_hook_puts_a_pdf_into_one_side_and_keeps_the_other() {
         Err(TabError::NotSplit)
     );
     assert_eq!(w.tab(p).unwrap().object, ObjectRef::Pdf(a));
+}
+
+/// A highlight `n` on `pdf`'s attachment.
+fn mark(n: u128, on: PdfRef) -> Annotation {
+    Annotation {
+        id: AnnotationId(Uuid::from_u128(5000 + n)),
+        attachment_id: on.attachment,
+        kind: AnnotationKind::Highlight,
+        source: Source::Human,
+        anchor: Anchor::Unresolved {
+            reason: "test".into(),
+        },
+        quote: format!("quote {n}"),
+        context_before: None,
+        context_after: None,
+        color: None,
+        comment: None,
+        confirmed_at: None,
+        created_at: "t".into(),
+        updated_at: "t".into(),
+    }
+}
+
+/// The form's annotation state as the desktop drives it: every change of the focused pane
+/// (a focus move inside the split, or any workspace change through `shell_go`) ends in
+/// `reconcile_focused_paper` → `show_paper` → `reset_annotations`, which opens the focused
+/// paper through `PaperNotes::open_paper`; then that paper's list arrives.
+#[derive(Default)]
+struct Form {
+    history: PaperHistory,
+    list: Vec<Annotation>,
+    loaded: bool,
+}
+impl Form {
+    fn follow(
+        &mut self,
+        w: &Workspace,
+        notes: &mut PaperNotes,
+        db: &HashMap<PaperId, Vec<Annotation>>,
+    ) {
+        let paper = w.active().focused_pane().map(|(_, p)| p.paper);
+        let loaded = self.loaded.then_some(self.list.as_slice());
+        if notes.open_paper(&mut self.history, paper, loaded, |left| {
+            split_shows(w, left)
+        }) {
+            self.list.clear();
+            self.loaded = false;
+        }
+        if let Some(p) = paper {
+            self.list = db.get(&p).cloned().unwrap_or_default();
+            self.loaded = true;
+        }
+    }
+    /// What pane `side` of the split shown draws (`pane_annotations`): the form's list for
+    /// the focused pane and a pane on the form's paper, else the list last read for its paper.
+    fn pane(&self, w: &Workspace, notes: &PaperNotes, side: Side) -> Option<Vec<Annotation>> {
+        let tab = w.active();
+        let pdf = pane_pdf(&tab.object, side)?;
+        let focused = tab.focused_pane().map(|(s, _)| s) == Some(side);
+        if focused || self.history.paper() == Some(pdf.paper) {
+            return Some(self.list.clone());
+        }
+        notes.get(&pdf.paper).cloned()
+    }
+}
+
+#[test]
+fn a_pane_that_loses_the_form_on_any_path_draws_its_papers_latest_annotations() {
+    // PR #122 review: papers A | B, both lists read (B focused, then A), a highlight added to
+    // A and another deleted, then "Show in Right Side of Split View" on B's PDF tab. That
+    // moves the focus through `shell_go`, not `focus_split_side`: A's pane must still draw
+    // A's latest list (not the one kept when A last lost the focus), and B keeps B's own.
+    let (a, b) = (pdf(1, 1), pdf(2, 2));
+    let mut db: HashMap<PaperId, Vec<Annotation>> = HashMap::new();
+    db.insert(a.paper, vec![mark(1, a)]);
+    db.insert(b.paper, vec![mark(2, b)]);
+    let mut w = Workspace::default();
+    let b_tab = w.open(ObjectRef::Pdf(b), OpenMode::Reuse).unwrap();
+    let mut notes = PaperNotes::default();
+    let mut form = Form::default();
+    let split = w.open_split(a, b, SplitView::default()).unwrap();
+    form.follow(&w, &mut notes, &db);
+    // The right pane asks for B's list once (`ShellOp::Annotations`).
+    notes.insert(b.paper, db[&b.paper].clone());
+    w.update_split(split, |s| s.focus = Side::Right).unwrap();
+    form.follow(&w, &mut notes, &db);
+    assert_eq!(notes.get(&a.paper), Some(&vec![mark(1, a)]));
+    w.update_split(split, |s| s.focus = Side::Left).unwrap();
+    form.follow(&w, &mut notes, &db);
+    assert_eq!(form.history.paper(), Some(a.paper));
+    // Edit A: highlight 3 added, highlight 1 deleted; the form reads A's list again.
+    db.insert(a.paper, vec![mark(3, a)]);
+    form.list = db[&a.paper].clone();
+    assert_eq!(form.pane(&w, &notes, Side::Left), Some(vec![mark(3, a)]));
+    // "Show in Right Side of Split View" on B's PDF tab (`place_in_split` → `shell_go`).
+    let view = w
+        .tab(b_tab)
+        .and_then(|t| t.view.pdf.clone())
+        .unwrap_or_default();
+    w.set_split_side(split, Side::Right, b, view).unwrap();
+    form.follow(&w, &mut notes, &db);
+    assert_eq!(
+        form.history.paper(),
+        Some(b.paper),
+        "the form follows the focus"
+    );
+    assert_eq!(
+        form.pane(&w, &notes, Side::Left),
+        Some(vec![mark(3, a)]),
+        "A's pane draws A's latest list: the new highlight, without the deleted one"
+    );
+    assert_eq!(form.pane(&w, &notes, Side::Right), Some(vec![mark(2, b)]));
+    assert_eq!(
+        notes.get(&b.paper),
+        Some(&vec![mark(2, b)]),
+        "A's list is never filed under B"
+    );
+    // Swap sides and Close split keep the focused paper: nothing is written.
+    w.swap_split(split).unwrap();
+    form.follow(&w, &mut notes, &db);
+    assert_eq!(form.pane(&w, &notes, Side::Right), Some(vec![mark(3, a)]));
+    // A paper whose list was never read leaves nothing behind; neither does a paper no pane
+    // shows and that had no list kept.
+    let mut fresh = PaperHistory::default();
+    let mut kept = PaperNotes::default();
+    assert!(kept.open_paper(&mut fresh, Some(a.paper), None, |_| true));
+    assert!(kept.open_paper(&mut fresh, Some(b.paper), None, |_| true));
+    assert!(!kept.contains_key(&a.paper));
+    assert!(
+        kept.open_paper(&mut fresh, Some(a.paper), Some(&[mark(2, b)][..]), |_| {
+            false
+        })
+    );
+    assert!(
+        !kept.contains_key(&b.paper),
+        "no pane shows B and nothing was kept for it"
+    );
+    // The same paper again is no change.
+    assert!(!kept.open_paper(&mut fresh, Some(a.paper), Some(&[mark(1, a)][..]), |_| true));
+    assert!(!kept.contains_key(&a.paper));
+    // A list kept before is refreshed even when no pane shows the paper now (Note tabs).
+    kept.insert(b.paper, vec![]);
+    assert!(
+        kept.open_paper(&mut fresh, Some(b.paper), Some(&[mark(3, a)][..]), |_| {
+            false
+        })
+    );
+    assert_eq!(kept.get(&a.paper), None);
+    assert!(kept.open_paper(&mut fresh, None, Some(&[mark(2, b)][..]), |_| false));
+    assert_eq!(kept.get(&b.paper), Some(&vec![mark(2, b)]));
 }
 
 #[test]

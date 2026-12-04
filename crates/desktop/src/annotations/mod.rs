@@ -9,6 +9,7 @@ use cm_protocol::{
     geometry::{Point, Viewport},
     library::ServiceError,
 };
+use std::collections::HashMap;
 
 /// One quad per text line (`merge_line_quads`, shared with re-anchoring), so a long highlight
 /// stores a few line rectangles.
@@ -292,6 +293,55 @@ impl PaperHistory {
                 StepOutcome::Retained
             }
         }
+    }
+}
+
+/// #95 The annotation list last read for each paper (keyed by the paper it was read for): what
+/// a Split View pane on a paper other than the form's draws, and what Note tabs show. Lists
+/// come from replies for their paper (`insert`) and from the form itself when it leaves a
+/// paper (`open_paper`), the one routine every change of the form's paper passes through, so
+/// no path to another paper (a focus move inside a split, Swap sides, a PDF put into a side,
+/// Close split, another tab) leaves a pane drawing an older list than the form had.
+#[derive(Debug, Default)]
+pub struct PaperNotes {
+    lists: HashMap<PaperId, Vec<Annotation>>,
+}
+impl PaperNotes {
+    pub fn get(&self, paper: &PaperId) -> Option<&Vec<Annotation>> {
+        self.lists.get(paper)
+    }
+    pub fn contains_key(&self, paper: &PaperId) -> bool {
+        self.lists.contains_key(paper)
+    }
+    /// The list read for `paper`.
+    pub fn insert(&mut self, paper: PaperId, list: Vec<Annotation>) {
+        self.lists.insert(paper, list);
+    }
+    pub fn remove(&mut self, paper: &PaperId) {
+        self.lists.remove(paper);
+    }
+    /// The form opens `paper` (or none) in `history`, whose paper is the one it leaves. The
+    /// list the form read for that paper (`loaded`; `None` while it was not read) becomes its
+    /// list last read, filed under that paper and never under the one opened, when a pane
+    /// still shows it (`shown`) or a list was kept for it before. Returns true when the paper
+    /// changed (the form then starts an empty list and history), as `PaperHistory::open`.
+    pub fn open_paper(
+        &mut self,
+        history: &mut PaperHistory,
+        paper: Option<PaperId>,
+        loaded: Option<&[Annotation]>,
+        shown: impl FnOnce(PaperId) -> bool,
+    ) -> bool {
+        let leaving = history.paper();
+        if !history.open(paper) {
+            return false;
+        }
+        if let (Some(left), Some(list)) = (leaving, loaded)
+            && (self.lists.contains_key(&left) || shown(left))
+        {
+            self.lists.insert(left, list.to_vec());
+        }
+        true
     }
 }
 

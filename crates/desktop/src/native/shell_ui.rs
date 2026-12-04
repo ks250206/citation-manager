@@ -16,7 +16,7 @@ use crate::shell::{
         SavedSelection, SessionNotice, UiSession,
     },
 };
-use cm_protocol::annotations::{Annotation, AnnotationId, AnnotationReply, AnnotationRequest};
+use cm_protocol::annotations::{AnnotationId, AnnotationReply, AnnotationRequest};
 
 use std::collections::HashSet;
 
@@ -112,8 +112,9 @@ pub(super) struct ShellState {
     pub(super) search_scope: crate::search::unified::ScopeChip,
     /// Paper titles seen in this session, for tabs, breadcrumbs, Recents and Favorites.
     names: HashMap<PaperId, String>,
-    /// Annotations of papers that have Note tabs.
-    pub(super) notes: HashMap<PaperId, Vec<Annotation>>,
+    /// The annotation list last read for papers: Note tabs, and Split View panes on a paper
+    /// the form does not show (#95; the form's list goes in when it leaves its paper).
+    pub(super) notes: crate::annotations::PaperNotes,
     pub(super) restoring: Option<Restoring>,
     save_due: Option<u64>,
     /// #94 (PR #121 review) the last session save was answered (the quit hook waits for it).
@@ -151,7 +152,7 @@ impl ShellState {
             tree_drawer: false,
             search_scope: Default::default(),
             names: HashMap::new(),
-            notes: HashMap::new(),
+            notes: Default::default(),
             restoring: Some(Restoring::default()),
             save_due: None,
             session_flushed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),

@@ -98,6 +98,7 @@ toolbar shortcut count is 8 (⌘\), and the requirement list of the availability
 | Shared cache: rotation is part of the key, `retain` drops only what no side shows, one budget | `both_panes_share_one_render_cache_and_a_rotation_is_its_own_image` |
 | Command availability (split / same / sync / other / swap / close / outline), busy library, loading side | `split_view_commands_are_available_exactly_when_they_can_act` |
 | Captured invocations refused when the PDF changed or the tab became / stopped being a split | `a_split_invocation_is_refused_when_what_it_captured_changed` |
+| A pane that loses the form on any path (also `shell_go`: Show in Right Side) draws its paper's latest annotations, keyed by paper (R3) | `a_pane_that_loses_the_form_on_any_path_draws_its_papers_latest_annotations` |
 | New keys (⌘\, ⌥⌘S, ⌥⌘O), no clash | `components::bindings_table_registers_exactly_the_keys_the_host_bound_before` |
 | Harness: the split partner link, ⌘\ on the macOS driver | `scripts/benchmarks/test_frame_timing.py` `test_the_split_view_partner_is_the_last_pdf_never_the_first` |
 
@@ -262,6 +263,47 @@ outline, attachment lists (`attached`) and annotation lists (`notes`) are keyed 
 render replies are matched by key and serial and their requests are cancelled when a viewer goes; find replies
 by generation (bumped by the reset); `PendingOpen` by tab and object (both change on swap / close). No other
 sibling was found.
+
+## R3 follow-up (PR #122 deferred review finding)
+
+**A pane that loses the form on a `shell_go` path drew an old annotation list.** Split A | B on different papers,
+B focused then A (so a list was kept for each), a highlight added to A, then "Show in Right Side of Split View" on
+B's PDF tab: the focus moved to B through `shell_go` → `enter_active` → `reconcile_focused_paper`, which skipped
+the snapshot that only `focus_split_side` took. `show_paper` replaced A's live list, and A's pane drew the list
+kept when A last lost the focus: the new highlight vanished (a deleted one would reappear) until A was focused
+again. Display only; the database had the highlight.
+
+Structural fix: the outgoing paper's list is kept where the form's annotation list changes paper, the one place
+every path passes through (`reset_annotations`, reached from `set_editor` for every paper change, also when a paper
+load arrives later): `PaperNotes::open_paper` (`crate::annotations`) opens the new paper in the annotation history
+and files the list the form had read under the paper it was read for (never the incoming one), when a Split View
+pane still shows that paper (`split::split_shows`) or a list was kept for it before (Note tabs). A list never read
+(`loaded` false) is not written. The snapshot in `focus_split_side` is removed. Paths checked: `focus_split_side`
+(click, ⌥⌘O, Other side, a side's controls, `open_pdf` into a side), and through `shell_go` → `enter_active` Swap
+sides and Close split (focused paper unchanged: nothing to keep), `set_split_side` (`place_in_split`, the tab
+menu's Show in Left / Right Side), `open_pdf` into a tab, and any other tab; all replace the form's paper only
+through `set_editor` → `reset_annotations`.
+
+Test: `a_pane_that_loses_the_form_on_any_path_draws_its_papers_latest_annotations` (`split_view.rs`) runs the
+scenario with the workspace and the form's transition as the host drives it (added and deleted highlight, B's list
+never replaced by A's, Swap sides, a list never read, a paper no pane shows). With the snapshot taken only on the
+focus moves inside the split (the previous behaviour, simulated by disabling the write in `open_paper` and
+snapshotting before those focus moves) it fails at A's pane: the old list (deleted highlight present, new one
+missing); with the fix it passes.
+
+In the app (Linux, Xvfb 1320 × 860, lavapipe, debug builds, the same fictional library as the R2 shots, fresh
+window session): garnet and tanaka-main PDF tabs, Ctrl+\ on tanaka-main → "tanaka-main.pdf | garnet.pdf"; a click
+in the right side, then the left; a highlight dragged on page 1 of tanaka-main (left); the garnet tab's menu "Show
+in Right Side of Split View".
+
+- r3-00, build of 53aea18 (before): the right side (garnet) is focused and the left side no longer shows the
+  page 1 highlight, although it is stored (library database, read-only: `highlight, page_index 0`).
+- r3-02, build of this change (after): the same steps; the left side still shows the page 1 highlight.
+
+Not run in the app: the deleted-annotation variant (covered by the test only), a paper load still in flight
+when the focus moves (every paper of this library is on the list page, as in R2), and macOS. Still open, not
+part of this finding: an edit whose reply (or reload) arrives after the form has already left its paper is not
+written into the kept list, so the pane shows that edit only once its paper is shown again.
 
 ## Not verified here
 
