@@ -94,10 +94,13 @@ fn show(daemon: &mut dyn Daemon, args: &SmartShowArgs) -> Result<Report, CliErro
     let org = organization(daemon)?;
     let smart = find_smart(&org, &args.smart)?;
     if let Some(error) = &smart.error {
-        return Err(CliError::usage(format!(
-            "smart collection {:?} cannot be evaluated: {error}",
-            smart.name
-        )));
+        return Err(CliError::new(
+            Kind::InvalidInput,
+            format!(
+                "smart collection {:?} cannot be evaluated: {error}",
+                smart.name
+            ),
+        ));
     }
     let query = LibraryQuery {
         filter: LibraryFilter {

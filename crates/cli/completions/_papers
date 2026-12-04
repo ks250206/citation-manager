@@ -249,6 +249,99 @@ _arguments "${_arguments_options[@]}" : \
 ':paper:_default' \
 && ret=0
 ;;
+(smart)
+_arguments "${_arguments_options[@]}" : \
+'--library=[Library directory (absolute or relative). Required for library commands]:DIR:_files' \
+'--runtime-dir=[Private runtime directory for the daemon socket (default\: \$XDG_RUNTIME_DIR/citation-manager)]:DIR:_files' \
+'--credential-file=[Present a credential issued by the daemon (0600 file) instead of the owner'\''s desktop credential]:FILE:_files' \
+'--daemon-idle-timeout-ms=[Idle timeout passed to a papersd that this invocation starts]:MS:_default' \
+'--json[Emit the JSON envelope on stdout (default)]' \
+'--text[Emit human-readable text on stdout instead of JSON]' \
+'--read-only[Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)]' \
+'--no-start[Never start papersd; fail with exit 6 when it is not running]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+":: :_papers__subcmd__smart_commands" \
+"*::: :->smart" \
+&& ret=0
+
+    case $state in
+    (smart)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:papers-smart-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+'--library=[Library directory (absolute or relative). Required for library commands]:DIR:_files' \
+'--runtime-dir=[Private runtime directory for the daemon socket (default\: \$XDG_RUNTIME_DIR/citation-manager)]:DIR:_files' \
+'--credential-file=[Present a credential issued by the daemon (0600 file) instead of the owner'\''s desktop credential]:FILE:_files' \
+'--daemon-idle-timeout-ms=[Idle timeout passed to a papersd that this invocation starts]:MS:_default' \
+'--json[Emit the JSON envelope on stdout (default)]' \
+'--text[Emit human-readable text on stdout instead of JSON]' \
+'--read-only[Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)]' \
+'--no-start[Never start papersd; fail with exit 6 when it is not running]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+'--sort=[]:SORT:(id title year created updated)' \
+'--limit=[Page size (1-500)]:LIMIT:_default' \
+'--cursor=[Continue after a previous \`next_cursor\`]:CURSOR:_default' \
+'--library=[Library directory (absolute or relative). Required for library commands]:DIR:_files' \
+'--runtime-dir=[Private runtime directory for the daemon socket (default\: \$XDG_RUNTIME_DIR/citation-manager)]:DIR:_files' \
+'--credential-file=[Present a credential issued by the daemon (0600 file) instead of the owner'\''s desktop credential]:FILE:_files' \
+'--daemon-idle-timeout-ms=[Idle timeout passed to a papersd that this invocation starts]:MS:_default' \
+'--desc[]' \
+'--json[Emit the JSON envelope on stdout (default)]' \
+'--text[Emit human-readable text on stdout instead of JSON]' \
+'--read-only[Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)]' \
+'--no-start[Never start papersd; fail with exit 6 when it is not running]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+':smart -- Smart collection name or ID:_default' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_papers__subcmd__smart__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:papers-smart-help-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (fulltext)
 _arguments "${_arguments_options[@]}" : \
 '(--pages)--page=[One page by its 1-based physical number]:PAGE:_default' \
@@ -507,6 +600,30 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
+(smart)
+_arguments "${_arguments_options[@]}" : \
+":: :_papers__subcmd__help__subcmd__smart_commands" \
+"*::: :->smart" \
+&& ret=0
+
+    case $state in
+    (smart)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:papers-help-smart-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(show)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (fulltext)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -576,6 +693,7 @@ _papers_commands() {
 'search:Full-text search over bibliography, annotations and extracted PDF text' \
 'list:List papers with filters, sort and keyset paging' \
 'show:Show one paper with its collections, tags and attachments' \
+'smart:Smart collections (saved searches)\: list them or show one with its current members' \
 'fulltext:Read extracted PDF page text within page and character limits' \
 'annotations:List a paper'\''s highlights, comments and notes' \
 'export:Export BibTeX/RIS to a file or stdout' \
@@ -657,6 +775,7 @@ _papers__subcmd__help_commands() {
 'search:Full-text search over bibliography, annotations and extracted PDF text' \
 'list:List papers with filters, sort and keyset paging' \
 'show:Show one paper with its collections, tags and attachments' \
+'smart:Smart collections (saved searches)\: list them or show one with its current members' \
 'fulltext:Read extracted PDF page text within page and character limits' \
 'annotations:List a paper'\''s highlights, comments and notes' \
 'export:Export BibTeX/RIS to a file or stdout' \
@@ -759,6 +878,24 @@ _papers__subcmd__help__subcmd__show_commands() {
     local commands; commands=()
     _describe -t commands 'papers help show commands' commands "$@"
 }
+(( $+functions[_papers__subcmd__help__subcmd__smart_commands] )) ||
+_papers__subcmd__help__subcmd__smart_commands() {
+    local commands; commands=(
+'list:List smart collections with their saved definitions (read-only)' \
+'show:One smart collection'\''s definition and a page of its current members' \
+    )
+    _describe -t commands 'papers help smart commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__help__subcmd__smart__subcmd__list_commands] )) ||
+_papers__subcmd__help__subcmd__smart__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers help smart list commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__help__subcmd__smart__subcmd__show_commands] )) ||
+_papers__subcmd__help__subcmd__smart__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers help smart show commands' commands "$@"
+}
 (( $+functions[_papers__subcmd__import_commands] )) ||
 _papers__subcmd__import_commands() {
     local commands; commands=()
@@ -838,6 +975,49 @@ _papers__subcmd__server__subcmd__stop_commands() {
 _papers__subcmd__show_commands() {
     local commands; commands=()
     _describe -t commands 'papers show commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart_commands] )) ||
+_papers__subcmd__smart_commands() {
+    local commands; commands=(
+'list:List smart collections with their saved definitions (read-only)' \
+'show:One smart collection'\''s definition and a page of its current members' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'papers smart commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__help_commands] )) ||
+_papers__subcmd__smart__subcmd__help_commands() {
+    local commands; commands=(
+'list:List smart collections with their saved definitions (read-only)' \
+'show:One smart collection'\''s definition and a page of its current members' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'papers smart help commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__help__subcmd__help_commands] )) ||
+_papers__subcmd__smart__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers smart help help commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__help__subcmd__list_commands] )) ||
+_papers__subcmd__smart__subcmd__help__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers smart help list commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__help__subcmd__show_commands] )) ||
+_papers__subcmd__smart__subcmd__help__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers smart help show commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__list_commands] )) ||
+_papers__subcmd__smart__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers smart list commands' commands "$@"
+}
+(( $+functions[_papers__subcmd__smart__subcmd__show_commands] )) ||
+_papers__subcmd__smart__subcmd__show_commands() {
+    local commands; commands=()
+    _describe -t commands 'papers smart show commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_papers" ]; then
