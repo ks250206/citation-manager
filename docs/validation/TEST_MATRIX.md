@@ -164,3 +164,16 @@ Apple Silicon 16 GB release 実機の値ではない。
 | glibc mmap 閾値の再 exec（既存設定の尊重、無限 re-exec しない） | Linux 自動 | `crates/daemon/src/malloc_tuning.rs` の unit test | passed |
 | PDF 1 本閲覧時の総 RSS | Linux Xvfb | `representative.py --gui`（ISSUE_30/linux-m62/） | 実測（macOS GUI は**未測定**） |
 | papersd の描画後 RSS / footprint（headless） | Linux コンテナ / GitHub macOS VM runner | `representative_ipc renders`（ISSUE_30/linux-m62/、ISSUE_30/macos-m62/） | 実測 |
+
+### #110 UI の基準画像と M6 の通し確認（2026-12-04）
+
+手順・許容差・更新の規則は [VISUAL_REGRESSION](VISUAL_REGRESSION.md)、結果は [ISSUE_110](ISSUE_110.md)、
+通し確認は [M6_WALKTHROUGH](M6_WALKTHROUGH.md)。画像の一致は動作・性能の合格に数えない。
+
+| 対象 | 環境 | 証跡 | 状態 |
+|---|---|---|---|
+| 完成画面 13 場面 32 枚（Light/Dark × Compact/Comfortable × 標準幅/狭い幅）が基準画像と一致 | Linux CI（Xvfb、lavapipe、固定フォント） | `scripts/visual/run.py`（ci.yml linux-native）、`tests/visual/linux-xvfb-lavapipe/` | passed（ローカルで clean build から 3 回、差分 0） |
+| 比較器・場面一覧・manifest と PNG の一致・必須画面の網羅 | Linux 自動 | `scripts/test_visual_regression.py`、`visual::tests`、`visual_fixture` の test | passed |
+| 探す → 読む → 整理する → 引用する → 再起動後の復元 | implementing agent、Linux Xvfb、実アプリ（xdotool） | [M6_WALKTHROUGH](M6_WALKTHROUGH.md) | passed |
+| 体感性能（frame timing） | Linux Xvfb、release build | `scripts/benchmarks/frame_timing.py`（M6_WALKTHROUGH の性能の節） | 実測 |
+| macOS の見た目 | — | — | **未実施**（基準画像は Linux のみ。macOS では実行しない） |
