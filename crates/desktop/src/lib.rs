@@ -57,3 +57,6 @@ pub mod settings;
 pub mod ui;
 /// #92 Universal Add: classify a paste or drop, route it, and settle its preview.
 pub mod universal_add;
+/// #110 (M6-20) opt-in visual regression capture mode (disabled unless `CM_VISUAL_SCENE` is
+/// set): scene steps through the app's own key and command paths, then a ready file.
+pub mod visual;

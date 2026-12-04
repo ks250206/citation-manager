@@ -45,3 +45,9 @@ test = true
 name = "bench_representative_seed"
 path = "../../scripts/benchmarks/representative_seed.rs"
 test = true
+
+# #110 (M6-20) the fixed library of the visual regression scenes (scripts/visual/run.py).
+[[example]]
+name = "visual_fixture"
+path = "../../scripts/visual/fixture.rs"
+test = true

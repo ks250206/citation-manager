@@ -39,6 +39,8 @@ mod smart_ui;
 mod split_ui;
 pub(crate) mod text_input;
 mod unified_search_ui;
+/// #110 (M6-20) the capture mode's scene driver (inert unless `CM_VISUAL_SCENE` is set).
+mod visual_ui;
 use self::text_input::TextInput;
 #[allow(unused_imports)]
 use crate::ui::components::{
@@ -588,6 +590,7 @@ impl LibraryView {
         // #89 the unsaved drafts from the private ui-drafts.json (reads only).
         view.start_drafts(cx);
         view.start_session_flush(cx);
+        visual_ui::start(window, cx);
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()
@@ -613,7 +616,8 @@ impl LibraryView {
                         while let Ok(message) = view.receiver.try_recv() {
                             view.receive(message, cx);
                         }
-                        if view.toasts.expire(view.now_ms()) {
+                        // #110 capture mode keeps a toast until the screenshot is taken.
+                        if !crate::visual::active() && view.toasts.expire(view.now_ms()) {
                             cx.notify();
                         }
                         view.session_tick();
@@ -1699,6 +1703,7 @@ impl LibraryView {
 impl Render for LibraryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         activate_theme(&self.settings, window);
+        crate::visual::note_activity();
         crate::ui::components::set_key_hints(self.key_hints());
         self.update_action_focus(window, cx);
         self.focus_opened_pdf(window, cx);
@@ -1880,6 +1885,17 @@ impl Render for LibraryView {
 }
 pub fn run(client: Arc<dyn LibraryClient>) {
     crate::frame_timing::init_from_env();
+    // #110 capture mode: count requests (the scene driver waits for their replies) and open
+    // the window at the scene's size. A normal run takes neither branch.
+    let capture = crate::visual::init_from_env();
+    let client: Arc<dyn LibraryClient> = match capture {
+        Some(run) => Arc::new(crate::visual::Tracked::new(client, run.activity.clone())),
+        None => client,
+    };
+    let window_size = capture.map_or(size(px(1320.), px(860.)), |run| {
+        let w = run.scene.window;
+        size(px(w.width as f32), px(w.height as f32))
+    });
     gpui_platform::application()
         .with_assets(crate::ui::components::IconAssets)
         .run(move |cx: &mut App| {
@@ -1893,7 +1909,7 @@ pub fn run(client: Arc<dyn LibraryClient>) {
                 }
             })
             .detach();
-            let bounds = Bounds::centered(None, size(px(1320.), px(860.)), cx);
+            let bounds = Bounds::centered(None, window_size, cx);
             open_main_window(client, bounds, cx);
         });
 }

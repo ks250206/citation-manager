@@ -1,0 +1,93 @@
+{
+  "schema": "cm-visual-scenes/1",
+  "standard_window": [1320, 860],
+  "tolerance": {"channel": 4, "pixels": 10, "max_mask_share": 0.02},
+  "scenes": [
+    {
+      "name": "library-single",
+      "screen": "Library, one paper selected (Inspector)",
+      "steps": [{"key": "down"}],
+      "variants": [["light", "comfortable", 1320], ["light", "compact", 1320], ["dark", "comfortable", 1320],
+                   ["dark", "compact", 1320], ["light", "comfortable", 900], ["dark", "compact", 680]]
+    },
+    {
+      "name": "library-multi",
+      "screen": "Library, three papers selected (multi-selection summary)",
+      "steps": [{"key": "down"}, {"key": "shift-down"}, {"key": "shift-down"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320], ["light", "compact", 900]]
+    },
+    {
+      "name": "search",
+      "screen": "Search: results for a formula across metadata and PDF text",
+      "steps": [{"key": "ctrl-f"}, {"type": "LiFePO"}, {"key": "enter"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320], ["light", "comfortable", 760]]
+    },
+    {
+      "name": "inspector",
+      "screen": "Inspector: Japanese and subscript metadata, two attachments, collections and tags",
+      "steps": [{"key": "down"}, {"key": "down"}, {"command": "inspector.expand_all"}, {"command": "inspector.show_attachments"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "comfortable", 1320]]
+    },
+    {
+      "name": "import-review",
+      "screen": "Universal Add: a pasted BibTeX block with a duplicate opens the Import review",
+      "steps": [{"command": "add.menu"},
+                {"paste": "@inproceedings{vaswani2017,\n  title = {Attention Is All You Need},\n  author = {Vaswani, Ashish and Shazeer, Noam},\n  year = {2017},\n  doi = {10.48550/arXiv.1706.03762}\n}\n@article{kim2025,\n  title = {Na₃V₂(PO₄)₃ cathodes for sodium-ion cells},\n  author = {Kim, Jisoo},\n  journal = {Chemistry of Materials},\n  year = {2025}\n}\n"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "pdf",
+      "screen": "PDF tab: page with a highlight, notes sidebar",
+      "steps": [{"key": "down"}, {"command": "paper.open_pdf"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320], ["light", "comfortable", 900]]
+    },
+    {
+      "name": "split",
+      "screen": "Split View: two PDFs side by side",
+      "steps": [{"key": "down"}, {"command": "paper.open_pdf"}, {"command": "view.library"},
+                {"command": "library.select_next"}, {"command": "paper.open_pdf"}, {"command": "pdf.split"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "empty",
+      "screen": "Empty state: a collection without papers",
+      "steps": [{"navigate": {"collection": "Empty for now"}}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "loading",
+      "screen": "Loading state: a collection whose first page has not arrived",
+      "steps": [{"hold": "query"}, {"navigate": {"collection": "Thesis"}}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "error",
+      "screen": "Error state: a search query that cannot be parsed",
+      "steps": [{"key": "ctrl-f"}, {"type": "year:20x4 OR"}, {"key": "enter"}],
+      "variants": [["light", "comfortable", 1320], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "tabs",
+      "screen": "Layout stress: many tabs (long, Japanese and formula titles), tab strip overflow",
+      "steps": [{"key": "down"}, {"command": "paper.open_tab"}, {"command": "view.library"},
+                {"command": "library.select_next"}, {"command": "paper.open_tab"}, {"command": "view.library"},
+                {"command": "library.select_next"}, {"command": "library.select_next"}, {"command": "paper.open_tab"},
+                {"command": "view.library"}, {"command": "library.select_next"}, {"command": "paper.open_tab"},
+                {"command": "view.library"}, {"command": "library.select_first"}, {"command": "paper.open_pdf"},
+                {"navigate": {"collection": "Batteries"}}],
+      "variants": [["light", "comfortable", 1320], ["light", "compact", 760]]
+    },
+    {
+      "name": "cards",
+      "screen": "Layout stress: card list with long titles and many authors in a narrow window",
+      "steps": [{"command": "list.view_cards"}, {"key": "down"}],
+      "variants": [["light", "comfortable", 680], ["dark", "compact", 1320]]
+    },
+    {
+      "name": "cite",
+      "screen": "Copy Citation (#97): the toast after copying three citations",
+      "steps": [{"key": "down"}, {"key": "shift-down"}, {"key": "shift-down"}, {"command": "citation.copy"}],
+      "variants": [["light", "comfortable", 1320]]
+    }
+  ]
+}
