@@ -45,9 +45,16 @@ pub struct BulkReport {
     pub total: usize,
     pub done: usize,
     pub error: Option<ServiceError>,
+    /// #109 per finished step (`done` of them, in order): whether it changed anything. A
+    /// filing step that found the membership already there reports `false`.
+    pub changed: Vec<bool>,
 }
 
 impl BulkReport {
+    /// Steps that changed something.
+    pub fn changed_count(&self) -> usize {
+        self.changed.iter().filter(|c| **c).count()
+    }
     /// Status line, e.g. "Moved 3 papers to Trash" or "Tagged 2 of 5 papers; stopped: …".
     pub fn summary(&self, verb: &str) -> String {
         let noun = |n: usize| if n == 1 { "paper" } else { "papers" };
@@ -63,13 +70,14 @@ impl BulkReport {
     }
 }
 
-/// One request; it must call its reply exactly once if it returns Ok.
+/// One request; it must call its reply exactly once if it returns Ok. The reply says whether
+/// the step changed anything (#109).
 pub type Step =
-    Box<dyn FnOnce(&Arc<dyn LibraryClient>, Reply<()>) -> Result<(), ServiceError> + Send>;
+    Box<dyn FnOnce(&Arc<dyn LibraryClient>, Reply<bool>) -> Result<(), ServiceError> + Send>;
 
 pub fn organization_step(request: OrganizationRequest) -> Step {
     Box::new(move |client, done| {
-        client.organization(request, Box::new(move |result| done(result.map(|_| ()))))
+        client.organization(request, Box::new(move |result| done(result.map(|_| true))))
     })
 }
 
@@ -78,7 +86,46 @@ pub fn lifecycle_step(paper: PaperId, deleted: bool) -> Step {
         client.lifecycle(
             paper,
             deleted,
-            Box::new(move |result| done(result.map(|_| ()))),
+            Box::new(move |result| done(result.map(|_| true))),
+        )
+    })
+}
+
+/// #109 add one membership to one paper only if it does not have it yet: read the paper's
+/// memberships (`ForPaper`), then send the add or report "unchanged". The report then says
+/// which papers were actually added, so Undo removes those and never a membership that was
+/// there before. (Another client adding the same membership between the read and the add is
+/// counted as added: the add is idempotent, the undo would remove it.)
+pub fn add_member_step(paper: PaperId, op: crate::dnd::FilingOp) -> Step {
+    Box::new(move |client, done| {
+        let then = client.clone();
+        client.organization(
+            OrganizationRequest::ForPaper(paper),
+            Box::new(move |result| {
+                let memberships = match result {
+                    Ok(m) => m,
+                    Err(e) => return done(Err(e)),
+                };
+                if op.held_by(&memberships) {
+                    return done(Ok(false));
+                }
+                // Either the reply or a synchronous submit error finishes it, never both.
+                let slot = Arc::new(Mutex::new(Some(done)));
+                let reply_slot = slot.clone();
+                let submitted = then.organization(
+                    op.request(paper, true),
+                    Box::new(move |result| {
+                        if let Some(done) = reply_slot.lock().ok().and_then(|mut s| s.take()) {
+                            done(result.map(|_| true));
+                        }
+                    }),
+                );
+                if let Err(e) = submitted
+                    && let Some(done) = slot.lock().ok().and_then(|mut s| s.take())
+                {
+                    done(Err(e));
+                }
+            }),
         )
     })
 }
@@ -87,23 +134,26 @@ pub fn lifecycle_step(paper: PaperId, deleted: bool) -> Step {
 /// Stops at the first failure (a later step could depend on the earlier one, e.g. a move).
 pub fn run(client: Arc<dyn LibraryClient>, steps: Vec<Step>, done: Reply<BulkReport>) {
     let total = steps.len();
-    next(client, steps.into(), total, 0, done);
+    next(client, steps.into(), total, vec![], done);
 }
 
 fn next(
     client: Arc<dyn LibraryClient>,
     mut steps: VecDeque<Step>,
     total: usize,
-    finished: usize,
+    changed: Vec<bool>,
     done: Reply<BulkReport>,
 ) {
+    let finished = changed.len();
     let Some(step) = steps.pop_front() else {
         return done(Ok(BulkReport {
             total,
             done: finished,
             error: None,
+            changed,
         }));
     };
+    let failed_changes = changed.clone();
     // Either the reply or a synchronous submit error finishes this step, never both.
     let slot = Arc::new(Mutex::new(Some(done)));
     let reply_slot = slot.clone();
@@ -115,11 +165,16 @@ fn next(
                 return;
             };
             match result {
-                Ok(()) => next(reply_client, steps, total, finished + 1, done),
+                Ok(step_changed) => {
+                    let mut changed = changed;
+                    changed.push(step_changed);
+                    next(reply_client, steps, total, changed, done)
+                }
                 Err(error) => done(Ok(BulkReport {
                     total,
                     done: finished,
                     error: Some(error),
+                    changed,
                 })),
             }
         }),
@@ -131,6 +186,7 @@ fn next(
             total,
             done: finished,
             error: Some(error),
+            changed: failed_changes,
         }));
     }
 }
@@ -142,6 +198,21 @@ pub struct BulkRun {
     pub verb: String,
     /// The run changed the papers themselves (Trash / restore): re-read the open one.
     pub refetch: bool,
+    /// What its toast can undo, bound to this run (its lane and ticket) like the verb, so a
+    /// reply of another run never takes it (#88 review, #109).
+    pub undo: Option<RunUndo>,
+}
+
+/// The reversible part of a bulk run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunUndo {
+    /// #88 Trash (`to_trash`) or restore of these papers, in step order.
+    Lifecycle {
+        papers: Vec<PaperId>,
+        to_trash: bool,
+    },
+    /// #109 a filing run's plan; its report says which papers were actually added.
+    Filing(crate::dnd::FilingPlan),
 }
 
 /// At most one bulk run at a time. A run is identified by its request lane and ticket;

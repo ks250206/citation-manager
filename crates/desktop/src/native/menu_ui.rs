@@ -48,6 +48,8 @@ pub(super) enum MenuAction {
     SplitWith(crate::shell::TabId),
     /// … or this tab's PDF into one side of the split shown (M6-19's drop does the same).
     PlaceInSplit(crate::shell::TabId, crate::shell::split::Side),
+    /// #109 move a tab one place left (false) or right (true) within its group.
+    MoveTab(crate::shell::TabId, bool),
     /// #90 add a picked filter chip to the search (a picked tag again removes it).
     SearchChip(crate::search::unified::Chip),
     /// #90 open the editor of a typed chip (Year, Type, Author).
@@ -313,6 +315,7 @@ impl LibraryView {
     fn tag_entries(&self, papers: &[PaperId]) -> Vec<Entry<MenuAction>> {
         let member_tags: Vec<TagId> = self.membership.tags.iter().map(|t| t.id).collect();
         let membership = self.membership_for.map(|p| (p, member_tags.as_slice()));
+        let payload = self.menu_payload(papers);
         self.organization
             .tags
             .iter()
@@ -322,10 +325,21 @@ impl LibraryView {
                     MenuAction::Tag(t.id, !present, papers.to_vec()),
                 )
                 .checked(present),
-                bulk::TagChoice::AddToAll => Entry::item(
-                    format!("Add #{}", t.name),
-                    MenuAction::Tag(t.id, true, papers.to_vec()),
-                ),
+                bulk::TagChoice::AddToAll => {
+                    // #109 the tag drop's resolution: disabled when every paper has it.
+                    let refused = match self
+                        .resolve_menu_filing(&payload, crate::dnd::PaperTarget::Tag(t.id))
+                    {
+                        crate::dnd::Resolution::Refused(r) => Some(r.menu_text()),
+                        crate::dnd::Resolution::Allowed(_) => None,
+                    };
+                    Entry::item(
+                        format!("Add #{}", t.name),
+                        MenuAction::Tag(t.id, true, papers.to_vec()),
+                    )
+                    .enabled(refused.is_none())
+                    .reason(refused)
+                }
                 bulk::TagChoice::Loading => Entry::item(
                     format!("#{} (loading…)", t.name),
                     MenuAction::Tag(t.id, true, papers.to_vec()),
@@ -341,7 +355,33 @@ impl LibraryView {
         let trash = filter.visibility == PaperVisibility::Deleted;
         let many = |one: &str, more: String| if n > 1 { more } else { one.to_string() };
         let viewing = filter.collection;
-        let collections: Vec<Entry<MenuAction>> = self
+        // #109 "Add to collection" is the paper drop's command: the same resolution (a
+        // collection every selected paper is known to be in is disabled with the reason) and
+        // the same run. Viewing a collection also offers the #84 move.
+        let payload = self.menu_payload(&selected);
+        let add: Vec<Entry<MenuAction>> = self
+            .organization
+            .collections
+            .iter()
+            .map(|c| {
+                let target = crate::dnd::PaperTarget::Collection(c.id);
+                let refused = match self.resolve_menu_filing(&payload, target) {
+                    crate::dnd::Resolution::Refused(r) => Some(r.menu_text()),
+                    crate::dnd::Resolution::Allowed(_) => None,
+                };
+                Entry::item(
+                    c.name.clone(),
+                    MenuAction::Collection {
+                        target: c.id,
+                        papers: selected.clone(),
+                        from: None,
+                    },
+                )
+                .enabled(refused.is_none())
+                .reason(refused)
+            })
+            .collect();
+        let moves: Vec<Entry<MenuAction>> = self
             .organization
             .collections
             .iter()
@@ -364,8 +404,11 @@ impl LibraryView {
             .smart_collections
             .iter()
             .map(|s| {
-                let target = crate::smart::FileTarget::Smart(s.id);
-                let refused = crate::smart::file_into(target, &selected, trash).err();
+                let target = crate::dnd::PaperTarget::Smart(s.id);
+                let refused = match self.resolve_menu_filing(&payload, target) {
+                    crate::dnd::Resolution::Refused(r) => Some(r.menu_text()),
+                    crate::dnd::Resolution::Allowed(_) => None,
+                };
                 Entry::item(
                     format!("{} (smart)", s.name),
                     MenuAction::Open(crate::shell::ObjectRef::List(crate::shell::Scope::Smart(
@@ -373,10 +416,10 @@ impl LibraryView {
                     ))),
                 )
                 .enabled(refused.is_none())
-                .reason(refused.map(crate::smart::menu_reason))
+                .reason(refused)
             })
             .collect();
-        let mut collections = collections;
+        let mut collections = add;
         if !smart.is_empty() {
             if !collections.is_empty() {
                 collections.push(Entry::Separator);
@@ -427,13 +470,14 @@ impl LibraryView {
         if trash {
             entries.push(Entry::Note("Restore papers to file them".into()));
         } else {
-            entries.push(if collections.is_empty() {
+            entries.push(if self.organization.collections.is_empty() {
                 Entry::submenu("Add to collection (none yet)", vec![])
-            } else if viewing.is_some() {
-                Entry::submenu("Move to collection", collections)
             } else {
                 Entry::submenu("Add to collection", collections)
             });
+            if viewing.is_some() && !moves.is_empty() {
+                entries.push(Entry::submenu("Move to collection", moves));
+            }
             entries.push(if tags.is_empty() {
                 Entry::submenu("Tags (none yet)", vec![])
             } else {
@@ -589,7 +633,8 @@ impl LibraryView {
             | MenuAction::Duplicate(_)
             | MenuAction::Close(_)
             | MenuAction::SplitWith(_)
-            | MenuAction::PlaceInSplit(..) => self.run_shell_menu_action(action, cx),
+            | MenuAction::PlaceInSplit(..)
+            | MenuAction::MoveTab(..) => self.run_shell_menu_action(action, cx),
             MenuAction::SearchChip(chip) => self.add_search_chip(chip, cx),
             MenuAction::SearchEditChip(kind) => self.edit_search_chip(kind, window, cx),
             MenuAction::SearchRecall(spec) => self.recall_search(spec, cx),
@@ -626,6 +671,15 @@ impl LibraryView {
             MenuAction::Collection {
                 target,
                 papers,
+                from: None,
+            } => {
+                // #109 the paper drop's command, on the papers the menu was built for.
+                let payload = self.menu_payload(&papers);
+                self.file_papers(&payload, crate::dnd::PaperTarget::Collection(target), cx);
+            }
+            MenuAction::Collection {
+                target,
+                papers,
                 from,
             } => {
                 // #107 the papers and source collection the menu was built for, never the
@@ -637,34 +691,29 @@ impl LibraryView {
                     .iter()
                     .find(|c| c.id == target)
                     .map_or_else(String::new, |c| c.name.clone());
-                let verb = if from.is_some() {
-                    format!("Moved to {name}:")
-                } else {
-                    format!("Added to {name}:")
-                };
                 self.run_bulk(
                     Lane::Organization,
-                    verb,
+                    format!("Moved to {name}:"),
                     requests.into_iter().map(bulk::organization_step).collect(),
                     cx,
                 );
             }
-            MenuAction::Tag(tag, present, papers) => {
+            MenuAction::Tag(tag, true, papers) => {
+                // #109 the tag drop's command: adds only where missing, Undo removes those.
+                let payload = self.menu_payload(&papers);
+                self.file_papers(&payload, crate::dnd::PaperTarget::Tag(tag), cx);
+            }
+            MenuAction::Tag(tag, false, papers) => {
                 let name = self
                     .organization
                     .tags
                     .iter()
                     .find(|t| t.id == tag)
                     .map_or_else(String::new, |t| t.name.clone());
-                let verb = if present {
-                    format!("Tagged #{name}:")
-                } else {
-                    format!("Removed #{name} from")
-                };
                 self.run_bulk(
                     Lane::Organization,
-                    verb,
-                    bulk::tag_requests(&papers, tag, present)
+                    format!("Removed #{name} from"),
+                    bulk::tag_requests(&papers, tag, false)
                         .into_iter()
                         .map(bulk::organization_step)
                         .collect(),
@@ -679,6 +728,17 @@ impl LibraryView {
         lane: Lane,
         verb: String,
         steps: Vec<bulk::Step>,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        self.run_bulk_undoable(lane, verb, steps, None, cx)
+    }
+    /// `run_bulk` whose toast can undo it: `undo` goes with this run's lane and ticket.
+    pub(super) fn run_bulk_undoable(
+        &mut self,
+        lane: Lane,
+        verb: String,
+        steps: Vec<bulk::Step>,
+        undo: Option<bulk::RunUndo>,
         cx: &mut Context<Self>,
     ) -> Option<u64> {
         if steps.is_empty() {
@@ -712,6 +772,7 @@ impl LibraryView {
                     verb,
                     // Trash / restore changes the open paper itself; memberships do not.
                     refetch: lane == Lane::Editor,
+                    undo,
                 },
             );
         }
@@ -733,27 +794,41 @@ impl LibraryView {
         let run = self.bulk.finish(lane, ticket).unwrap_or(bulk::BulkRun {
             verb: "Bulk change:".into(),
             refetch: lane == Lane::Editor,
+            undo: None,
         });
         // #88 Trash / Restore of several papers: the papers that changed (the first `done`;
-        // steps stop at the first failure) can be moved back from the toast.
-        let undo = self
-            .bulk_undo
-            .take_if(|(l, t, ..)| *l == lane && *t == ticket)
-            .map(|(.., papers, to_trash)| (papers, to_trash));
+        // steps stop at the first failure) can be moved back from the toast. #109 a filing run
+        // reports what it added and what already had it; its Undo removes only what it added.
         match result {
             Ok(report) => {
                 let failed = report.error.is_some();
-                let summary = report.summary(&run.verb);
-                let undo = undo.and_then(|(mut papers, to_trash)| {
-                    papers.truncate(report.done);
-                    (!papers.is_empty()).then_some(Undo::Lifecycle {
-                        papers,
-                        restore: to_trash,
-                    })
-                });
+                let (summary, undo) = match run.undo.clone() {
+                    Some(bulk::RunUndo::Filing(plan)) => (
+                        crate::dnd::filing_summary(&plan, &report),
+                        crate::dnd::filing_undo(&plan, &report).map(|papers| Undo::Filing {
+                            op: plan.op,
+                            name: plan.name.clone(),
+                            papers,
+                        }),
+                    ),
+                    Some(bulk::RunUndo::Lifecycle {
+                        mut papers,
+                        to_trash,
+                    }) => {
+                        papers.truncate(report.done);
+                        (
+                            report.summary(&run.verb),
+                            (!papers.is_empty()).then_some(Undo::Lifecycle {
+                                papers,
+                                restore: to_trash,
+                            }),
+                        )
+                    }
+                    None => (report.summary(&run.verb), None),
+                };
                 let kind = if failed {
                     ToastKind::Error
-                } else if undo.is_some() {
+                } else if undo.is_some() || report.changed_count() == 0 {
                     ToastKind::Info
                 } else {
                     ToastKind::Success

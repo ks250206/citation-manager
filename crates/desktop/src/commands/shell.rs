@@ -16,6 +16,9 @@ pub mod ids {
     pub const PREVIOUS_TAB: &str = "tab.previous";
     pub const PIN_TAB: &str = "tab.toggle_pin";
     pub const DUPLICATE_TAB: &str = "tab.duplicate";
+    /// #109 the keyboard path of dragging a tab along the strip.
+    pub const MOVE_TAB_LEFT: &str = "tab.move_left";
+    pub const MOVE_TAB_RIGHT: &str = "tab.move_right";
     pub const TOGGLE_NAVIGATION: &str = "layout.toggle_navigation";
     pub const TOGGLE_INSPECTOR: &str = "layout.toggle_inspector";
     pub const NEXT_REGION: &str = "focus.next_region";
@@ -99,6 +102,18 @@ pub fn shell_commands() -> Vec<Command> {
             ids::DUPLICATE_TAB,
             "Duplicate Tab",
             "Open the active search (or PDF) again in a new tab",
+            Ui,
+        ),
+        (
+            ids::MOVE_TAB_LEFT,
+            "Move Tab Left",
+            "Move the active tab one place left (pinned tabs stay among the pinned)",
+            Ui,
+        ),
+        (
+            ids::MOVE_TAB_RIGHT,
+            "Move Tab Right",
+            "Move the active tab one place right (pinned tabs stay among the pinned)",
             Ui,
         ),
         (
