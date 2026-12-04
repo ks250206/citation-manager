@@ -1,5 +1,6 @@
 //! Library engine. All IO and retained import state stay on workers; #25 serves it over IPC.
 mod annotations;
+mod citations;
 pub(crate) mod files;
 mod pdf;
 mod pdf_export;
@@ -316,6 +317,9 @@ impl LibraryClient for InProcessLibraryClient {
                     service
                         .update(&paper)
                         .map(|p| LibraryReply::Paper(Box::new(p)))
+                }
+                LibraryRequest::Cite(request) => {
+                    citations::cite(&service, request).map(LibraryReply::Citations)
                 }
             }
         })
