@@ -178,7 +178,7 @@ fn a_multi_selection_dropped_on_a_collection_adds_only_missing_memberships_and_u
     // Paper 2 is already in Reading list (from elsewhere; the drag cannot know).
     client.collections.lock().unwrap().insert((p(2), c(1)));
     let selection = [p(1), p(2), p(3)];
-    let drag = PaperPayload::snapshot(p(2), &selection, false, Known::default());
+    let drag = PaperPayload::snapshot(p(2), &selection, Known::default());
     let plan = allowed(dnd::resolve_papers(
         &drag,
         PaperTarget::Collection(c(1)),
@@ -220,7 +220,7 @@ fn a_tag_drop_reports_a_partial_failure_and_undoes_what_it_added() {
         ..Default::default()
     });
     client.tags.lock().unwrap().insert((p(2), t(1)));
-    let drag = PaperPayload::of(&[p(1), p(2), p(3), p(4)], false, Known::default());
+    let drag = PaperPayload::of(&[p(1), p(2), p(3), p(4)], Known::default());
     let plan = allowed(dnd::resolve_papers(
         &drag,
         PaperTarget::Tag(t(1)),
@@ -255,7 +255,7 @@ fn a_tag_drop_reports_a_partial_failure_and_undoes_what_it_added() {
 #[test]
 fn invalid_and_cancelled_drops_change_nothing() {
     let client = Arc::new(Members::default());
-    let drag = PaperPayload::of(&[p(1), p(2)], false, Known::default());
+    let drag = PaperPayload::of(&[p(1), p(2)], Known::default());
     let smart = cm_protocol::domain::SmartCollectionId(Uuid::from_u128(300));
     for target in [
         PaperTarget::Trash,
@@ -269,18 +269,18 @@ fn invalid_and_cancelled_drops_change_nothing() {
     // A drag that is cancelled (Esc) or released outside any target runs nothing: the
     // tracker gives up its payload exactly once and no step is built from it.
     let mut tracker = DragTracker::default();
-    tracker.start(DragKind::Papers(drag.clone()));
+    tracker.start(DragKind::Papers(Box::new(drag.clone())));
     assert!(tracker.cancel().is_some());
     assert_eq!(tracker.drop(), None, "a cancelled drag cannot also drop");
-    tracker.start(DragKind::Papers(drag));
+    tracker.start(DragKind::Papers(Box::new(drag)));
     assert!(tracker.settle(false).is_some());
     assert_eq!(tracker.drop(), None);
     assert!(client.calls.lock().unwrap().is_empty());
     // From the list of the collection itself: every row is in it, refused before any request.
     let own = PaperPayload::of(
         &[p(1), p(2)],
-        false,
         Known {
+            rows: [p(1), p(2)].into(),
             collection: Some(c(1)),
             ..Default::default()
         },
@@ -294,7 +294,7 @@ fn invalid_and_cancelled_drops_change_nothing() {
 #[test]
 fn the_drag_payload_is_the_selection_at_drag_start() {
     let mut selection = vec![p(5), p(6)];
-    let drag = PaperPayload::snapshot(p(6), &selection, false, Known::default());
+    let drag = PaperPayload::snapshot(p(6), &selection, Known::default());
     // The selection changes while the drag is under way (a stale click, a reload).
     selection.push(p(7));
     selection.retain(|x| *x != p(5));
@@ -446,4 +446,63 @@ fn a_filing_runs_undo_goes_only_to_its_own_reply() {
     let mine = slot.finish(1, 41).expect("its own reply");
     assert_eq!(mine.undo, Some(RunUndo::Filing(plan)));
     assert_eq!(slot.finish(1, 41), None, "once");
+}
+
+#[test]
+fn a_hidden_list_says_nothing_about_the_pdf_tabs_paper() {
+    // PR #126 review: the Library list is filtered by #battery, then a PDF tab whose paper (p9)
+    // is not in that list and lacks #battery becomes active; the list stays behind it. The
+    // Inspector's Tag menu on p9 must still add #battery, and the add must reach the worker.
+    let client = Arc::new(Members::default());
+    client.tags.lock().unwrap().insert((p(1), t(1)));
+    let hidden_tag_list = Known {
+        rows: [p(1)].into(),
+        tags: vec![t(1)],
+        paper: Some((p(9), vec![], vec![])),
+        ..Default::default()
+    };
+    let inspector = PaperPayload::of(&[p(9)], hidden_tag_list.clone());
+    let plan = allowed(dnd::resolve_papers(
+        &inspector,
+        PaperTarget::Tag(t(1)),
+        &org(),
+        None,
+    ));
+    let report = file(&client, &plan);
+    assert_eq!(
+        dnd::filing_summary(&plan, &report),
+        "Tagged 1 paper #battery"
+    );
+    assert!(client.tags.lock().unwrap().contains(&(p(9), t(1))));
+    // A row of that list keeps the list's fact: refused before any request.
+    let calls = client.calls.lock().unwrap().len();
+    let row = PaperPayload::snapshot(p(1), &[p(1)], hidden_tag_list);
+    assert!(matches!(
+        dnd::resolve_papers(&row, PaperTarget::Tag(t(1)), &org(), None),
+        Resolution::Refused(Refusal::AlreadyAll { count: 1, .. })
+    ));
+    assert_eq!(client.calls.lock().unwrap().len(), calls);
+    // The hidden list is the Trash: its rows are refused, the PDF tab's paper is not.
+    let hidden_trash = Known {
+        rows: [p(1)].into(),
+        trashed: [p(1)].into(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        dnd::resolve_papers(
+            &PaperPayload::of(&[p(1)], hidden_trash.clone()),
+            PaperTarget::Collection(c(1)),
+            &org(),
+            None
+        ),
+        Resolution::Refused(Refusal::FromTrash)
+    ));
+    let plan = allowed(dnd::resolve_papers(
+        &PaperPayload::of(&[p(9)], hidden_trash),
+        PaperTarget::Collection(c(1)),
+        &org(),
+        None,
+    ));
+    file(&client, &plan);
+    assert!(client.collections.lock().unwrap().contains(&(p(9), c(1))));
 }

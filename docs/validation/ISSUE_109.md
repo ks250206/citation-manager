@@ -85,6 +85,7 @@ named-key case; `smart::tests::papers_are_never_added_to_a_smart_collection` now
 | The payload is the selection at drag start, in list order, deduplicated; a row outside the selection is dragged alone | `dnd::tests::a_drag_carries_the_selection_it_started_on_in_list_order`, `the_drag_payload_is_the_selection_at_drag_start` |
 | Papers onto a collection or a tag: the plan, its count and label | `dnd::tests::papers_dropped_on_a_collection_or_tag_are_added_with_a_count` |
 | What is known (collection list, tag filter with match all, the Inspector's paper) is counted; a drop that changes nothing is refused | `dnd::tests::known_members_are_counted_and_a_drop_that_changes_nothing_is_refused` |
+| The list's facts (collection, tags, Trash) hold only for its loaded rows: with a tag-filtered or Trash list hidden behind a PDF tab, the tab's paper (Inspector Tag menu, palette) is judged by its own memberships and deletion date and "Add #tag" adds the tag; the list's rows keep the inherited fact (PR #126 review) | `dnd::tests::list_facts_hold_only_for_the_list_rows_and_the_trash_comes_from_each_paper`, `a_hidden_list_says_nothing_about_the_pdf_tabs_paper` |
 | Trash, Library, smart collection, from the Trash, deleted target, busy, no papers: refused with a reason | `dnd::tests::invalid_targets_and_sources_are_refused_with_a_reason`; `smart::tests::papers_are_never_added_to_a_smart_collection` |
 | Summary text: added / already / partial failure / nothing; Undo only of what was added | `dnd::tests::a_run_reports_added_already_and_a_partial_failure_and_undoes_only_what_it_added` |
 | Multi-selection with an existing membership through the real bulk runner and a fake daemon that keeps memberships: no duplicate write, Undo removes only the added ones | `a_multi_selection_dropped_on_a_collection_adds_only_missing_memberships_and_undoes_them` |
@@ -187,6 +188,25 @@ Run with the merge commit (#97's citation commands plus this branch), same libra
   handler moved to the strip host (it opens the active tab's menu).
 - The status line kept "Dragging a tab …" after a drop on a Split pane and "Dragging 1 file …" after a file
   drop; a refusal reason ending with a full stop got a second one; hints showed `Ctrl+Shift+PAGEUP`.
+
+### Review fix: list facts only for the list's rows (PR #126)
+
+A review found that the list's facts were applied to any paper a menu acted on. With the Library filtered
+by one tag (or showing the Trash) and a PDF tab active, the hidden list still sets the filter, so the
+Inspector's Tag menu on the tab's paper refused "#tag" as "This paper already has #tag" (or refused it as
+in the Trash) although the paper is not in that list. `Known` now carries the list's loaded rows
+(`rows`, only while the rows shown belong to the current filter) and the papers known to be in the
+Trash (`trashed`: rows of the Trash list, and rows or the Inspector's paper with a deletion date). The
+collection and tag facts apply to those rows only; any other paper is judged by its own loaded
+memberships, and the payload is "from the Trash" only when one of its papers is known to be trashed.
+
+Paths checked for the same mistake: a paper drag starts only on a list row (the list and Search use the
+same rows), so it keeps the inherited facts; the hover estimate and the drop use the same `Known`; the
+Inspector's Tag menu and the palette's Add to collection / Tags menus (`menu_payload`) now judge a PDF
+tab's paper by itself; the row menu acts on the selected rows; the smart-collection refusal does not use
+list facts and still comes first; the command availability for palette commands already limits the
+Trash reason to the Library tab (`browsing`). Covered by the two tests in the table above; not re-driven
+in the app.
 
 ## Self-review (the five classes from earlier reviews)
 

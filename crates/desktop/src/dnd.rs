@@ -20,6 +20,7 @@ use cm_protocol::{
     domain::{CollectionId, PaperId, SmartCollectionId, TagId},
     organization::{Organization, OrganizationRequest},
 };
+use std::collections::HashSet;
 
 /// What a drop (or the menu row that does the same) would do, or why it does nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,11 +129,15 @@ fn papers(n: usize) -> String {
 
 // ---- papers ---------------------------------------------------------------------------------
 
-/// Memberships every dragged paper (or one of them) is known to hold when the drag starts, from
-/// what the source list shows; used to count and refuse, never to skip a paper (each step reads
-/// the paper's memberships before adding, see `bulk::add_member_step`).
+/// What is known about the dragged papers when the drag starts, for counting and refusing,
+/// never to skip a paper (each step reads the paper's memberships before adding, see
+/// `bulk::add_member_step`). What the source list shows (its collection, its tags, the Trash)
+/// holds only for that list's loaded rows: a paper from elsewhere (the Inspector's paper of a
+/// PDF tab, a palette target) is judged by its own loaded state, or not at all.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known {
+    /// The source list's loaded rows: the list facts below are about these papers only.
+    pub rows: HashSet<PaperId>,
     /// The source list is this collection's: every row is a direct member of it.
     pub collection: Option<CollectionId>,
     /// The source list is filtered by these tags with "match all" (or by one tag): every row
@@ -141,17 +146,22 @@ pub struct Known {
     /// One paper whose memberships were loaded (the Inspector's paper): its collections and
     /// tags.
     pub paper: Option<(PaperId, Vec<CollectionId>, Vec<TagId>)>,
+    /// Papers known to be in the Trash, each from its own state (a row of the Trash list, a
+    /// row or the Inspector's paper with a deletion date).
+    pub trashed: HashSet<PaperId>,
 }
 
 impl Known {
     fn holds(&self, paper: PaperId, op: FilingOp) -> bool {
+        let row = self.rows.contains(&paper);
         let loaded = self.paper.as_ref().filter(|(p, ..)| *p == paper);
         match op {
             FilingOp::Collection(c) => {
-                self.collection == Some(c) || loaded.is_some_and(|(_, cs, _)| cs.contains(&c))
+                (row && self.collection == Some(c))
+                    || loaded.is_some_and(|(_, cs, _)| cs.contains(&c))
             }
             FilingOp::Tag(t) => {
-                self.tags.contains(&t) || loaded.is_some_and(|(_, _, ts)| ts.contains(&t))
+                (row && self.tags.contains(&t)) || loaded.is_some_and(|(_, _, ts)| ts.contains(&t))
             }
         }
     }
@@ -163,7 +173,7 @@ impl Known {
 pub struct PaperPayload {
     /// In list order, without repeats.
     pub papers: Vec<PaperId>,
-    /// Dragged out of the Trash.
+    /// One of them is known to be in the Trash.
     pub trash: bool,
     pub known: Known,
 }
@@ -171,35 +181,27 @@ pub struct PaperPayload {
 impl PaperPayload {
     /// A drag that starts on `row`: the whole selection (in list order) when `row` is part of
     /// it, else `row` alone — like other file lists.
-    pub fn snapshot(
-        row: PaperId,
-        selected_in_order: &[PaperId],
-        trash: bool,
-        known: Known,
-    ) -> Self {
+    pub fn snapshot(row: PaperId, selected_in_order: &[PaperId], known: Known) -> Self {
         let papers = if selected_in_order.contains(&row) {
             dedup(selected_in_order)
         } else {
             vec![row]
         };
-        Self {
-            papers,
-            trash,
-            known,
-        }
+        Self::of(&papers, known)
     }
     /// The papers a menu row acts on (captured when the menu was built).
-    pub fn of(papers: &[PaperId], trash: bool, known: Known) -> Self {
+    pub fn of(papers: &[PaperId], known: Known) -> Self {
+        let papers = dedup(papers);
         Self {
-            papers: dedup(papers),
-            trash,
+            trash: papers.iter().any(|p| known.trashed.contains(p)),
+            papers,
             known,
         }
     }
 }
 
 fn dedup(papers: &[PaperId]) -> Vec<PaperId> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     papers.iter().copied().filter(|p| seen.insert(*p)).collect()
 }
 
@@ -535,7 +537,8 @@ pub fn files_label(route: &FileRoute) -> String {
 /// What is being dragged (for the status line and the drag image).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DragKind {
-    Papers(PaperPayload),
+    /// Boxed: what is known about the papers (the list's rows) is large.
+    Papers(Box<PaperPayload>),
     Tab(TabId),
     Files(usize),
 }
@@ -655,8 +658,11 @@ mod tests {
             ..Default::default()
         }
     }
+    fn rows(ids: &[u128]) -> HashSet<PaperId> {
+        ids.iter().map(|n| p(*n)).collect()
+    }
     fn payload(ids: &[u128], known: Known) -> PaperPayload {
-        PaperPayload::of(&ids.iter().map(|n| p(*n)).collect::<Vec<_>>(), false, known)
+        PaperPayload::of(&ids.iter().map(|n| p(*n)).collect::<Vec<_>>(), known)
     }
     fn plan(r: Resolution<FilingPlan>) -> FilingPlan {
         match r {
@@ -674,14 +680,14 @@ mod tests {
     #[test]
     fn a_drag_carries_the_selection_it_started_on_in_list_order() {
         let selection = [p(3), p(1), p(3), p(7)];
-        let drag = PaperPayload::snapshot(p(1), &selection, false, Known::default());
+        let drag = PaperPayload::snapshot(p(1), &selection, Known::default());
         assert_eq!(
             drag.papers,
             vec![p(3), p(1), p(7)],
             "list order, no repeats"
         );
         // A row outside the selection drags alone, the selection untouched.
-        let one = PaperPayload::snapshot(p(9), &selection, false, Known::default());
+        let one = PaperPayload::snapshot(p(9), &selection, Known::default());
         assert_eq!(one.papers, vec![p(9)]);
         // The snapshot is a value: changing the selection afterwards changes nothing.
         let mut later = selection.to_vec();
@@ -719,6 +725,7 @@ mod tests {
         let o = org();
         // Dragged out of Reading list's own list: every row is in it.
         let from_reading = Known {
+            rows: rows(&[1, 2]),
             collection: Some(c(1)),
             ..Default::default()
         };
@@ -767,6 +774,7 @@ mod tests {
         assert_eq!(one.text(), "This paper already has #ml");
         // A list filtered by tags ("match all"): every row has them.
         let all_tagged = Known {
+            rows: rows(&[5, 6]),
             tags: vec![t(1), t(2)],
             ..Default::default()
         };
@@ -818,7 +826,13 @@ mod tests {
             Refusal::Missing
         );
         // Out of the Trash, nothing, or while another change runs.
-        let trash = PaperPayload::of(&[p(1)], true, Known::default());
+        let trash = PaperPayload::of(
+            &[p(1)],
+            Known {
+                trashed: rows(&[1]),
+                ..Default::default()
+            },
+        );
         assert_eq!(
             refused(resolve_papers(
                 &trash,
@@ -848,6 +862,100 @@ mod tests {
         assert_eq!(
             refused(resolve_papers(&trash, PaperTarget::Smart(smart), &o, None)),
             Refusal::Smart
+        );
+    }
+
+    #[test]
+    fn list_facts_hold_only_for_the_list_rows_and_the_trash_comes_from_each_paper() {
+        // PR #126 review: a list filtered by #battery is hidden behind a PDF tab whose paper
+        // (p9, the Inspector's) is not in it and lacks #battery; the list's Trash is hidden the
+        // same way. The paper is judged by its own loaded state, the rows by the list.
+        let o = org();
+        let tagged_list = Known {
+            rows: rows(&[1, 2]),
+            tags: vec![t(1)],
+            collection: Some(c(1)),
+            paper: Some((p(9), vec![c(2)], vec![t(2)])),
+            ..Default::default()
+        };
+        // The Inspector's Tag menu on p9: "Add #battery" is allowed and adds it.
+        let inspector = plan(resolve_papers(
+            &payload(&[9], tagged_list.clone()),
+            PaperTarget::Tag(t(1)),
+            &o,
+            None,
+        ));
+        assert_eq!(
+            (inspector.papers.clone(), inspector.already),
+            (vec![p(9)], 0)
+        );
+        assert_eq!(inspector.label(), "Tag 1 paper #battery");
+        // Nor is it taken to be in the list's collection; its own memberships still count.
+        assert_eq!(
+            plan(resolve_papers(
+                &payload(&[9], tagged_list.clone()),
+                PaperTarget::Collection(c(1)),
+                &o,
+                None
+            ))
+            .already,
+            0
+        );
+        assert!(matches!(
+            refused(resolve_papers(
+                &payload(&[9], tagged_list.clone()),
+                PaperTarget::Tag(t(2)),
+                &o,
+                None
+            )),
+            Refusal::AlreadyAll { count: 1, .. }
+        ));
+        // The list's own rows keep the inherited fact: refused, every row has it already.
+        assert_eq!(
+            refused(resolve_papers(
+                &payload(&[1, 2], tagged_list.clone()),
+                PaperTarget::Tag(t(1)),
+                &o,
+                None
+            ))
+            .text(),
+            "All 2 papers already have #battery"
+        );
+        // A row with the outside paper: only the row is counted.
+        let mixed = plan(resolve_papers(
+            &payload(&[1, 9], tagged_list),
+            PaperTarget::Tag(t(1)),
+            &o,
+            None,
+        ));
+        assert_eq!(mixed.label(), "Tag 1 paper #battery · 1 already has it");
+        // Hidden Trash list: its rows are trashed, the PDF tab's paper is not.
+        let trash_list = Known {
+            rows: rows(&[1, 2]),
+            trashed: rows(&[1, 2]),
+            ..Default::default()
+        };
+        let outside = PaperPayload::of(&[p(9)], trash_list.clone());
+        assert!(!outside.trash);
+        assert_eq!(
+            plan(resolve_papers(&outside, PaperTarget::Tag(t(1)), &o, None)).papers,
+            vec![p(9)]
+        );
+        let binned = PaperPayload::snapshot(p(2), &[p(1), p(2)], trash_list.clone());
+        assert!(binned.trash);
+        assert_eq!(
+            refused(resolve_papers(&binned, PaperTarget::Tag(t(1)), &o, None)),
+            Refusal::FromTrash
+        );
+        // One trashed paper among them refuses the drop.
+        assert_eq!(
+            refused(resolve_papers(
+                &PaperPayload::of(&[p(9), p(1)], trash_list),
+                PaperTarget::Collection(c(1)),
+                &o,
+                None
+            )),
+            Refusal::FromTrash
         );
     }
 
@@ -1075,7 +1183,7 @@ mod tests {
     fn a_drag_starts_ends_once_and_a_cancel_changes_nothing() {
         let mut d = DragTracker::default();
         assert_eq!(d.settle(false), None, "no drag of ours");
-        let kind = DragKind::Papers(payload(&[1, 2], Known::default()));
+        let kind = DragKind::Papers(Box::new(payload(&[1, 2], Known::default())));
         let first = d.start(kind.clone());
         assert_eq!(
             start_text(&kind),

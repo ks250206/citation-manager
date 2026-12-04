@@ -103,8 +103,10 @@ impl Render for DropGhost {
 impl LibraryView {
     // ---- the drag's life -------------------------------------------------------------------
 
-    /// What the current list says about every row (and the Inspector's paper), for counting
-    /// papers that already have a membership.
+    /// What is known about papers for counting those that already have a membership and
+    /// refusing a drag out of the Trash: the current list's facts for its loaded rows only
+    /// (a PDF tab keeps the hidden list's filter, but its paper need not be in that list), the
+    /// Inspector's paper from its own memberships and deletion date.
     fn drag_known(&self) -> Known {
         let filter = &self.library.query.filter;
         let tags = if filter.tag_match == TagMatch::All || filter.tags.len() == 1 {
@@ -112,7 +114,20 @@ impl LibraryView {
         } else {
             vec![]
         };
+        let rows: &[Paper] = if self.library.same_list() {
+            &self.library.papers
+        } else {
+            &[]
+        };
+        let trash_list = filter.visibility == PaperVisibility::Deleted;
+        let trashed = rows
+            .iter()
+            .filter(|p| trash_list || p.deleted_at.is_some())
+            .chain(self.editor.iter().filter(|p| p.deleted_at.is_some()))
+            .map(|p| p.id)
+            .collect();
         Known {
+            rows: rows.iter().map(|p| p.id).collect(),
             collection: filter.collection,
             tags,
             paper: self.membership_for.map(|p| {
@@ -122,10 +137,8 @@ impl LibraryView {
                     self.membership.tags.iter().map(|t| t.id).collect(),
                 )
             }),
+            trashed,
         }
-    }
-    fn in_trash_list(&self) -> bool {
-        self.library.query.filter.visibility == PaperVisibility::Deleted
     }
     /// The drag image's title for what a drag carries.
     fn drag_title(&self, kind: &DragKind) -> String {
@@ -172,13 +185,9 @@ impl LibraryView {
         row: PaperId,
         cx: &mut Context<Self>,
     ) -> SharedString {
-        let payload = PaperPayload::snapshot(
-            row,
-            &self.library.selected_in_order(),
-            self.in_trash_list(),
-            self.drag_known(),
-        );
-        self.drag_started(DragKind::Papers(payload), cx)
+        let payload =
+            PaperPayload::snapshot(row, &self.library.selected_in_order(), self.drag_known());
+        self.drag_started(DragKind::Papers(Box::new(payload)), cx)
     }
     pub(super) fn tab_drag_started(&mut self, tab: TabId, cx: &mut Context<Self>) -> SharedString {
         self.drag_started(DragKind::Tab(tab), cx)
@@ -339,10 +348,10 @@ impl LibraryView {
     ) -> Resolution<FilingPlan> {
         self.resolve_paper_drop(payload, target)
     }
-    /// The papers a menu row acts on (captured when the menu was built), with what the
-    /// current list says about them.
+    /// The papers a menu row acts on (captured when the menu was built), with what is known
+    /// about them (the current list's facts only for its rows; see `drag_known`).
     pub(super) fn menu_payload(&self, papers: &[PaperId]) -> PaperPayload {
-        PaperPayload::of(papers, self.in_trash_list(), self.drag_known())
+        PaperPayload::of(papers, self.drag_known())
     }
     /// One add per paper (each reads the paper's memberships first), then one report with
     /// Undo of exactly the papers that were added.

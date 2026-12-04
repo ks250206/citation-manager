@@ -583,17 +583,25 @@ mod tests {
         let p = [PaperId(Uuid::now_v7())];
         let s = SmartCollectionId(Uuid::now_v7());
         let org = cm_protocol::organization::Organization::default();
-        let drag = PaperPayload::of(&p, false, Known::default());
+        let drag = PaperPayload::of(&p, Known::default());
         assert_eq!(
             resolve_papers(&drag, PaperTarget::Smart(s), &org, None),
             Resolution::Refused(Refusal::Smart)
         );
-        let none = PaperPayload::of(&[], true, Known::default());
-        assert_eq!(
-            resolve_papers(&none, PaperTarget::Smart(s), &org, None),
-            Resolution::Refused(Refusal::Smart),
-            "the smart reason wins: it is why the target refuses"
-        );
+        let binned = Known {
+            trashed: p.into(),
+            ..Default::default()
+        };
+        for other in [
+            PaperPayload::of(&[], Known::default()),
+            PaperPayload::of(&p, binned),
+        ] {
+            assert_eq!(
+                resolve_papers(&other, PaperTarget::Smart(s), &org, None),
+                Resolution::Refused(Refusal::Smart),
+                "the smart reason wins: it is why the target refuses"
+            );
+        }
         let reason = DisabledReason::SmartMembership.text();
         assert!(reason.contains("match"), "{reason}");
         // The menu row says it briefly (it must fit beside the name); others in full.
