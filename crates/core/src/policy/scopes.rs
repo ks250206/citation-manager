@@ -276,7 +276,7 @@ pub const ENDPOINTS: &[Endpoint] = endpoints! {
     Rest "POST /collections/{id}/papers/bulk-move" [BulkMove] Scoped(&[PapersWrite, BulkElevated]);
     Rest "GET /smart-collections" [OrganizationList] Scoped(&[PapersRead]);
     Rest "GET /smart-collections/{id}" [OrganizationList] Scoped(&[PapersRead]);
-    Rest "GET /smart-collections/{id}/papers" [LibraryQuery] Scoped(&[PapersRead]);
+    Rest "GET /smart-collections/{id}/papers" [FulltextSearch] Scoped(&[PapersRead, FilesRead, AnnotationsRead]);
     Rest "GET /tags" [OrganizationList] Scoped(&[PapersRead]);
     Rest "POST /tags" [OrganizationWrite] Scoped(&[PapersWrite]);
     Rest "DELETE /tags/{id}" [OrganizationDelete] Scoped(&[PapersDelete]);
@@ -290,7 +290,7 @@ pub const ENDPOINTS: &[Endpoint] = endpoints! {
     Rest "POST /jobs/{id}/retry" [JobRetry] Scoped(&[JobsWrite]);
     Mcp "search_papers" [LibraryQuery] Scoped(&[PapersRead]);
     Mcp "list_smart_collections" [OrganizationList] Scoped(&[PapersRead]);
-    Mcp "get_smart_collection" [OrganizationList, LibraryQuery] Scoped(&[PapersRead]);
+    Mcp "get_smart_collection" [OrganizationList, FulltextSearch] Scoped(&[PapersRead, FilesRead, AnnotationsRead]);
     Mcp "search_fulltext" [FulltextSearch] Scoped(&[PapersRead, FilesRead, AnnotationsRead]);
     Mcp "get_paper" [PaperGet, OrganizationForPaper, AttachmentList] Scoped(&[PapersRead]);
     Mcp "get_paper_fulltext" [FulltextRead] Scoped(&[FilesRead]);
@@ -309,7 +309,7 @@ pub const ENDPOINTS: &[Endpoint] = endpoints! {
     Cli "papers search" [FulltextSearch] Scoped(&[PapersRead, FilesRead, AnnotationsRead]);
     Cli "papers list" [LibraryQuery] Scoped(&[PapersRead]);
     Cli "papers smart list" [OrganizationList] Scoped(&[PapersRead]);
-    Cli "papers smart show" [OrganizationList, LibraryQuery] Scoped(&[PapersRead]);
+    Cli "papers smart show" [OrganizationList, FulltextSearch] Scoped(&[PapersRead, FilesRead, AnnotationsRead]);
     Cli "papers show" [PaperGet, OrganizationForPaper, AttachmentList] Scoped(&[PapersRead]);
     Cli "papers fulltext" [FulltextRead] Scoped(&[FilesRead]);
     Cli "papers annotations" [AnnotationRead] Scoped(&[AnnotationsRead]);

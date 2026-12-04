@@ -814,8 +814,11 @@ fn usage_unavailable_features_and_daemon_errors_have_distinct_exit_codes() {
 #[test]
 fn smart_collections_list_and_show_their_current_members() {
     use cm_protocol::{
+        client::local::CredentialSource,
+        ipc::{Credential, Denial, Operation, WireError},
+        library_query::{LibraryFilter, LibraryQuery},
         organization::{OrganizationRequest, SmartCollectionInput, SmartFilter, SmartQuery},
-        search::SourceSet,
+        search::{SearchRequest, SourceSet},
     };
     let env = Env::new();
     env.write("refs.bib", BIB);
@@ -853,4 +856,95 @@ fn smart_collections_list_and_show_their_current_members() {
     env.papers(&["smart", "show", "Missing"]).expect(3);
     // Read-only: works under --read-only.
     env.papers(&["--read-only", "smart", "list"]).expect(0);
+
+    // #96 security: the members are a full-text search over page text and annotations, so
+    // `smart show` needs what `papers search` needs. The daemon decides, for the CLI and for
+    // any direct IPC client presenting the same credential: a grant with the `papers:read` +
+    // `papers:write` capabilities lists the definitions but is refused the members, with the
+    // search's own refusal.
+    let mut owner = env.owner();
+    let smart_id = match ok(owner.call(Command::Organization(OrganizationRequest::List))) {
+        Reply::Organization(o) => o.smart_collections[0].id,
+        other => panic!("{other:?}"),
+    };
+    drop(owner);
+    let session = |file: &Path| {
+        let paths = DaemonPaths::new(&env.library, Some(&env.runtime), env.uid()).unwrap();
+        let mut connector = LocalConnector::new(paths, env.uid(), "cli");
+        let secret = std::fs::read_to_string(file).unwrap();
+        connector.credential = CredentialSource::Explicit(Credential(secret.trim().to_owned()));
+        Session::open(&connector).unwrap()
+    };
+    let members = || {
+        Command::Query(LibraryQuery {
+            filter: LibraryFilter {
+                smart_collection: Some(smart_id),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+    };
+    let forbidden = |reply: Result<Reply, WireError>| match reply {
+        Err(WireError::Denied(Denial::Forbidden(op))) => op,
+        other => panic!("expected Forbidden, got {other:?}"),
+    };
+    let metadata = issue(
+        &env,
+        "metadata.credential",
+        &[Capability::MetadataRead, Capability::LibraryWrite],
+        0o600,
+    );
+    let mut direct = session(&metadata);
+    assert!(matches!(
+        ok(direct.call(Command::Organization(OrganizationRequest::List))),
+        Reply::Organization(_)
+    ));
+    assert_eq!(
+        forbidden(direct.call(members()).unwrap()),
+        Operation::FulltextSearch
+    );
+    assert_eq!(
+        forbidden(
+            direct
+                .call(Command::Search(Box::new(SearchRequest::new("interface"))))
+                .unwrap()
+        ),
+        Operation::FulltextSearch,
+        "the same refusal as the full-text search"
+    );
+    // Through the CLI binary the credential is refused too (exit 5).
+    let metadata = metadata.to_str().unwrap();
+    env.papers(&["--credential-file", metadata, "smart", "show", "Interfaces"])
+        .expect(5);
+    let reader = issue(
+        &env,
+        "reader.credential",
+        &[
+            Capability::MetadataRead,
+            Capability::ContentRead,
+            Capability::AnnotationsRead,
+        ],
+        0o600,
+    );
+    match ok(session(&reader).call(members())) {
+        Reply::Page(page) => assert_eq!(page.papers.len(), 1),
+        other => panic!("{other:?}"),
+    }
+    // The CLI binary with a grant that holds the reads (LibraryRead covers all three).
+    let full_read = issue(
+        &env,
+        "full-read.credential",
+        &[Capability::LibraryRead],
+        0o600,
+    );
+    let shown = env
+        .papers(&[
+            "--credential-file",
+            full_read.to_str().unwrap(),
+            "smart",
+            "show",
+            "Interfaces",
+        ])
+        .expect(0);
+    assert_eq!(shown["count"], 1, "{shown}");
 }

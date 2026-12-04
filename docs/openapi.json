@@ -5813,16 +5813,20 @@
         "security": [
           {
             "bearer": [
-              "papers:read"
+              "papers:read",
+              "files:read",
+              "annotations:read"
             ]
           }
         ],
         "summary": "Current members of a smart collection (evaluated per page; 400 when the definition no longer evaluates)",
         "x-daemon-operations": [
-          "LibraryQuery"
+          "FulltextSearch"
         ],
         "x-required-scopes": [
-          "papers:read"
+          "papers:read",
+          "files:read",
+          "annotations:read"
         ]
       }
     },
