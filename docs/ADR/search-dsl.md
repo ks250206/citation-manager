@@ -158,3 +158,25 @@ JobStatus, #28/#29 transports and #30 performance remain separate work. #34 rema
 HELD and #23/#25 gates remain closed. PR #45 is not a dependency or source of code.
 Headless parser tests neither prove GUI interaction nor FTS/daemon integration.
 See [#46 validation](../validation/ISSUE_46.md) for actual commands and evidence.
+
+## Canonical text (#96)
+
+`query::canonical(&Query) -> String` prints a parsed query in a single canonical form. #96 smart
+collections store this form.
+
+- Clauses keep their source order and are separated by one space.
+- Terms stay bare. Phrases are quoted, escaping `"` and `\`.
+- Field keys are lowercase (`doi:`, `tag:`, `collection:`, `year:FROM..TO` with four-digit years,
+  `has:pdf`).
+- Field values are the parser's normalized values: a lowercase DOI, a tag key, and a collection
+  display name with collapsed whitespace. A value is quoted only when it contains whitespace,
+  `"` or `\`.
+
+Two properties hold, and `canonical_tests` checks both:
+
+- `parse(canonical(q))` yields the same clause kinds as `q`.
+- Canonicalizing that result again gives the same text (a fixed point).
+
+So stored queries compare by text, and a stored text that is not canonical is reported as damaged.
+The canonical form is at most `MAX_INPUT_BYTES`. The grammar did not change, so a canonical text is
+always valid input.

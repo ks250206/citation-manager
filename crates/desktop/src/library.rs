@@ -103,6 +103,23 @@ impl Library {
         self.with_pdf.clear();
         self.query.clone()
     }
+    /// #96 the rows shown no longer belong to this filter although it is unchanged (a smart
+    /// collection's query was edited: same ID, other members). The next load is a new list
+    /// ([`Self::reload`]), and a reply to anything requested before is stale.
+    pub fn invalidate(&mut self) {
+        self.shown = None;
+        self.generation += 1;
+        self.pending = None;
+        self.more_failed = false;
+    }
+    /// #96 a list whose rows cannot be vouched for (a smart collection whose query failed):
+    /// nothing is shown rather than the rows of an older definition.
+    pub fn clear_rows(&mut self) {
+        self.invalidate();
+        self.papers.clear();
+        self.with_pdf.clear();
+        self.next = None;
+    }
     /// Whether the rows shown belong to the current filter and sort.
     pub fn same_list(&self) -> bool {
         self.shown.as_ref() == Some(&self.identity())

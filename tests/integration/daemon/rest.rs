@@ -32,7 +32,8 @@ use cm_protocol::{
     jobs::{JobCommand, JobReply, JobSubmit, kinds},
     library::{LibraryReply, LibraryRequest},
     library_query::LibraryQuery,
-    search::{SearchReply, SearchRequest},
+    organization::{OrganizationRequest, SmartCollectionInput, SmartFilter, SmartQuery},
+    search::{SearchReply, SearchRequest, SourceSet},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -1343,6 +1344,104 @@ fn every_endpoint_normal_case_matches_the_contract() {
         200,
     );
     assert_eq!(restored["deleted"], false);
+    // #96 smart collections: written over IPC (the desktop), read over REST.
+    let smart = match a
+        .admin
+        .call(Command::Organization(
+            OrganizationRequest::CreateSmartCollection(SmartCollectionInput::new(
+                "Zephyrine",
+                SmartQuery::new("Zephyrine", SourceSet::default(), SmartFilter::default()).unwrap(),
+            )),
+        ))
+        .unwrap()
+        .unwrap()
+    {
+        Reply::Organization(o) => o.smart_collections[0].id.0.to_string(),
+        other => panic!("{other:?}"),
+    };
+    let listed = call(&a, "GET /smart-collections", get("/smart-collections"), 200);
+    assert_eq!(listed["smart_collections"][0]["name"], "Zephyrine");
+    assert_eq!(
+        listed["smart_collections"][0]["query"]["query"],
+        "Zephyrine"
+    );
+    let one = call(
+        &a,
+        "GET /smart-collections/{id}",
+        get(&format!("/smart-collections/{smart}")),
+        200,
+    );
+    assert_eq!(one["smart_collection"]["revision"], 1);
+    let members = call(
+        &a,
+        "GET /smart-collections/{id}/papers",
+        get(&format!(
+            "/smart-collections/{smart}/papers?limit=10&sort=title"
+        )),
+        200,
+    );
+    let titles: Vec<&str> = members["papers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, vec![MARKER_TITLE]);
+    // Members are a full-text search over page text and annotations: a token without
+    // files:read and annotations:read cannot read them (no term-by-term content oracle), and
+    // gets the same refusal as `GET /search`. The definition itself is library metadata.
+    let (_, metadata) = a.token(
+        "smart metadata only",
+        &[Scope::PapersRead, Scope::PapersWrite],
+    );
+    let members_path = format!("{API}/smart-collections/{smart}/papers");
+    let refused = a.call(
+        "GET /smart-collections/{id}/papers",
+        Req::new("GET", members_path.clone()).token(&metadata),
+    );
+    assert_eq!(
+        (refused.status, refused.code().as_str()),
+        (403, "forbidden")
+    );
+    assert_eq!(
+        refused.json()["error"]["details"]["required_scopes"],
+        json!(["papers:read", "files:read", "annotations:read"])
+    );
+    let search_refused = a.call(
+        "GET /search",
+        Req::new("GET", format!("{API}/search?q=Zephyrine")).token(&metadata),
+    );
+    assert_eq!(
+        search_refused.json()["error"]["details"],
+        refused.json()["error"]["details"],
+        "the same refusal as the full-text search"
+    );
+    let definition = a.call(
+        "GET /smart-collections/{id}",
+        Req::new("GET", format!("{API}/smart-collections/{smart}")).token(&metadata),
+    );
+    assert_eq!(definition.status, 200);
+    let (_, reader) = a.token(
+        "smart reader",
+        &[Scope::PapersRead, Scope::FilesRead, Scope::AnnotationsRead],
+    );
+    let allowed = a.call(
+        "GET /smart-collections/{id}/papers",
+        Req::new("GET", members_path).token(&reader),
+    );
+    assert_eq!(allowed.status, 200, "{}", allowed.text());
+    assert_eq!(allowed.json()["papers"][0]["title"], MARKER_TITLE);
+    let missing = "019a0000-0000-7000-8000-0000000000ff";
+    let absent = a.call(
+        "GET /smart-collections/{id}",
+        get(&format!("/smart-collections/{missing}")),
+    );
+    assert_eq!(absent.status, 404);
+    let absent = a.call(
+        "GET /smart-collections/{id}/papers",
+        get(&format!("/smart-collections/{missing}/papers")),
+    );
+    assert_eq!(absent.status, 404);
     let colls = call(&a, "GET /collections", get("/collections"), 200);
     assert_eq!(colls["collections"].as_array().unwrap().len(), 2);
     call(

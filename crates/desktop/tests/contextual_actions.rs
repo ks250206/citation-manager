@@ -905,3 +905,145 @@ fn previous_and_next_location_are_available_only_with_a_page_on_that_side() {
         Availability::Disabled(DisabledReason::PdfRequired)
     );
 }
+
+/// #96 (M6-13) Save as Smart Collection and the smart collection operations: availability
+/// with the reason for every blocked state, the tab's and the tree row's toolbar, and an
+/// invocation that keeps the smart collection it captured.
+#[test]
+fn smart_collection_actions_say_why_and_keep_their_target() {
+    use cm_desktop::commands::{SearchSave, smart_ids as smart};
+    use cm_protocol::domain::SmartCollectionId;
+    let registry = CommandRegistry::m1();
+    let hints = KeyHints::defaults();
+    let handlers = handlers(&registry);
+    let reason = |action: &ActionContext, id: &str| {
+        item(
+            &registry,
+            &hints,
+            &context(&handlers, action, false),
+            id,
+            None,
+        )
+        .availability
+    };
+    // Save: only from a Search tab with a query that can be saved.
+    for (state, expected) in [
+        (SearchSave::NoSearch, DisabledReason::SearchRequired),
+        (SearchSave::Empty, DisabledReason::EmptySearch),
+        (SearchSave::InTrash, DisabledReason::SearchInTrash),
+        (SearchSave::Invalid, DisabledReason::InvalidSearch),
+    ] {
+        let action = ActionContext {
+            search_save: state,
+            ..Default::default()
+        };
+        assert_eq!(
+            reason(&action, smart::SAVE),
+            Availability::Disabled(expected)
+        );
+        assert!(!expected.text().is_empty());
+    }
+    let ready = ActionContext {
+        search_save: SearchSave::Ready,
+        ..Default::default()
+    };
+    assert_eq!(reason(&ready, smart::SAVE), Availability::Enabled);
+    // A search that changed to the Trash before the captured Save runs is refused.
+    let ctx = context(&handlers, &ready, false);
+    let save = invoke(&registry, smart::SAVE, &ctx).unwrap();
+    let trash = ActionContext {
+        search_save: SearchSave::InTrash,
+        ..Default::default()
+    };
+    assert_eq!(
+        verify(&registry, &save, &context(&handlers, &trash, false)),
+        Err(DisabledReason::SearchInTrash)
+    );
+
+    // The operations need a smart collection …
+    for id in [smart::EDIT_QUERY, smart::RENAME, smart::DELETE] {
+        assert_eq!(
+            reason(&one(A), id),
+            Availability::Disabled(DisabledReason::SmartRequired),
+            "{id}"
+        );
+    }
+    let s = SmartCollectionId(Uuid::from_u128(0x3000));
+    let tab = ActionContext {
+        smart: Some(s),
+        smart_valid: true,
+        smart_editable: true,
+        ..Default::default()
+    };
+    // … its tab with nothing selected (or its tree row) shows them; a selected paper wins.
+    assert_eq!(tab.group(), Group::Smart);
+    let labels: Vec<&str> = contextual_actions(Group::Smart)
+        .iter()
+        .map(|a| a.command)
+        .collect();
+    assert_eq!(
+        labels,
+        vec![smart::EDIT_QUERY, smart::RENAME, smart::DELETE]
+    );
+    let row = ActionContext {
+        focus: Focus::Collections,
+        ..tab.clone()
+    };
+    assert_eq!(row.group(), Group::Smart);
+    let selected = ActionContext {
+        papers: vec![paper(A)],
+        open_paper: Some(paper(A)),
+        ..tab.clone()
+    };
+    assert_eq!(selected.group(), Group::OnePaper);
+    for id in [smart::EDIT_QUERY, smart::RENAME, smart::DELETE] {
+        assert_eq!(reason(&tab, id), Availability::Enabled, "{id}");
+    }
+    // … a broken one can only have its query edited (when the Search tab can show it) or
+    // be deleted …
+    let broken = ActionContext {
+        smart_valid: false,
+        ..tab.clone()
+    };
+    assert_eq!(
+        reason(&broken, smart::RENAME),
+        Availability::Disabled(DisabledReason::SmartBroken)
+    );
+    assert_eq!(reason(&broken, smart::EDIT_QUERY), Availability::Enabled);
+    assert_eq!(reason(&broken, smart::DELETE), Availability::Enabled);
+    let unshowable = ActionContext {
+        smart_editable: false,
+        ..broken
+    };
+    assert_eq!(
+        reason(&unshowable, smart::EDIT_QUERY),
+        Availability::Disabled(DisabledReason::SmartNotEditable)
+    );
+    assert_eq!(reason(&unshowable, smart::DELETE), Availability::Enabled);
+    // … and an invocation keeps the smart collection it captured.
+    let ctx = context(&handlers, &tab, false);
+    let delete = invoke(&registry, smart::DELETE, &ctx).unwrap();
+    assert_eq!(delete.target, Target::Smart(s));
+    assert_eq!(
+        verify(&registry, &delete, &context(&handlers, &nothing(), false)),
+        Ok(()),
+        "the host checks the captured ID still exists"
+    );
+    assert_eq!(
+        verify(
+            &registry,
+            &Invocation::plain(smart::DELETE),
+            &context(&handlers, &tab, false)
+        ),
+        Err(DisabledReason::SmartRequired)
+    );
+    // No smart command adds papers; the refusal reason names why.
+    assert!(
+        registry
+            .iter()
+            .all(|c| !(c.id.starts_with("smart.") && c.id.contains("add")))
+    );
+    let text = DisabledReason::SmartMembership.text();
+    assert!(text.contains("saved searches"), "{text}");
+    let _ = Requirement::SmartEditable;
+}

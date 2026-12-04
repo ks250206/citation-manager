@@ -17,6 +17,8 @@ id!(PaperId);
 id!(AttachmentId);
 id!(CollectionId);
 id!(TagId);
+// #96 smart collection (a saved search); never reused for a normal collection.
+id!(SmartCollectionId);
 
 /// Provider namespace and identifier are persisted separately from internal UUIDs.
 /// Normalization/duplicate matching is provider-specific and belongs to #33 (adapters: #13/#14).

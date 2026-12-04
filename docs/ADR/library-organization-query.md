@@ -138,3 +138,65 @@ M1 の文字列を MATCH にそのまま渡して意味を変えたり、metadat
   metadata の並べ替え/復元/追加に対する固定 snapshot や一度だけの列挙は保証しない。
 
 検証と API evidence は [ISSUE_12](../validation/ISSUE_12.md)。
+
+## Smart collections（#96 / M6-13）
+
+スマートコレクションは、名前を付けて保存した検索である。メンバーは保存しない。
+一覧するたびに定義から評価する。
+
+- **スキーマ**：migration `20261204T090000Z_issue-96_001_smart-collections.sql` で
+  `smart_collections` 表を追加した。列は `id`、`name`、`sort_order`、`revision`、
+  `query_version`、`query`、`options_json`、`created_at`、`updated_at`。
+  - 論文との関連表は持たない。
+  - 削除はこの行を消すだけで、論文、タグ、コレクションには触れない。
+  - 名前の規則はコレクションやタグと同じ `organization_name` を使う。名前は一意ではなく、
+    すべての参照は ID で行う。
+  - 1 library あたりの上限は 1000 件。
+- **定義**（`cm_core::smart_collections::SmartQuery`、version 1）は次の要素から成る。
+  - `query`：#46 DSL を正準形にしたテキスト。空でもよい。
+  - `sources`：Search タブの検索対象。
+  - `filter`：年の範囲、PDF の有無、type、author、タグ ID、コレクション ID。
+  - 名前は付け替えられるため、タグとコレクションは常に ID で保存する。
+    名前を使うのは DSL の `tag:` / `collection:` だけで、これは Search タブと同じ意味になる。
+  - 正準形は `search::query::canonical` が作る。`parse(canonical(q))` は同じ clause を返し、
+    もう一度正準化しても同じテキストになる（不動点）。保存時に正準化するので、
+    テキストの比較で変更を検出できる。
+  - DSL も filter も空の定義は作れない。作れると全件を返すことになるため。
+- **評価**：`LibraryFilter::smart_collection` を指定した一覧ページは、同じ read
+  transaction の中で次の順に処理する。
+  1. 定義を読む。
+  2. `search::service::matching_papers` で DSL のメンバーを求める。これは Search タブと
+     同じ `plan`、正規化 variant、短語の規則、論文単位の AND を使い、上限なしで全件を返す。
+     メンバーには順位が要らないので、FTS は `SearchIndex::fts_papers` で引く。これは `fts`
+     と同じ表・結合・検索対象・filter の一致を、bm25 と並べ替えなしで論文 ID だけ返す。
+  3. filter の述語を足す。
+  4. 通常の sort と cursor でページを返す。
+
+  対象は active な論文だけで、Trash を指定すると InvalidInput になる。
+  評価は全件か失敗かのどちらかである。期限（`MAX_TIMEOUT_MS`）を越えたら InvalidInput
+  にし、部分集合を返すことはない。
+  - 期限は SQLite の中でも守る。`LibraryDb` の接続には progress handler を付けてあり、
+    評価の間だけ期限を設定する。期限を過ぎると、実行中の文（FTS、走査、チップの範囲）は
+    `SQLITE_INTERRUPT` で止まる。結果が期限の後に出た場合もタイムアウトとして扱う。
+    評価が終われば成功でも失敗でも期限を外すので、同じ接続の後続処理は止まらない。
+  - DSL で書けないチップ（Type、Author、PDF なし）があるときは、Search タブの prefilter
+    と同じく、まずライブラリの述語でそのチップに合う論文を求め、検索をその論文に絞る
+    （`MatchScope::papers`）。こうすると、短語による PDF ページの走査も Search タブと
+    同じ条件で行われる。違いは一つだけで、Search タブは先頭 500 件で打ち切って注記を
+    出すが、スマートコレクションは打ち切らない。
+  - 読み出し側の権限：メンバーはページ本文と注釈に対する全文検索なので、daemon は
+    `FulltextSearch` として認可する（[api-tokens-grants](api-tokens-grants.md) の #96 節）。
+- **エラー状態**：次のいずれかに当たる行は、一覧に `error` 付きで現れ、メンバーは持たない。
+  - 版が不明。
+  - `options_json` が壊れている。
+  - テキストが解析できない、または正準形ではない。
+  - 参照しているタグやコレクションが削除された。
+
+  ページ要求は InvalidInput（理由付き）になり、全件に広げることはない。
+- **書き込み**は IPC の `CreateSmartCollection` / `UpdateSmartCollection` /
+  `DeleteSmartCollection` だけで、`OrganizationWrite` / `OrganizationDelete` の capability
+  で扱う。
+  - update は名前、`sort_order`、定義をまとめて置き換え、`revision` を 1 増やす。
+  - REST / MCP / CLI は読み取り専用である。
+
+検証は [ISSUE_96](../validation/ISSUE_96.md)。

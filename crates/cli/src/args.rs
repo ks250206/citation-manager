@@ -12,6 +12,8 @@ Examples:
   papers import library.bib --on-duplicate skip --yes
   papers search 'Li-Mg interface' --tag anode --json
   papers list --collection Reading --sort year
+  papers smart list
+  papers smart show 'Recent reading' --sort year --desc
   papers show <paper-id>
   papers fulltext <paper-id> --page 5
   papers annotations <paper-id>
@@ -86,6 +88,9 @@ pub enum Command {
     List(ListArgs),
     /// Show one paper with its collections, tags and attachments.
     Show(ShowArgs),
+    /// Smart collections (saved searches): list them or show one with its current members.
+    #[command(subcommand)]
+    Smart(Smart),
     /// Read extracted PDF page text within page and character limits.
     Fulltext(FulltextArgs),
     /// List a paper's highlights, comments and notes.
@@ -295,6 +300,31 @@ pub struct ListArgs {
     /// Include trashed papers.
     #[arg(long)]
     pub include_trash: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Smart {
+    /// List smart collections with their saved definitions (read-only).
+    List,
+    /// One smart collection's definition and a page of its current members.
+    Show(SmartShowArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct SmartShowArgs {
+    /// Smart collection name or ID.
+    #[arg(value_name = "NAME|ID")]
+    pub smart: String,
+    #[arg(long, value_enum, default_value_t = SortKey::Id)]
+    pub sort: SortKey,
+    #[arg(long)]
+    pub desc: bool,
+    /// Page size (1-500).
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=500))]
+    pub limit: u32,
+    /// Continue after a previous `next_cursor`.
+    #[arg(long)]
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Args)]

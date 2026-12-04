@@ -39,6 +39,7 @@ complete -c papers -n "__fish_papers_needs_command" -f -a "import" -d 'Import a 
 complete -c papers -n "__fish_papers_needs_command" -f -a "search" -d 'Full-text search over bibliography, annotations and extracted PDF text'
 complete -c papers -n "__fish_papers_needs_command" -f -a "list" -d 'List papers with filters, sort and keyset paging'
 complete -c papers -n "__fish_papers_needs_command" -f -a "show" -d 'Show one paper with its collections, tags and attachments'
+complete -c papers -n "__fish_papers_needs_command" -f -a "smart" -d 'Smart collections (saved searches): list them or show one with its current members'
 complete -c papers -n "__fish_papers_needs_command" -f -a "fulltext" -d 'Read extracted PDF page text within page and character limits'
 complete -c papers -n "__fish_papers_needs_command" -f -a "annotations" -d 'List a paper\'s highlights, comments and notes'
 complete -c papers -n "__fish_papers_needs_command" -f -a "export" -d 'Export BibTeX/RIS to a file or stdout'
@@ -183,6 +184,50 @@ complete -c papers -n "__fish_papers_using_subcommand show" -l read-only -d 'Ask
 complete -c papers -n "__fish_papers_using_subcommand show" -l no-start -d 'Never start papersd; fail with exit 6 when it is not running'
 complete -c papers -n "__fish_papers_using_subcommand show" -s h -l help -d 'Print help'
 complete -c papers -n "__fish_papers_using_subcommand show" -s V -l version -d 'Print version'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l library -d 'Library directory (absolute or relative). Required for library commands' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l runtime-dir -d 'Private runtime directory for the daemon socket (default: $XDG_RUNTIME_DIR/citation-manager)' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l credential-file -d 'Present a credential issued by the daemon (0600 file) instead of the owner\'s desktop credential' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l daemon-idle-timeout-ms -d 'Idle timeout passed to a papersd that this invocation starts' -r
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l json -d 'Emit the JSON envelope on stdout (default)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l text -d 'Emit human-readable text on stdout instead of JSON'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l read-only -d 'Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -l no-start -d 'Never start papersd; fail with exit 6 when it is not running'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -s h -l help -d 'Print help'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -s V -l version -d 'Print version'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -f -a "list" -d 'List smart collections with their saved definitions (read-only)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -f -a "show" -d 'One smart collection\'s definition and a page of its current members'
+complete -c papers -n "__fish_papers_using_subcommand smart; and not __fish_seen_subcommand_from list show help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l library -d 'Library directory (absolute or relative). Required for library commands' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l runtime-dir -d 'Private runtime directory for the daemon socket (default: $XDG_RUNTIME_DIR/citation-manager)' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l credential-file -d 'Present a credential issued by the daemon (0600 file) instead of the owner\'s desktop credential' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l daemon-idle-timeout-ms -d 'Idle timeout passed to a papersd that this invocation starts' -r
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l json -d 'Emit the JSON envelope on stdout (default)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l text -d 'Emit human-readable text on stdout instead of JSON'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l read-only -d 'Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -l no-start -d 'Never start papersd; fail with exit 6 when it is not running'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -s h -l help -d 'Print help'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from list" -s V -l version -d 'Print version'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l sort -r -f -a "id\t''
+title\t''
+year\t''
+created\t''
+updated\t''"
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l limit -d 'Page size (1-500)' -r
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l cursor -d 'Continue after a previous `next_cursor`' -r
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l library -d 'Library directory (absolute or relative). Required for library commands' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l runtime-dir -d 'Private runtime directory for the daemon socket (default: $XDG_RUNTIME_DIR/citation-manager)' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l credential-file -d 'Present a credential issued by the daemon (0600 file) instead of the owner\'s desktop credential' -r -F
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l daemon-idle-timeout-ms -d 'Idle timeout passed to a papersd that this invocation starts' -r
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l desc
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l json -d 'Emit the JSON envelope on stdout (default)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l text -d 'Emit human-readable text on stdout instead of JSON'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l read-only -d 'Ask the daemon for LibraryRead only, whatever the command; writes are then refused (exit 5)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -l no-start -d 'Never start papersd; fail with exit 6 when it is not running'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -s h -l help -d 'Print help'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from show" -s V -l version -d 'Print version'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from help" -f -a "list" -d 'List smart collections with their saved definitions (read-only)'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from help" -f -a "show" -d 'One smart collection\'s definition and a page of its current members'
+complete -c papers -n "__fish_papers_using_subcommand smart; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c papers -n "__fish_papers_using_subcommand fulltext" -l page -d 'One page by its 1-based physical number' -r
 complete -c papers -n "__fish_papers_using_subcommand fulltext" -l pages -d 'Page range, 1-based inclusive (e.g. 3-7), at most 50 pages' -r
 complete -c papers -n "__fish_papers_using_subcommand fulltext" -l max-pages -d 'Pages to return when no --page/--pages is given (1-50)' -r
@@ -296,20 +341,23 @@ complete -c papers -n "__fish_papers_using_subcommand completions" -l read-only 
 complete -c papers -n "__fish_papers_using_subcommand completions" -l no-start -d 'Never start papersd; fail with exit 6 when it is not running'
 complete -c papers -n "__fish_papers_using_subcommand completions" -s h -l help -d 'Print help'
 complete -c papers -n "__fish_papers_using_subcommand completions" -s V -l version -d 'Print version'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "add" -d 'Register a paper by DOI or from a local PDF'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "import" -d 'Import a BibTeX or RIS file (preview, duplicate review, then commit)'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "search" -d 'Full-text search over bibliography, annotations and extracted PDF text'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "list" -d 'List papers with filters, sort and keyset paging'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "show" -d 'Show one paper with its collections, tags and attachments'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "fulltext" -d 'Read extracted PDF page text within page and character limits'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "annotations" -d 'List a paper\'s highlights, comments and notes'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "export" -d 'Export BibTeX/RIS to a file or stdout'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "server" -d 'Inspect, start or stop the library\'s papersd'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "mcp" -d 'Serve MCP over stdio for this library (through papersd; never the desktop credential)'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "completions" -d 'Print a shell completion script'
-complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show fulltext annotations export server mcp completions help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "add" -d 'Register a paper by DOI or from a local PDF'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "import" -d 'Import a BibTeX or RIS file (preview, duplicate review, then commit)'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "search" -d 'Full-text search over bibliography, annotations and extracted PDF text'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "list" -d 'List papers with filters, sort and keyset paging'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "show" -d 'Show one paper with its collections, tags and attachments'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "smart" -d 'Smart collections (saved searches): list them or show one with its current members'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "fulltext" -d 'Read extracted PDF page text within page and character limits'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "annotations" -d 'List a paper\'s highlights, comments and notes'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "export" -d 'Export BibTeX/RIS to a file or stdout'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "server" -d 'Inspect, start or stop the library\'s papersd'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "mcp" -d 'Serve MCP over stdio for this library (through papersd; never the desktop credential)'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "completions" -d 'Print a shell completion script'
+complete -c papers -n "__fish_papers_using_subcommand help; and not __fish_seen_subcommand_from add import search list show smart fulltext annotations export server mcp completions help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from add" -f -a "doi" -d 'Look up a DOI (Crossref/DataCite), preview duplicates, then commit'
 complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from add" -f -a "file" -d 'Register a local PDF as a new paper, or attach it to an existing paper'
+complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from smart" -f -a "list" -d 'List smart collections with their saved definitions (read-only)'
+complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from smart" -f -a "show" -d 'One smart collection\'s definition and a page of its current members'
 complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from server" -f -a "status" -d 'Report whether papersd serves this library (never starts it)'
 complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from server" -f -a "start" -d 'Start papersd now (it exits by itself once idle)'
 complete -c papers -n "__fish_papers_using_subcommand help; and __fish_seen_subcommand_from server" -f -a "stop" -d 'Stop papersd (SIGTERM). Refuses while other clients or jobs are active unless --force'

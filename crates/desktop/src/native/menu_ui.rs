@@ -78,6 +78,8 @@ pub(super) enum MenuKind {
     Favorites,
     /// #106 a collection's menu in the tree, and a tab's menu in the strip.
     Collection(CollectionId),
+    /// #96 a smart collection's menu in the tree.
+    Smart(SmartCollectionId),
     Tab(crate::shell::TabId),
     /// #107 the toolbar's Import (BibTeX / RIS), Tag and Export menus; Tag and Export act
     /// on `LibraryView::menu_papers`, captured when the action was chosen.
@@ -265,6 +267,7 @@ impl LibraryView {
             MenuKind::Recents => self.recents_entries(),
             MenuKind::Favorites => self.favorites_entries(),
             MenuKind::Collection(id) => self.collection_entries(id),
+            MenuKind::Smart(id) => self.smart_entries(id),
             MenuKind::Tab(id) => self.tab_entries(id),
             MenuKind::Import => vec![
                 self.command_entry("Import BibTeX…", ids::IMPORT),
@@ -351,6 +354,32 @@ impl LibraryView {
                 )
             })
             .collect();
+        // #96 smart collections are listed, disabled with the reason: their members are the
+        // papers matching their query, never papers added by hand.
+        let smart: Vec<Entry<MenuAction>> = self
+            .organization
+            .smart_collections
+            .iter()
+            .map(|s| {
+                let target = crate::smart::FileTarget::Smart(s.id);
+                let refused = crate::smart::file_into(target, &selected, trash).err();
+                Entry::item(
+                    format!("{} (smart)", s.name),
+                    MenuAction::Open(crate::shell::ObjectRef::List(crate::shell::Scope::Smart(
+                        s.id,
+                    ))),
+                )
+                .enabled(refused.is_none())
+                .reason(refused.map(crate::smart::menu_reason))
+            })
+            .collect();
+        let mut collections = collections;
+        if !smart.is_empty() {
+            if !collections.is_empty() {
+                collections.push(Entry::Separator);
+            }
+            collections.extend(smart);
+        }
         let tags = self.tag_entries(&selected);
         let focused = self.library.focused().map(crate::shell::ObjectRef::Paper);
         let starred = focused

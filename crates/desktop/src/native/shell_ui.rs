@@ -171,6 +171,18 @@ impl ShellState {
     pub(super) fn active(&self) -> &ObjectRef {
         &self.workspace.active().object
     }
+    /// #96 the kept list state of `object` belongs to an older definition (a smart
+    /// collection's edited query): its scroll position and selection start over.
+    pub(super) fn reset_list_view(&mut self, object: &ObjectRef) {
+        if let Some(view) = self.views.get_mut(object) {
+            view.scroll_row = 0;
+            view.selected.clear();
+        }
+    }
+    /// #96 `object` is gone (a deleted smart collection): forget its kept list state.
+    pub(super) fn drop_list_view(&mut self, object: &ObjectRef) {
+        self.views.remove(object);
+    }
     /// The active tab shows a paper list (Library, Trash, a collection or search results).
     pub(super) fn browsing(&self) -> bool {
         self.route.is_none() && self.active().navigable()
@@ -182,6 +194,8 @@ fn kind_icon(object: &ObjectRef) -> Icon {
         ObjectRef::List(Scope::Library) => Icon::Library,
         ObjectRef::List(Scope::Trash) => Icon::Trash,
         ObjectRef::List(Scope::Collection(_)) => Icon::Folder,
+        // #96 a saved search, never confused with a folder of hand-picked papers.
+        ObjectRef::List(Scope::Smart(_)) => Icon::FolderSearch,
         ObjectRef::Search(_) => Icon::Search,
         ObjectRef::Paper(_) | ObjectRef::Pdf(_) => Icon::FileText,
         ObjectRef::Note { .. } => Icon::StickyNote,
@@ -222,11 +236,19 @@ impl LibraryView {
             .find(|c| c.id == id)
             .map_or_else(|| "Collection".into(), |c| c.name.clone())
     }
+    pub(super) fn smart_name(&self, id: SmartCollectionId) -> String {
+        self.organization
+            .smart_collections
+            .iter()
+            .find(|s| s.id == id)
+            .map_or_else(|| "Smart collection".into(), |s| s.name.clone())
+    }
     pub(super) fn scope_name(&self, scope: Scope) -> String {
         match scope {
             Scope::Library => "All papers".into(),
             Scope::Trash => "Trash".into(),
             Scope::Collection(c) => self.collection_name(c),
+            Scope::Smart(s) => self.smart_name(s),
         }
     }
     pub(super) fn object_title(&self, object: &ObjectRef) -> String {
@@ -255,6 +277,9 @@ impl LibraryView {
         match object {
             ObjectRef::List(Scope::Collection(c)) => {
                 format!("Collection · {}", self.collection_name(*c))
+            }
+            ObjectRef::List(Scope::Smart(s)) => {
+                format!("Smart collection · {}", self.smart_name(*s))
             }
             ObjectRef::Paper(p) => format!("Paper · {}", self.paper_name(*p)),
             other => self.object_title(other),
@@ -767,6 +792,7 @@ impl LibraryView {
                     .map(ObjectRef::Paper)
                     .or(match object.search_scope() {
                         Scope::Collection(c) => Some(ObjectRef::List(Scope::Collection(c))),
+                        Scope::Smart(id) => Some(ObjectRef::List(Scope::Smart(id))),
                         _ => None,
                     })
             }
@@ -1217,9 +1243,11 @@ impl LibraryView {
         // A collection deleted while the window is open leaves the tabs and history.
         let known: HashSet<CollectionId> =
             self.organization.collections.iter().map(|c| c.id).collect();
+        let smart = &self.organization.smart_collections;
         let exists = |o: &ObjectRef| match o.search_scope() {
             Scope::Collection(c) if o.navigable() => known.contains(&c),
-            _ => true,
+            // #96 a deleted smart collection's tab closes (never widened to the library).
+            _ => crate::smart::object_exists(o, smart).unwrap_or(true),
         };
         let any_gone = self
             .shell
@@ -1245,10 +1273,10 @@ impl LibraryView {
             }
             self.sync_screen();
             self.session_changed();
-            if !notices.is_empty() {
+            if crate::smart::closed_tabs_need_notice(&notices) {
                 self.toast(
                     ToastKind::Info,
-                    "A deleted collection's tab was closed",
+                    "A deleted collection's tab was closed (no paper was deleted)",
                     None,
                     cx,
                 );
@@ -1279,6 +1307,11 @@ impl LibraryView {
         let exists = |o: &ObjectRef| match o {
             ObjectRef::List(Scope::Collection(c)) | ObjectRef::Search(Scope::Collection(c)) => {
                 collections.contains(c)
+            }
+            // #96 by ID: a smart collection deleted while the app was closed is dropped.
+            ObjectRef::List(Scope::Smart(_)) | ObjectRef::Search(Scope::Smart(_)) => {
+                crate::smart::object_exists(o, &self.organization.smart_collections)
+                    .unwrap_or(false)
             }
             ObjectRef::List(_) | ObjectRef::Search(_) | ObjectRef::Settings => true,
             ObjectRef::Paper(p) => r.papers.contains(p),
@@ -1836,6 +1869,19 @@ impl LibraryView {
                                         )
                                     }),
                                 )
+                                // #96 papers dropped on a collection are added to it.
+                                .drag_over::<smart_ui::PaperDrag>(|style, _, _, _| {
+                                    style.bg(rgb(tok().accent_soft))
+                                })
+                                .on_drop(cx.listener(
+                                    move |this, drag: &smart_ui::PaperDrag, _, cx| {
+                                        this.drop_papers(
+                                            crate::smart::FileTarget::Collection(id),
+                                            drag.0,
+                                            cx,
+                                        )
+                                    },
+                                ))
                                 .on_mouse_down(
                                     MouseButton::Right,
                                     cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -1850,6 +1896,8 @@ impl LibraryView {
                             }),
                     ),
             )
+            // #96 saved searches, below the collections they are not.
+            .child(self.smart_tree(current, cx))
             .child(
                 list_icon_item(
                     "nav-trash",
@@ -2272,6 +2320,16 @@ impl LibraryView {
                                 }))
                             });
                         }
+                    }
+                    Scope::Smart(id) => {
+                        let crumb = Crumb::new(self.smart_name(id)).icon(Icon::FolderSearch);
+                        crumbs.push(if last_link {
+                            crumb.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.navigate(Scope::Smart(id), cx)
+                            }))
+                        } else {
+                            crumb
+                        });
                     }
                 }
             };

@@ -147,7 +147,7 @@ Settings はグローバルナビゲーションの最下部から開き、メ�
 
 | 種類 | ObjectRef | 同一判定（重複タブの基準） | 明示的な複製 | 復元できないとき |
 |---|---|---|---|---|
-| Library / Trash / Collection | `List(Scope)` | スコープ | 不可 | 閉じる（全タブが消えたら Library） |
+| Library / Trash / Collection / Smart collection | `List(Scope)` | スコープ（Smart はスマートコレクション ID） | 不可 | 閉じる（全タブが消えたら Library。Library に広げない） |
 | Paper | `Paper(PaperId)` | 文献 ID | 不可（下書きは 1 つ） | 閉じる |
 | PDF | `Pdf(PdfRef { paper, attachment })` | 添付 ID（ページ・ズームは含めない） | 可（別ページの比較） | 同じ文献の Paper タブへ置き換え |
 | Search | `Search(Scope)` | スコープ（条件は含めない） | 可 | 閉じる（スコープを広げない） |
@@ -165,7 +165,7 @@ Settings はグローバルナビゲーションの最下部から開き、メ�
   タブは表示せず通知する。拡張は自分の表示状態とツールバー操作（M6-17 の Command Registry）を持ち込み、
   シェルのタブ・履歴・パンくず・Inspector の枠をそのまま使う。新しい組み込みの種類を足すときは
   `ObjectRef` に variant を追加する（`SNAPSHOT_VERSION` を変えずに済むよう、既存 variant の意味は変えない）。
-  スマートコレクション（M6-13）は `Scope` への variant 追加で接続する。
+  スマートコレクション（M6-13）は `Scope::Smart` の追加で接続した（§24）。
 
 ### 6.2 開き方と重複
 
@@ -946,3 +946,91 @@ M6-19 用のフック）は `cm_desktop::shell::split`（テスト: `crates/desk
   変更は作っていない。
 - **範囲外:** タブのドラッグ & ドロップ（M6-19）、左右の幅の変更、3 つ以上の分割、Note や Paper を並べる Split
   （識別子は PDF の組だけ、§6.1）、Split ごとの目次、M7 機能。
+
+## 24. M6-13（#96）スマートコレクション
+
+スマートコレクションは、名前を付けて保存した Search タブの検索である。
+- メンバーは保存せず、papersd が一覧のページごとに評価する。保存形式と評価は
+  [library-organization-query の Smart collections](library-organization-query.md#smart-collections96--m6-13)
+  を参照。
+- 純粋なロジック（保存できるか、定義の作成、Search タブへの展開、ドロップの拒否、変化の分類、復元時の存在判定）は
+  `cm_desktop::smart` にある。テストは `crates/desktop/tests/smart_collections.rs` とモジュール内のテスト。
+- GPUI 側は `native/smart_ui.rs` にある。
+- コマンドは [desktop-commands-keymap の #96](desktop-commands-keymap.md#96-smart-collections) を参照。
+
+### 識別子と表示
+
+- **識別子:** `Scope::Smart(SmartCollectionId)` で、タブは `ObjectRef::List(Scope::Smart(id))` になる。
+  - 名前ではなく ID なので、名前の変更やクエリの編集をしても、タブ、Favorites、Recents、
+    一覧の保存表示（並べ替え、スクロール、選択、§20 の表示形式）はそのまま残る。
+  - Search タブのスコープには使わない。`Scope::searchable` は Smart を Library に変える。
+    「このスマートコレクションの中を検索」はない。
+  - `Search(Scope::Smart)` を含むセッション（手で編集したファイル）は、そのタブを閉じる。
+  - `Scope::Smart` を持つセッションを #96 より前のアプリが読むと、セッション全体が不正になり既定の窓に戻る。
+    これは §6.5 で許容した扱いで、#95 の Split と同じ。
+- **ツリー:** ナビゲーションの COLLECTIONS と Trash の間に「SMART COLLECTIONS」節を置く。
+  - アイコンは `folder-search`（Lucide）で、普通のコレクションと見分けられる。
+    評価できない定義には警告アイコンを出す。
+  - ツールチップには定義の要約（検索テキスト、対象、条件）かエラーの理由を出す。
+  - クリックで開き、⌘クリックで新しいタブに開く。右クリックのメニューは Open、Open in New Tab、Favorite、
+    Edit Query…、Rename…、Delete…。
+- **一覧の見出し:** スマートコレクションの一覧の上に見出しを出す。
+  - 見出しにはアイコン、定義の要約、Edit query / Rename / Delete のボタンを置く。
+  - 「Papers appear here when they match the query; it cannot be added to by hand.」と書く。
+  - 定義が評価できないときは、エラーの理由を表示する。一覧は空のままで、全件に広げない。
+
+### 作成と変更
+
+- **作成:** Search タブの「Save as Smart Collection…」（`search.save_smart`）で作る。
+  - 定義は、今の検索テキスト（正準形にする）、対象、チップ、スコープのコレクションから作る。
+  - 次の場合は無効になり、理由を出す。
+    - Search タブではない。
+    - 条件がない（全件になる）。
+    - Trash の検索。スマートコレクションは active な論文を一覧するため。
+    - 検索テキストが解析できない。
+  - 名前の入力欄には、検索テキストから作った候補（60 文字まで）を入れておく。
+- **Edit Query（`smart.edit_query`）:** 定義を Search タブに展開する。
+  - Search タブを再利用し、テキスト、対象、チップ、スコープを入れ、「Editing the query of …」の帯で
+    Cancel / Save query を出す。
+  - Save query は、編集を始めたその Search タブが表示されているときだけ働き、名前と順序を保って定義を置き換える。
+    返事が来たらそのスマートコレクションの一覧を開く。
+  - Search タブに表せない定義では無効になり、理由を出す。該当するのは、版が違う、対象が Search タブにない組合せ、
+    コレクションが 3 つ以上、チップに出せない条件、のいずれかである。
+  - 削除済みのタグやコレクションは外して展開し、帯で知らせる。
+- **Rename（`smart.rename`）と Delete（`smart.delete`）:** 確認ダイアログで行う。
+  - Delete は保存した検索だけを消す。「no paper was deleted」と知らせ、タブを閉じる。
+
+### 手で追加できないこと
+
+文献をツリーのスマートコレクションへドラッグすると、禁止カーソルと警告色になる。ドロップすると、
+理由（「Smart collections are saved searches: papers appear in them when they match the query」）を
+ステータスと通知に出し、何も書き込まない。
+- 判定は `smart::file_into` で、普通のコレクションへのドロップ（追加）と同じ経路を通る。
+- 文献のメニューの「Add / Move to Collection」では、スマートコレクションを無効な項目として、同じ理由付きで並べる。
+
+### 一つの調整経路（PR #121 / #122 の教訓）
+
+ツリーの変更（名前の変更、定義の変更、削除）は、組織の返事を受けた `smart_reconcile` だけで処理する。
+- 変化の種類は `smart::changes(before, after)` で分類する。
+  - 名前だけが変わった場合は Renamed で、表示名を引き直すだけである。
+  - Redefined は、`query` または `error` が変わった場合である。
+    - そのスマートコレクションの保存表示のうち、スクロールと選択を捨てる（`ShellState::reset_list_view`）。
+    - そのタブが表示中なら、`Library::invalidate` で世代を進め、古い定義の行、遅れて届く再読み込みと
+      「More」の返事を捨てて読み直す。
+  - Deleted の場合は、タブ、Favorites、Recents、保存表示を消し（`drop_list_view` と §6.5 の `forget`）、
+    編集中の Edit Query も終える。
+- 書き込みの返事は、送ったときの Organization レーンの ticket と一致したときだけ使う。
+  別の変更が先に置き換えたら、その旨を知らせる。
+- 一覧の読み込みが InvalidInput で失敗したら、行を消して見出しにエラーを出す。
+
+### 計測
+
+frame_timing の `list_first_page` span は、一覧の切り替えから、最初のページが届いた次のフレームまでを測る。
+スマートコレクション間の切り替え（`--smart`）は [ISSUE_96](../validation/ISSUE_96.md) にある。
+
+### 範囲外
+
+- スマートコレクションの並べ替え（`sort_order` は保存するが UI はない）。
+- ネスト。
+- スマートコレクションの中の検索。
+- REST / MCP / CLI からの書き込み。

@@ -15,6 +15,7 @@ mod pdf;
 mod pdf_export;
 mod search;
 mod shell;
+mod smart;
 mod views;
 mod workbench;
 
@@ -22,8 +23,8 @@ use std::collections::BTreeMap;
 
 pub use api::{api_commands, ids as api_ids};
 pub use context::{
-    ActionContext, ActionItem, ContextAction, Focus, Group, Invocation, OpenPdf, Target, TextSpan,
-    contextual_actions, invoke, item, toolbar_items, verify,
+    ActionContext, ActionItem, ContextAction, Focus, Group, Invocation, OpenPdf, SearchSave,
+    Target, TextSpan, contextual_actions, invoke, item, toolbar_items, verify,
 };
 pub use deferred::{deferred_commands, ids as deferred_ids};
 pub use drafts::{draft_commands, ids as draft_ids};
@@ -33,6 +34,7 @@ pub use pdf::{ids as pdf_ids, pdf_commands};
 pub use pdf_export::{ids as pdf_export_ids, pdf_export_commands};
 pub use search::{ids as search_ids, search_commands};
 pub use shell::{ids as shell_ids, shell_commands};
+pub use smart::{ids as smart_ids, smart_commands};
 pub use views::{ids as view_ids, view_commands};
 pub use workbench::{ids as workbench_ids, workbench_commands};
 
@@ -74,6 +76,24 @@ pub enum DisabledReason {
     AlreadySplit,
     /// #95 the outline is not drawn in a Split View (no room beside two panes).
     OutlineInSplit,
+    /// #96 Save as Smart Collection outside a Search tab …
+    SearchRequired,
+    /// … with nothing typed and no filter (it would list every paper) …
+    EmptySearch,
+    /// … in a search of the Trash (smart collections list active papers) …
+    SearchInTrash,
+    /// … or with text that is not a valid search yet.
+    InvalidSearch,
+    /// #96 a smart collection action without a smart collection.
+    SmartRequired,
+    /// #96 the stored query no longer evaluates (Rename keeps it, so it must be valid).
+    SmartBroken,
+    /// #96 Edit Query on a definition the Search tab cannot show (a newer definition
+    /// version, a source combination or more collections than its chips can say).
+    SmartNotEditable,
+    /// #96 adding papers to a smart collection (a drop, "Add to collection"): its members
+    /// are the papers matching its query.
+    SmartMembership,
 }
 
 impl DisabledReason {
@@ -99,6 +119,26 @@ impl DisabledReason {
             SplitRequired => "Open a Split View first".into(),
             AlreadySplit => "This tab is already a Split View".into(),
             OutlineInSplit => "The outline is not shown in Split View".into(),
+            SearchRequired => "Open a Search tab first".into(),
+            EmptySearch => "Type a search or add a filter first".into(),
+            SearchInTrash => {
+                "Searches of the Trash cannot be saved: smart collections list active papers"
+                    .into()
+            }
+            InvalidSearch => "Fix the search text first".into(),
+            SmartRequired => "Open a smart collection first".into(),
+            SmartBroken => {
+                "This smart collection's query cannot be evaluated: edit its query or delete it"
+                    .into()
+            }
+            SmartNotEditable => {
+                "This saved query cannot be shown in the Search tab; delete it and save a new search"
+                    .into()
+            }
+            SmartMembership => {
+                "Smart collections are saved searches: papers appear in them when they match the query"
+                    .into()
+            }
         }
     }
 }
@@ -181,6 +221,14 @@ pub enum Requirement {
     Draft,
     /// #89 one paper whose draft conflicts with a newer stored version.
     DraftConflict,
+    /// #96 the active Search tab has a query that can be saved as a smart collection.
+    SearchSave,
+    /// #96 a smart collection (the one the active list shows, or the tree row's) …
+    Smart,
+    /// … whose stored query evaluates (Rename) …
+    SmartValid,
+    /// … whose query the Search tab can show (Edit Query).
+    SmartEditable,
     Deferred {
         issue: u32,
         reason: &'static str,
@@ -252,6 +300,15 @@ impl Command {
             Requirement::Split => Err(SplitRequired),
             Requirement::Collection if action.collection.is_none() => Err(CollectionRequired),
             Requirement::Collection => Ok(()),
+            Requirement::SearchSave => action.search_save.blocked().map_or(Ok(()), Err),
+            Requirement::Smart | Requirement::SmartValid | Requirement::SmartEditable
+                if action.smart.is_none() =>
+            {
+                Err(SmartRequired)
+            }
+            Requirement::SmartValid if !action.smart_valid => Err(SmartBroken),
+            Requirement::SmartEditable if !action.smart_editable => Err(SmartNotEditable),
+            Requirement::Smart | Requirement::SmartValid | Requirement::SmartEditable => Ok(()),
             Requirement::Draft | Requirement::DraftConflict => match action.papers.as_slice() {
                 [] => Err(SelectionRequired),
                 [one] if !action.drafts.contains(one) => Err(NoDraft),
@@ -356,6 +413,7 @@ impl CommandRegistry {
             .chain(workbench_commands())
             .chain(shell_commands())
             .chain(search_commands())
+            .chain(smart_commands())
             .chain(pdf_commands())
             .chain(pdf_export_commands())
             .chain(api_commands())

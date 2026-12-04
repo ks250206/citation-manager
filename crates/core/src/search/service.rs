@@ -141,6 +141,30 @@ pub trait SearchIndex {
         weights: &Weights,
         max: u32,
     ) -> Result<Vec<Candidate>, ServiceError>;
+    /// #96 every active paper with a document of `sources` matching `text` as one phrase
+    /// (the rows `fts` would return without a cap), unranked and without duplicates, for
+    /// `matching_papers`. The default asks `fts` for every row; an index can skip ranking.
+    fn fts_papers(
+        &self,
+        tokenizer: Tokenizer,
+        text: &str,
+        filter: &ResolvedFilter,
+        sources: &[DocumentSource],
+    ) -> Result<Vec<PaperId>, ServiceError> {
+        let papers: HashSet<PaperId> = self
+            .fts(
+                tokenizer,
+                text,
+                filter,
+                sources,
+                &Weights::default(),
+                u32::MAX,
+            )?
+            .into_iter()
+            .map(|c| c.paper_id)
+            .collect();
+        Ok(papers.into_iter().collect())
+    }
     /// Bibliographic documents of papers matching `filter` (filter-only queries).
     fn filtered(&self, filter: &ResolvedFilter, max: u32) -> Result<Vec<Candidate>, ServiceError>;
     /// Examines documents in id order after `after`, at most `max_rows`, stopping early at
@@ -982,4 +1006,172 @@ fn excerpt_folded(
     }
     merged.truncate(MAX_HIGHLIGHTS);
     (out, merged, start_char > 0 || end_char < total)
+}
+
+/// Extra conditions of a #96 smart collection, by ID, added to the parsed query's filter so
+/// they narrow the search exactly like the Search tab's chips (and its scope collection) do.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MatchScope {
+    pub tags: Vec<TagId>,
+    pub collections: Vec<CollectionId>,
+    pub years: Option<(u16, u16)>,
+    pub has_pdf: bool,
+    /// The papers the chips the DSL cannot say (Type, Author, no PDF) allow, found by the
+    /// library's own predicates: the paper scope the Search tab's prefilter gives its request
+    /// (`SearchRequest::papers`), so it narrows the search, PDF pages for short terms included,
+    /// exactly as there. `None`: no such chip. Empty: nothing matches.
+    pub papers: Option<Vec<PaperId>>,
+}
+
+/// #96: every active paper that matches the (nonblank) DSL `query` over `sources`, within
+/// `scope`. Same compilation (`plan`), indexes, normalization variants, short-term rule and
+/// paper-level AND as `search`, but exhaustive instead of paged and ranked: no FTS candidate
+/// cap, and the short-term literal scan continues window after window to the end. Short
+/// terms follow `ShortTermScope::Bounded` (PDF pages only under a narrowing condition), the
+/// Search tab's rule. The answer is exact or an error: an invalid query is `InvalidInput`
+/// with the parser's message, and passing `deadline` is `InvalidInput` too (never a partial
+/// set). An unknown tag or collection name matches nothing, as in `search`.
+pub fn matching_papers(
+    index: &dyn SearchIndex,
+    query: &str,
+    sources: SourceSet,
+    scope: &MatchScope,
+    deadline: Instant,
+) -> Result<HashSet<PaperId>, ServiceError> {
+    index.set_deadline(Some(deadline));
+    let result = match_all(index, query, sources, scope, deadline);
+    index.set_deadline(None);
+    match result {
+        Err(_) if index.interrupted() => Err(match_timeout()),
+        // Every path ends at the deadline: an answer that came after it is a timeout too,
+        // never a success that held the caller longer than the budget.
+        Ok(_) if Instant::now() >= deadline => Err(match_timeout()),
+        other => other,
+    }
+}
+
+/// The error a smart collection evaluation that reached its deadline reports.
+pub fn match_timeout() -> ServiceError {
+    ServiceError::InvalidInput(
+        "the smart collection query took too long to evaluate; narrow it".into(),
+    )
+}
+
+fn match_all(
+    index: &dyn SearchIndex,
+    query: &str,
+    sources: SourceSet,
+    scope: &MatchScope,
+    deadline: Instant,
+) -> Result<HashSet<PaperId>, ServiceError> {
+    let request = SearchRequest {
+        visibility: PaperVisibility::Active,
+        sources,
+        ..SearchRequest::new(query)
+    };
+    let mut plan = match plan(index, &request)? {
+        Ok(plan) => plan,
+        Err(SearchReply::Invalid(errors)) => {
+            let reason = errors
+                .diagnostics
+                .first()
+                .map(|d| d.message.clone())
+                .unwrap_or_else(|| "invalid query".into());
+            return Err(ServiceError::InvalidInput(reason));
+        }
+        Err(_) => return Err(ServiceError::InvalidInput("invalid query".into())),
+    };
+    if !plan.unresolved.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let filter = &mut plan.filter;
+    filter.tags.extend(scope.tags.iter().copied());
+    filter.collections.extend(scope.collections.iter().copied());
+    filter.years.extend(scope.years);
+    filter.has_pdf |= scope.has_pdf;
+    if let Some(papers) = &scope.papers {
+        // The Search tab's prefilter: no paper allowed is nothing to search, never everything.
+        if papers.is_empty() {
+            return Ok(HashSet::new());
+        }
+        filter.papers = papers.clone();
+    }
+    let filter = &plan.filter;
+    if plan.texts.is_empty() {
+        let found = index.filtered(filter, u32::MAX)?;
+        return Ok(found.into_iter().map(|c| c.paper_id).collect());
+    }
+    let sources_list = sources.sources();
+    if sources_list.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let version = index.normalization()?;
+    let mut papers: Option<HashSet<PaperId>> = None;
+    for text in &plan.texts {
+        let mut clause: HashSet<PaperId> = HashSet::new();
+        let variants = clause_variants(text, version);
+        let mut needles: Vec<String> = Vec::new();
+        for variant in &variants {
+            let tokenizers: &[Tokenizer] = if variant.words_only || is_short(variant) {
+                &[Tokenizer::Words]
+            } else {
+                &[Tokenizer::Words, Tokenizer::Trigram]
+            };
+            for tokenizer in tokenizers {
+                if Instant::now() >= deadline {
+                    return Err(match_timeout());
+                }
+                // Membership needs no ranking: the unranked port is the same match.
+                let found = index.fts_papers(*tokenizer, &variant.text, filter, &sources_list)?;
+                clause.extend(found);
+            }
+            if is_short(variant) && !needles.contains(&variant.text) {
+                needles.push(variant.text.clone());
+            }
+        }
+        if !needles.is_empty() {
+            // `ShortTermScope::Bounded`: pages only under a narrowing condition.
+            let scan_sources: Vec<DocumentSource> = sources_list
+                .iter()
+                .copied()
+                .filter(|s| *s != DocumentSource::Page || filter.narrows())
+                .collect();
+            let mut after = 0;
+            loop {
+                if Instant::now() >= deadline {
+                    return Err(match_timeout());
+                }
+                let window = index.scan(
+                    &needles,
+                    filter,
+                    &scan_sources,
+                    after,
+                    MAX_CANDIDATE_LIMIT,
+                    deadline,
+                )?;
+                clause.extend(
+                    window
+                        .rows
+                        .iter()
+                        .filter(|r| r.masks.iter().any(|m| *m != 0))
+                        .map(|r| r.paper_id),
+                );
+                if window.timed_out {
+                    return Err(match_timeout());
+                }
+                match window.last_id {
+                    Some(last) if !window.exhausted => after = last,
+                    _ => break,
+                }
+            }
+        }
+        papers = Some(match papers {
+            None => clause,
+            Some(p) => p.intersection(&clause).copied().collect(),
+        });
+        if papers.as_ref().is_some_and(HashSet::is_empty) {
+            break;
+        }
+    }
+    Ok(papers.unwrap_or_default())
 }

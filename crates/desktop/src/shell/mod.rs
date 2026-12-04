@@ -10,7 +10,7 @@
 //! explicitly asks for a duplicate of a kind that allows one ([`ObjectRef::duplicable`]).
 use cm_protocol::{
     annotations::AnnotationId,
-    domain::{AttachmentId, CollectionId, PaperId},
+    domain::{AttachmentId, CollectionId, PaperId, SmartCollectionId},
 };
 use serde::{Deserialize, Serialize};
 
@@ -46,28 +46,47 @@ pub enum Scope {
     Trash,
     /// Direct members of one collection.
     Collection(CollectionId),
+    /// #96 the active papers a smart collection (saved search) matches now. Keyed by ID:
+    /// renaming it or editing its query keeps the tab, the favorite and the saved view.
+    Smart(SmartCollectionId),
 }
 
 impl Scope {
     /// The scope a library filter lists (its Trash / collection fields).
     pub fn of(filter: &cm_protocol::library_query::LibraryFilter) -> Scope {
         use cm_protocol::library_query::PaperVisibility;
-        match (filter.visibility, filter.collection) {
-            (PaperVisibility::Deleted, _) => Scope::Trash,
-            (_, Some(c)) => Scope::Collection(c),
-            (_, None) => Scope::Library,
+        match (
+            filter.visibility,
+            filter.smart_collection,
+            filter.collection,
+        ) {
+            (PaperVisibility::Deleted, _, _) => Scope::Trash,
+            (_, Some(s), _) => Scope::Smart(s),
+            (_, None, Some(c)) => Scope::Collection(c),
+            (_, None, None) => Scope::Library,
         }
     }
     /// Point `filter` at this scope, keeping its other conditions.
     pub fn apply(self, filter: &mut cm_protocol::library_query::LibraryFilter) {
         use cm_protocol::library_query::PaperVisibility;
-        let (visibility, collection) = match self {
-            Scope::Library => (PaperVisibility::Active, None),
-            Scope::Trash => (PaperVisibility::Deleted, None),
-            Scope::Collection(c) => (PaperVisibility::Active, Some(c)),
+        let (visibility, collection, smart) = match self {
+            Scope::Library => (PaperVisibility::Active, None, None),
+            Scope::Trash => (PaperVisibility::Deleted, None, None),
+            Scope::Collection(c) => (PaperVisibility::Active, Some(c), None),
+            Scope::Smart(s) => (PaperVisibility::Active, None, Some(s)),
         };
         filter.visibility = visibility;
         filter.collection = collection;
+        filter.smart_collection = smart;
+    }
+    /// The scope a search started from this one covers. A smart collection is itself a
+    /// search: searching "in" it searches the library (its query can then be refined and
+    /// saved again), so a Search tab is never keyed by a smart collection.
+    pub fn searchable(self) -> Scope {
+        match self {
+            Scope::Smart(_) => Scope::Library,
+            other => other,
+        }
     }
 }
 

@@ -1,0 +1,6731 @@
+{
+  "method": "ps RSS of the GUI and of the papersd it started, 0.5 s samples, last sample 3 s after each step (#30 / M6-2)",
+  "steps": {
+    "after_smart_switches": {
+      "t_unix": 1796395796.578423,
+      "gui_rss_mib": 184.84375,
+      "papersd_rss_mib": 17.7578125,
+      "total_rss_mib": 202.6015625
+    }
+  },
+  "samples": [
+    {
+      "t": 0.0,
+      "gui": {
+        "rss_kib": 10656,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 4096,
+        "rchar": 135382,
+        "wchar": 41
+      }
+    },
+    {
+      "t": 0.517,
+      "gui": {
+        "rss_kib": 154580,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 16384,
+        "rchar": 311207,
+        "wchar": 13711407
+      },
+      "papersd": {
+        "rss_kib": 15868,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 1.049,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 311951,
+        "wchar": 13712678
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 1.559,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 312695,
+        "wchar": 13713422
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 2.071,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 313439,
+        "wchar": 13714166
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 2.585,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 314183,
+        "wchar": 13714910
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 3.099,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 314927,
+        "wchar": 13715654
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 3.611,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 315647,
+        "wchar": 13716374
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 4.122,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 316391,
+        "wchar": 13717118
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 4.632,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 317135,
+        "wchar": 13717862
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 5.146,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 317879,
+        "wchar": 13718606
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 5.657,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 318647,
+        "wchar": 13719374
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 6.169,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 319391,
+        "wchar": 13720118
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 6.685,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 320159,
+        "wchar": 13720886
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 7.199,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 320927,
+        "wchar": 13721654
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 7.715,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 321671,
+        "wchar": 13722398
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 8.225,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 322415,
+        "wchar": 13723142
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 8.737,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 323159,
+        "wchar": 13723886
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 9.248,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 323903,
+        "wchar": 13724630
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 9.76,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 324647,
+        "wchar": 13725374
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 10.273,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 325367,
+        "wchar": 13726094
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 10.793,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 326135,
+        "wchar": 13726862
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 11.308,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 326879,
+        "wchar": 13727606
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 11.818,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 327623,
+        "wchar": 13728350
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 12.332,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 328343,
+        "wchar": 13729070
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 12.845,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 329063,
+        "wchar": 13729790
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 13.357,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 329807,
+        "wchar": 13730534
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 13.874,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 330551,
+        "wchar": 13731278
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 14.387,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 331295,
+        "wchar": 13732022
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 14.9,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 332039,
+        "wchar": 13732766
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 15.413,
+      "gui": {
+        "rss_kib": 154592,
+        "cpu_s": 0.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 332783,
+        "wchar": 13733510
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 15.929,
+      "gui": {
+        "rss_kib": 154644,
+        "cpu_s": 1.0,
+        "read_bytes": 3301376,
+        "write_bytes": 20480,
+        "rchar": 333383,
+        "wchar": 27439270
+      },
+      "papersd": {
+        "rss_kib": 15872,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94550399,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 16.444,
+      "gui": {
+        "rss_kib": 154788,
+        "cpu_s": 1.0,
+        "read_bytes": 3301376,
+        "write_bytes": 57344,
+        "rchar": 333863,
+        "wchar": 77692715
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 16.955,
+      "gui": {
+        "rss_kib": 154756,
+        "cpu_s": 2.0,
+        "read_bytes": 3301376,
+        "write_bytes": 57344,
+        "rchar": 334295,
+        "wchar": 127945371
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 17.468,
+      "gui": {
+        "rss_kib": 154792,
+        "cpu_s": 3.0,
+        "read_bytes": 3301376,
+        "write_bytes": 61440,
+        "rchar": 334631,
+        "wchar": 173630644
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 17.986,
+      "gui": {
+        "rss_kib": 154756,
+        "cpu_s": 4.0,
+        "read_bytes": 3301376,
+        "write_bytes": 61440,
+        "rchar": 335111,
+        "wchar": 223883335
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 18.495,
+      "gui": {
+        "rss_kib": 154808,
+        "cpu_s": 4.0,
+        "read_bytes": 3301376,
+        "write_bytes": 69632,
+        "rchar": 335615,
+        "wchar": 274137492
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 19.009,
+      "gui": {
+        "rss_kib": 154820,
+        "cpu_s": 5.0,
+        "read_bytes": 3301376,
+        "write_bytes": 73728,
+        "rchar": 336071,
+        "wchar": 319823563
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 19.52,
+      "gui": {
+        "rss_kib": 154204,
+        "cpu_s": 6.0,
+        "read_bytes": 3301376,
+        "write_bytes": 73728,
+        "rchar": 336551,
+        "wchar": 370076265
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 20.033,
+      "gui": {
+        "rss_kib": 154792,
+        "cpu_s": 7.0,
+        "read_bytes": 3301376,
+        "write_bytes": 77824,
+        "rchar": 336983,
+        "wchar": 420331018
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 20.55,
+      "gui": {
+        "rss_kib": 154816,
+        "cpu_s": 8.0,
+        "read_bytes": 3301376,
+        "write_bytes": 77824,
+        "rchar": 337343,
+        "wchar": 470583602
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 21.063,
+      "gui": {
+        "rss_kib": 154800,
+        "cpu_s": 9.0,
+        "read_bytes": 3301376,
+        "write_bytes": 77824,
+        "rchar": 337703,
+        "wchar": 516267810
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 21.572,
+      "gui": {
+        "rss_kib": 154828,
+        "cpu_s": 9.0,
+        "read_bytes": 3301376,
+        "write_bytes": 90112,
+        "rchar": 338135,
+        "wchar": 566522923
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 22.085,
+      "gui": {
+        "rss_kib": 154840,
+        "cpu_s": 10.0,
+        "read_bytes": 3301376,
+        "write_bytes": 126976,
+        "rchar": 338615,
+        "wchar": 616778430
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 22.601,
+      "gui": {
+        "rss_kib": 154848,
+        "cpu_s": 11.0,
+        "read_bytes": 3301376,
+        "write_bytes": 126976,
+        "rchar": 339095,
+        "wchar": 662462758
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 23.116,
+      "gui": {
+        "rss_kib": 154848,
+        "cpu_s": 12.0,
+        "read_bytes": 3301376,
+        "write_bytes": 139264,
+        "rchar": 339623,
+        "wchar": 712718641
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 23.627,
+      "gui": {
+        "rss_kib": 154860,
+        "cpu_s": 12.0,
+        "read_bytes": 3301376,
+        "write_bytes": 139264,
+        "rchar": 340103,
+        "wchar": 762971344
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 24.141,
+      "gui": {
+        "rss_kib": 154888,
+        "cpu_s": 13.0,
+        "read_bytes": 3301376,
+        "write_bytes": 143360,
+        "rchar": 340607,
+        "wchar": 808659157
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 24.656,
+      "gui": {
+        "rss_kib": 154864,
+        "cpu_s": 14.0,
+        "read_bytes": 3301376,
+        "write_bytes": 143360,
+        "rchar": 341015,
+        "wchar": 858911788
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 25.167,
+      "gui": {
+        "rss_kib": 154860,
+        "cpu_s": 15.0,
+        "read_bytes": 3301376,
+        "write_bytes": 172032,
+        "rchar": 341447,
+        "wchar": 909168235
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 25.676,
+      "gui": {
+        "rss_kib": 154884,
+        "cpu_s": 15.0,
+        "read_bytes": 3301376,
+        "write_bytes": 172032,
+        "rchar": 341927,
+        "wchar": 954852553
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 26.188,
+      "gui": {
+        "rss_kib": 154892,
+        "cpu_s": 15.0,
+        "read_bytes": 3301376,
+        "write_bytes": 176128,
+        "rchar": 342671,
+        "wchar": 954857292
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 69632,
+        "rchar": 94722431,
+        "wchar": 13
+      }
+    },
+    {
+      "t": 26.698,
+      "gui": {
+        "rss_kib": 154896,
+        "cpu_s": 16.0,
+        "read_bytes": 3301376,
+        "write_bytes": 176128,
+        "rchar": 343415,
+        "wchar": 959426420
+      },
+      "papersd": {
+        "rss_kib": 15952,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 86016,
+        "rchar": 94722431,
+        "wchar": 790
+      }
+    },
+    {
+      "t": 27.211,
+      "gui": {
+        "rss_kib": 162152,
+        "cpu_s": 16.0,
+        "read_bytes": 6852608,
+        "write_bytes": 208896,
+        "rchar": 344063,
+        "wchar": 963999462
+      },
+      "papersd": {
+        "rss_kib": 16084,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 86016,
+        "rchar": 94751103,
+        "wchar": 790
+      }
+    },
+    {
+      "t": 27.723,
+      "gui": {
+        "rss_kib": 162152,
+        "cpu_s": 16.0,
+        "read_bytes": 6852608,
+        "write_bytes": 208896,
+        "rchar": 344807,
+        "wchar": 964000206
+      },
+      "papersd": {
+        "rss_kib": 16084,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 86016,
+        "rchar": 94751103,
+        "wchar": 790
+      }
+    },
+    {
+      "t": 28.234,
+      "gui": {
+        "rss_kib": 162848,
+        "cpu_s": 16.0,
+        "read_bytes": 6852608,
+        "write_bytes": 212992,
+        "rchar": 345503,
+        "wchar": 968573450
+      },
+      "papersd": {
+        "rss_kib": 16088,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94751103,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 28.744,
+      "gui": {
+        "rss_kib": 162856,
+        "cpu_s": 17.0,
+        "read_bytes": 6852608,
+        "write_bytes": 212992,
+        "rchar": 345815,
+        "wchar": 1023394410
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94801971,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 29.26,
+      "gui": {
+        "rss_kib": 162892,
+        "cpu_s": 18.0,
+        "read_bytes": 6852608,
+        "write_bytes": 221184,
+        "rchar": 346127,
+        "wchar": 1073651510
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94848592,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 29.77,
+      "gui": {
+        "rss_kib": 162884,
+        "cpu_s": 18.0,
+        "read_bytes": 6852608,
+        "write_bytes": 221184,
+        "rchar": 346487,
+        "wchar": 1119335662
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94848592,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 30.285,
+      "gui": {
+        "rss_kib": 162904,
+        "cpu_s": 19.0,
+        "read_bytes": 6852608,
+        "write_bytes": 233472,
+        "rchar": 346807,
+        "wchar": 1165024763
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94886960,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 30.801,
+      "gui": {
+        "rss_kib": 162908,
+        "cpu_s": 20.0,
+        "read_bytes": 6852608,
+        "write_bytes": 233472,
+        "rchar": 347135,
+        "wchar": 1215277222
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94933633,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 31.318,
+      "gui": {
+        "rss_kib": 162912,
+        "cpu_s": 21.0,
+        "read_bytes": 6852608,
+        "write_bytes": 241664,
+        "rchar": 347423,
+        "wchar": 1260966644
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94972178,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 31.828,
+      "gui": {
+        "rss_kib": 162908,
+        "cpu_s": 22.0,
+        "read_bytes": 6852608,
+        "write_bytes": 241664,
+        "rchar": 347711,
+        "wchar": 1302740151
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 94972178,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 32.342,
+      "gui": {
+        "rss_kib": 162340,
+        "cpu_s": 23.0,
+        "read_bytes": 6852608,
+        "write_bytes": 249856,
+        "rchar": 348023,
+        "wchar": 1352340528
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95018773,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 32.857,
+      "gui": {
+        "rss_kib": 162932,
+        "cpu_s": 24.0,
+        "read_bytes": 6852608,
+        "write_bytes": 249856,
+        "rchar": 348311,
+        "wchar": 1398024599
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95057261,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 33.374,
+      "gui": {
+        "rss_kib": 162936,
+        "cpu_s": 25.0,
+        "read_bytes": 6852608,
+        "write_bytes": 290816,
+        "rchar": 348647,
+        "wchar": 1448283184
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95095724,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 33.891,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 26.0,
+        "read_bytes": 6852608,
+        "write_bytes": 290816,
+        "rchar": 348959,
+        "wchar": 1498535627
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95095724,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 34.405,
+      "gui": {
+        "rss_kib": 162940,
+        "cpu_s": 26.0,
+        "read_bytes": 6852608,
+        "write_bytes": 299008,
+        "rchar": 349199,
+        "wchar": 1539657752
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95134212,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 34.917,
+      "gui": {
+        "rss_kib": 162924,
+        "cpu_s": 27.0,
+        "read_bytes": 6852608,
+        "write_bytes": 299008,
+        "rchar": 349511,
+        "wchar": 1586876716
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95172615,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 35.434,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 28.0,
+        "read_bytes": 6852608,
+        "write_bytes": 307200,
+        "rchar": 349775,
+        "wchar": 1635601324
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95172615,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 35.945,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 29.0,
+        "read_bytes": 6852608,
+        "write_bytes": 307200,
+        "rchar": 350063,
+        "wchar": 1681285376
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95211160,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 36.46,
+      "gui": {
+        "rss_kib": 162944,
+        "cpu_s": 30.0,
+        "read_bytes": 6852608,
+        "write_bytes": 315392,
+        "rchar": 350351,
+        "wchar": 1726976858
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95249641,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 36.97,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 31.0,
+        "read_bytes": 6852608,
+        "write_bytes": 315392,
+        "rchar": 350591,
+        "wchar": 1768092518
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95288009,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 37.48,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 32.0,
+        "read_bytes": 6852608,
+        "write_bytes": 323584,
+        "rchar": 350855,
+        "wchar": 1813784348
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95288009,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 37.993,
+      "gui": {
+        "rss_kib": 162932,
+        "cpu_s": 33.0,
+        "read_bytes": 6852608,
+        "write_bytes": 323584,
+        "rchar": 351095,
+        "wchar": 1859468399
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95326438,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 38.504,
+      "gui": {
+        "rss_kib": 162924,
+        "cpu_s": 34.0,
+        "read_bytes": 6852608,
+        "write_bytes": 364544,
+        "rchar": 351311,
+        "wchar": 1900592269
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95365018,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 39.023,
+      "gui": {
+        "rss_kib": 162924,
+        "cpu_s": 34.0,
+        "read_bytes": 6852608,
+        "write_bytes": 364544,
+        "rchar": 351975,
+        "wchar": 1914298057
+      },
+      "papersd": {
+        "rss_kib": 16144,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 106496,
+        "rchar": 95365018,
+        "wchar": 1646
+      }
+    },
+    {
+      "t": 39.537,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 34.0,
+        "read_bytes": 6852608,
+        "write_bytes": 376832,
+        "rchar": 352695,
+        "wchar": 1918875633
+      },
+      "papersd": {
+        "rss_kib": 16148,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95365018,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 40.047,
+      "gui": {
+        "rss_kib": 162928,
+        "cpu_s": 34.0,
+        "read_bytes": 6852608,
+        "write_bytes": 376832,
+        "rchar": 353439,
+        "wchar": 1918876377
+      },
+      "papersd": {
+        "rss_kib": 16148,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95365018,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 40.56,
+      "gui": {
+        "rss_kib": 162972,
+        "cpu_s": 35.0,
+        "read_bytes": 6852608,
+        "write_bytes": 389120,
+        "rchar": 353703,
+        "wchar": 1960000772
+      },
+      "papersd": {
+        "rss_kib": 16148,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95365018,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 41.071,
+      "gui": {
+        "rss_kib": 163000,
+        "cpu_s": 36.0,
+        "read_bytes": 6852608,
+        "write_bytes": 389120,
+        "rchar": 353919,
+        "wchar": 2001116443
+      },
+      "papersd": {
+        "rss_kib": 16148,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95365018,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 41.589,
+      "gui": {
+        "rss_kib": 163096,
+        "cpu_s": 37.0,
+        "read_bytes": 6852608,
+        "write_bytes": 401408,
+        "rchar": 354183,
+        "wchar": 2051377928
+      },
+      "papersd": {
+        "rss_kib": 16424,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95541146,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 42.099,
+      "gui": {
+        "rss_kib": 161924,
+        "cpu_s": 37.0,
+        "read_bytes": 6852608,
+        "write_bytes": 401408,
+        "rchar": 354447,
+        "wchar": 2101630423
+      },
+      "papersd": {
+        "rss_kib": 16424,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95541146,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 42.611,
+      "gui": {
+        "rss_kib": 163076,
+        "cpu_s": 38.0,
+        "read_bytes": 6852608,
+        "write_bytes": 413696,
+        "rchar": 354711,
+        "wchar": 2151892281
+      },
+      "papersd": {
+        "rss_kib": 16424,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95541146,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 43.123,
+      "gui": {
+        "rss_kib": 163112,
+        "cpu_s": 39.0,
+        "read_bytes": 6852608,
+        "write_bytes": 413696,
+        "rchar": 354951,
+        "wchar": 2197576360
+      },
+      "papersd": {
+        "rss_kib": 16424,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95541146,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 43.634,
+      "gui": {
+        "rss_kib": 163112,
+        "cpu_s": 40.0,
+        "read_bytes": 6852608,
+        "write_bytes": 454656,
+        "rchar": 355191,
+        "wchar": 2243270159
+      },
+      "papersd": {
+        "rss_kib": 16424,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95541146,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 44.147,
+      "gui": {
+        "rss_kib": 163284,
+        "cpu_s": 41.0,
+        "read_bytes": 6852608,
+        "write_bytes": 454656,
+        "rchar": 355431,
+        "wchar": 2288954246
+      },
+      "papersd": {
+        "rss_kib": 16612,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95713178,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 44.67,
+      "gui": {
+        "rss_kib": 163280,
+        "cpu_s": 42.0,
+        "read_bytes": 6852608,
+        "write_bytes": 471040,
+        "rchar": 355695,
+        "wchar": 2339216786
+      },
+      "papersd": {
+        "rss_kib": 16612,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95713178,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 45.181,
+      "gui": {
+        "rss_kib": 163616,
+        "cpu_s": 43.0,
+        "read_bytes": 6852608,
+        "write_bytes": 471040,
+        "rchar": 355935,
+        "wchar": 2384900864
+      },
+      "papersd": {
+        "rss_kib": 16824,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95905690,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 45.695,
+      "gui": {
+        "rss_kib": 163604,
+        "cpu_s": 44.0,
+        "read_bytes": 6852608,
+        "write_bytes": 483328,
+        "rchar": 356151,
+        "wchar": 2426026943
+      },
+      "papersd": {
+        "rss_kib": 16824,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 95905690,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 46.22,
+      "gui": {
+        "rss_kib": 164020,
+        "cpu_s": 45.0,
+        "read_bytes": 6852608,
+        "write_bytes": 483328,
+        "rchar": 356367,
+        "wchar": 2467142614
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 96077722,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 46.747,
+      "gui": {
+        "rss_kib": 164052,
+        "cpu_s": 46.0,
+        "read_bytes": 6852608,
+        "write_bytes": 495616,
+        "rchar": 356631,
+        "wchar": 2517405695
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 118784,
+        "rchar": 96077722,
+        "wchar": 2551
+      }
+    },
+    {
+      "t": 47.267,
+      "gui": {
+        "rss_kib": 164040,
+        "cpu_s": 48.0,
+        "read_bytes": 6852608,
+        "write_bytes": 495616,
+        "rchar": 356991,
+        "wchar": 2585931387
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 126976,
+        "rchar": 96077722,
+        "wchar": 3458
+      }
+    },
+    {
+      "t": 47.778,
+      "gui": {
+        "rss_kib": 164040,
+        "cpu_s": 48.0,
+        "read_bytes": 6852608,
+        "write_bytes": 507904,
+        "rchar": 357543,
+        "wchar": 2608784547
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 126976,
+        "rchar": 96077722,
+        "wchar": 3458
+      }
+    },
+    {
+      "t": 48.294,
+      "gui": {
+        "rss_kib": 164040,
+        "cpu_s": 48.0,
+        "read_bytes": 6852608,
+        "write_bytes": 520192,
+        "rchar": 358287,
+        "wchar": 2608796091
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 126976,
+        "rchar": 96077722,
+        "wchar": 3458
+      }
+    },
+    {
+      "t": 48.806,
+      "gui": {
+        "rss_kib": 164040,
+        "cpu_s": 48.0,
+        "read_bytes": 6852608,
+        "write_bytes": 520192,
+        "rchar": 358935,
+        "wchar": 2617933507
+      },
+      "papersd": {
+        "rss_kib": 17008,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 126976,
+        "rchar": 96085914,
+        "wchar": 3458
+      }
+    },
+    {
+      "t": 49.316,
+      "gui": {
+        "rss_kib": 164040,
+        "cpu_s": 48.0,
+        "read_bytes": 6852608,
+        "write_bytes": 569344,
+        "rchar": 359679,
+        "wchar": 2617945092
+      },
+      "papersd": {
+        "rss_kib": 17012,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 96085914,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 49.832,
+      "gui": {
+        "rss_kib": 164376,
+        "cpu_s": 49.0,
+        "read_bytes": 6852608,
+        "write_bytes": 569344,
+        "rchar": 359895,
+        "wchar": 2654492380
+      },
+      "papersd": {
+        "rss_kib": 17624,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 96821392,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 50.344,
+      "gui": {
+        "rss_kib": 165852,
+        "cpu_s": 50.0,
+        "read_bytes": 6852608,
+        "write_bytes": 581632,
+        "rchar": 360135,
+        "wchar": 2695619324
+      },
+      "papersd": {
+        "rss_kib": 17732,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 97502293,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 50.855,
+      "gui": {
+        "rss_kib": 166740,
+        "cpu_s": 51.0,
+        "read_bytes": 6852608,
+        "write_bytes": 581632,
+        "rchar": 360471,
+        "wchar": 2732166724
+      },
+      "papersd": {
+        "rss_kib": 17732,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 98131979,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 51.366,
+      "gui": {
+        "rss_kib": 167344,
+        "cpu_s": 52.0,
+        "read_bytes": 6852608,
+        "write_bytes": 598016,
+        "rchar": 360783,
+        "wchar": 2764157290
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 98648819,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 51.883,
+      "gui": {
+        "rss_kib": 168280,
+        "cpu_s": 53.0,
+        "read_bytes": 6852608,
+        "write_bytes": 598016,
+        "rchar": 361023,
+        "wchar": 2805272957
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 99329408,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 52.393,
+      "gui": {
+        "rss_kib": 169428,
+        "cpu_s": 54.0,
+        "read_bytes": 6852608,
+        "write_bytes": 610304,
+        "rchar": 361263,
+        "wchar": 2846400485
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 100182172,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 52.909,
+      "gui": {
+        "rss_kib": 170072,
+        "cpu_s": 54.0,
+        "read_bytes": 6852608,
+        "write_bytes": 610304,
+        "rchar": 361599,
+        "wchar": 2882947892
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 100702902,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 53.421,
+      "gui": {
+        "rss_kib": 171036,
+        "cpu_s": 55.0,
+        "read_bytes": 6852608,
+        "write_bytes": 622592,
+        "rchar": 361815,
+        "wchar": 2924075690
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 101383347,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 53.941,
+      "gui": {
+        "rss_kib": 171940,
+        "cpu_s": 56.0,
+        "read_bytes": 6852608,
+        "write_bytes": 622592,
+        "rchar": 362151,
+        "wchar": 2960623060
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 102009274,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 54.456,
+      "gui": {
+        "rss_kib": 172852,
+        "cpu_s": 57.0,
+        "read_bytes": 6852608,
+        "write_bytes": 667648,
+        "rchar": 362367,
+        "wchar": 3001751152
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 102722782,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 54.966,
+      "gui": {
+        "rss_kib": 173972,
+        "cpu_s": 58.0,
+        "read_bytes": 6852608,
+        "write_bytes": 667648,
+        "rchar": 362631,
+        "wchar": 3047435248
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 103403418,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 55.476,
+      "gui": {
+        "rss_kib": 173664,
+        "cpu_s": 58.0,
+        "read_bytes": 6852608,
+        "write_bytes": 692224,
+        "rchar": 362943,
+        "wchar": 3079426924
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 104088293,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 55.993,
+      "gui": {
+        "rss_kib": 175808,
+        "cpu_s": 59.0,
+        "read_bytes": 6852608,
+        "write_bytes": 692224,
+        "rchar": 363183,
+        "wchar": 3125110995
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 104819771,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 56.509,
+      "gui": {
+        "rss_kib": 176736,
+        "cpu_s": 60.0,
+        "read_bytes": 6852608,
+        "write_bytes": 737280,
+        "rchar": 363375,
+        "wchar": 3161671283
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 105500569,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 57.021,
+      "gui": {
+        "rss_kib": 177992,
+        "cpu_s": 61.0,
+        "read_bytes": 6852608,
+        "write_bytes": 737280,
+        "rchar": 363639,
+        "wchar": 3207355351
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 106361346,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 57.537,
+      "gui": {
+        "rss_kib": 178880,
+        "cpu_s": 62.0,
+        "read_bytes": 6852608,
+        "write_bytes": 757760,
+        "rchar": 363951,
+        "wchar": 3253052828
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 107092962,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 58.047,
+      "gui": {
+        "rss_kib": 179816,
+        "cpu_s": 63.0,
+        "read_bytes": 6852608,
+        "write_bytes": 757760,
+        "rchar": 364191,
+        "wchar": 3298736878
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 107957898,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 58.561,
+      "gui": {
+        "rss_kib": 180996,
+        "cpu_s": 64.0,
+        "read_bytes": 6852608,
+        "write_bytes": 778240,
+        "rchar": 364415,
+        "wchar": 3341583746
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 108646669,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 59.073,
+      "gui": {
+        "rss_kib": 181952,
+        "cpu_s": 65.0,
+        "read_bytes": 6852608,
+        "write_bytes": 778240,
+        "rchar": 364695,
+        "wchar": 3385550242
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 109327280,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 59.586,
+      "gui": {
+        "rss_kib": 182880,
+        "cpu_s": 66.0,
+        "read_bytes": 6852608,
+        "write_bytes": 798720,
+        "rchar": 364983,
+        "wchar": 3431248345
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 0.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 110062873,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 60.097,
+      "gui": {
+        "rss_kib": 184080,
+        "cpu_s": 67.0,
+        "read_bytes": 6852608,
+        "write_bytes": 798720,
+        "rchar": 365247,
+        "wchar": 3476932456
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 110935943,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 60.607,
+      "gui": {
+        "rss_kib": 184348,
+        "cpu_s": 67.0,
+        "read_bytes": 6852608,
+        "write_bytes": 847872,
+        "rchar": 365463,
+        "wchar": 3518062413
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 111612731,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 61.118,
+      "gui": {
+        "rss_kib": 185968,
+        "cpu_s": 68.0,
+        "read_bytes": 6852608,
+        "write_bytes": 847872,
+        "rchar": 365847,
+        "wchar": 3554609860
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 112113083,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 61.628,
+      "gui": {
+        "rss_kib": 186880,
+        "cpu_s": 69.0,
+        "read_bytes": 6852608,
+        "write_bytes": 876544,
+        "rchar": 366135,
+        "wchar": 3595740189
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 112891849,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 62.148,
+      "gui": {
+        "rss_kib": 187732,
+        "cpu_s": 70.0,
+        "read_bytes": 6852608,
+        "write_bytes": 876544,
+        "rchar": 366399,
+        "wchar": 3641424292
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 113666484,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 62.658,
+      "gui": {
+        "rss_kib": 188972,
+        "cpu_s": 71.0,
+        "read_bytes": 6852608,
+        "write_bytes": 901120,
+        "rchar": 366599,
+        "wchar": 3680617674
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 114393822,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 63.18,
+      "gui": {
+        "rss_kib": 189912,
+        "cpu_s": 72.0,
+        "read_bytes": 6852608,
+        "write_bytes": 901120,
+        "rchar": 366879,
+        "wchar": 3723670588
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 115039939,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 63.695,
+      "gui": {
+        "rss_kib": 190860,
+        "cpu_s": 73.0,
+        "read_bytes": 6852608,
+        "write_bytes": 925696,
+        "rchar": 367215,
+        "wchar": 3760233124
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 115720792,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 64.206,
+      "gui": {
+        "rss_kib": 191760,
+        "cpu_s": 73.0,
+        "read_bytes": 6852608,
+        "write_bytes": 925696,
+        "rchar": 367479,
+        "wchar": 3801348767
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 116452136,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 64.728,
+      "gui": {
+        "rss_kib": 192672,
+        "cpu_s": 74.0,
+        "read_bytes": 6852608,
+        "write_bytes": 946176,
+        "rchar": 367767,
+        "wchar": 3847048381
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117132568,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 65.24,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 75.0,
+        "read_bytes": 6852608,
+        "write_bytes": 946176,
+        "rchar": 368079,
+        "wchar": 3888164141
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 65.752,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 75.0,
+        "read_bytes": 6852608,
+        "write_bytes": 983040,
+        "rchar": 368703,
+        "wchar": 3901885710
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 66.264,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 76.0,
+        "read_bytes": 6852608,
+        "write_bytes": 983040,
+        "rchar": 369279,
+        "wchar": 3920159814
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 66.775,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 76.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1003520,
+        "rchar": 369879,
+        "wchar": 3933881451
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 67.285,
+      "gui": {
+        "rss_kib": 192696,
+        "cpu_s": 76.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1003520,
+        "rchar": 370431,
+        "wchar": 3947587163
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 67.795,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1024000,
+        "rchar": 371031,
+        "wchar": 3965877294
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 68.309,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1024000,
+        "rchar": 371775,
+        "wchar": 3965878038
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 135168,
+        "rchar": 117578088,
+        "wchar": 4365
+      }
+    },
+    {
+      "t": 68.821,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1044480,
+        "rchar": 372447,
+        "wchar": 3970463146
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117578088,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 69.336,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1044480,
+        "rchar": 373215,
+        "wchar": 3970463914
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117578088,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 69.851,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1064960,
+        "rchar": 373959,
+        "wchar": 3970480726
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117578088,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 70.361,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1064960,
+        "rchar": 374703,
+        "wchar": 3970481470
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117578088,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 70.882,
+      "gui": {
+        "rss_kib": 193304,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1064960,
+        "rchar": 375423,
+        "wchar": 3970482190
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117578088,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 71.394,
+      "gui": {
+        "rss_kib": 193312,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1093632,
+        "rchar": 376071,
+        "wchar": 3979635852
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117669719,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 71.904,
+      "gui": {
+        "rss_kib": 193312,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1093632,
+        "rchar": 376815,
+        "wchar": 3979636596
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 151552,
+        "rchar": 117669719,
+        "wchar": 5273
+      }
+    },
+    {
+      "t": 72.416,
+      "gui": {
+        "rss_kib": 193108,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1110016,
+        "rchar": 377439,
+        "wchar": 3984221876
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 72.934,
+      "gui": {
+        "rss_kib": 193096,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1110016,
+        "rchar": 378135,
+        "wchar": 3993359332
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 73.446,
+      "gui": {
+        "rss_kib": 193100,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1130496,
+        "rchar": 378879,
+        "wchar": 3993376374
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 73.958,
+      "gui": {
+        "rss_kib": 193100,
+        "cpu_s": 77.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1130496,
+        "rchar": 379623,
+        "wchar": 3993377118
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 74.471,
+      "gui": {
+        "rss_kib": 193140,
+        "cpu_s": 78.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1155072,
+        "rchar": 379935,
+        "wchar": 4039077862
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 74.985,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 79.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1155072,
+        "rchar": 380199,
+        "wchar": 4089330348
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 75.498,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 80.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1179648,
+        "rchar": 380455,
+        "wchar": 4139599759
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 76.033,
+      "gui": {
+        "rss_kib": 193112,
+        "cpu_s": 81.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1179648,
+        "rchar": 380799,
+        "wchar": 4185283932
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 76.549,
+      "gui": {
+        "rss_kib": 193136,
+        "cpu_s": 82.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1232896,
+        "rchar": 381063,
+        "wchar": 4230985298
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 77.077,
+      "gui": {
+        "rss_kib": 193112,
+        "cpu_s": 83.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1232896,
+        "rchar": 381327,
+        "wchar": 4281237786
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 77.591,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 84.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1261568,
+        "rchar": 381663,
+        "wchar": 4331507924
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 78.105,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 85.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1261568,
+        "rchar": 381999,
+        "wchar": 4381760482
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 78.618,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 85.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1290240,
+        "rchar": 382335,
+        "wchar": 4427462598
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 79.141,
+      "gui": {
+        "rss_kib": 192192,
+        "cpu_s": 86.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1290240,
+        "rchar": 382647,
+        "wchar": 4477715133
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 79.652,
+      "gui": {
+        "rss_kib": 193112,
+        "cpu_s": 87.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1314816,
+        "rchar": 382935,
+        "wchar": 4527985916
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 80.169,
+      "gui": {
+        "rss_kib": 193116,
+        "cpu_s": 88.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1314816,
+        "rchar": 383319,
+        "wchar": 4578238523
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 80.684,
+      "gui": {
+        "rss_kib": 193148,
+        "cpu_s": 89.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1339392,
+        "rchar": 383655,
+        "wchar": 4623941336
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 81.198,
+      "gui": {
+        "rss_kib": 193152,
+        "cpu_s": 90.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1339392,
+        "rchar": 384023,
+        "wchar": 4674193928
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 81.708,
+      "gui": {
+        "rss_kib": 193152,
+        "cpu_s": 90.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1392640,
+        "rchar": 384543,
+        "wchar": 4710760487
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 163840,
+        "rchar": 117669719,
+        "wchar": 6721
+      }
+    },
+    {
+      "t": 82.219,
+      "gui": {
+        "rss_kib": 193152,
+        "cpu_s": 90.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1392640,
+        "rchar": 385263,
+        "wchar": 4710761215
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 184320,
+        "rchar": 117669719,
+        "wchar": 7577
+      }
+    },
+    {
+      "t": 82.729,
+      "gui": {
+        "rss_kib": 193152,
+        "cpu_s": 91.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1413120,
+        "rchar": 385983,
+        "wchar": 4715349367
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 184320,
+        "rchar": 117669719,
+        "wchar": 7577
+      }
+    },
+    {
+      "t": 83.241,
+      "gui": {
+        "rss_kib": 193152,
+        "cpu_s": 91.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1413120,
+        "rchar": 386727,
+        "wchar": 4715350111
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 184320,
+        "rchar": 117669719,
+        "wchar": 7577
+      }
+    },
+    {
+      "t": 83.754,
+      "gui": {
+        "rss_kib": 193204,
+        "cpu_s": 91.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1433600,
+        "rchar": 387375,
+        "wchar": 4724506625
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 84.265,
+      "gui": {
+        "rss_kib": 193204,
+        "cpu_s": 91.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1433600,
+        "rchar": 388119,
+        "wchar": 4724507369
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 84.777,
+      "gui": {
+        "rss_kib": 193204,
+        "cpu_s": 91.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1433600,
+        "rchar": 388863,
+        "wchar": 4724508113
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 85.287,
+      "gui": {
+        "rss_kib": 193280,
+        "cpu_s": 92.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1433600,
+        "rchar": 495075,
+        "wchar": 4761057985
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 85.797,
+      "gui": {
+        "rss_kib": 192304,
+        "cpu_s": 93.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1462272,
+        "rchar": 495315,
+        "wchar": 4806761546
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 86.31,
+      "gui": {
+        "rss_kib": 193288,
+        "cpu_s": 94.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1462272,
+        "rchar": 495627,
+        "wchar": 4857014091
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 86.825,
+      "gui": {
+        "rss_kib": 193288,
+        "cpu_s": 95.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1499136,
+        "rchar": 495891,
+        "wchar": 4907249477
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 87.34,
+      "gui": {
+        "rss_kib": 193284,
+        "cpu_s": 96.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1499136,
+        "rchar": 496155,
+        "wchar": 4956040245
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 87.854,
+      "gui": {
+        "rss_kib": 193288,
+        "cpu_s": 97.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1552384,
+        "rchar": 496395,
+        "wchar": 5003243163
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 88.377,
+      "gui": {
+        "rss_kib": 193296,
+        "cpu_s": 98.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1552384,
+        "rchar": 496659,
+        "wchar": 5053495650
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 88.886,
+      "gui": {
+        "rss_kib": 193284,
+        "cpu_s": 99.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1581056,
+        "rchar": 496923,
+        "wchar": 5103768651
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 89.405,
+      "gui": {
+        "rss_kib": 193300,
+        "cpu_s": 100.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1613824,
+        "rchar": 497163,
+        "wchar": 5149473555
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 89.922,
+      "gui": {
+        "rss_kib": 193284,
+        "cpu_s": 101.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1613824,
+        "rchar": 497451,
+        "wchar": 5199726107
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 90.432,
+      "gui": {
+        "rss_kib": 193288,
+        "cpu_s": 102.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1642496,
+        "rchar": 497739,
+        "wchar": 5249999820
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 90.944,
+      "gui": {
+        "rss_kib": 193308,
+        "cpu_s": 103.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1642496,
+        "rchar": 498003,
+        "wchar": 5295903232
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 91.463,
+      "gui": {
+        "rss_kib": 193312,
+        "cpu_s": 103.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1671168,
+        "rchar": 498291,
+        "wchar": 5345958083
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 91.973,
+      "gui": {
+        "rss_kib": 193244,
+        "cpu_s": 104.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1671168,
+        "rchar": 498603,
+        "wchar": 5396210651
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 92.484,
+      "gui": {
+        "rss_kib": 193240,
+        "cpu_s": 105.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1728512,
+        "rchar": 498939,
+        "wchar": 5437348357
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 92.995,
+      "gui": {
+        "rss_kib": 193240,
+        "cpu_s": 105.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1728512,
+        "rchar": 499683,
+        "wchar": 5437349101
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 196608,
+        "rchar": 117669719,
+        "wchar": 8167
+      }
+    },
+    {
+      "t": 93.506,
+      "gui": {
+        "rss_kib": 193240,
+        "cpu_s": 105.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1753088,
+        "rchar": 500403,
+        "wchar": 5441940097
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 217088,
+        "rchar": 117669719,
+        "wchar": 9023
+      }
+    },
+    {
+      "t": 94.017,
+      "gui": {
+        "rss_kib": 193240,
+        "cpu_s": 105.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1753088,
+        "rchar": 501123,
+        "wchar": 5441940817
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 217088,
+        "rchar": 117669719,
+        "wchar": 9023
+      }
+    },
+    {
+      "t": 94.528,
+      "gui": {
+        "rss_kib": 193588,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1777664,
+        "rchar": 501747,
+        "wchar": 5451100169
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 225280,
+        "rchar": 117669719,
+        "wchar": 9613
+      }
+    },
+    {
+      "t": 95.045,
+      "gui": {
+        "rss_kib": 193588,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1777664,
+        "rchar": 502491,
+        "wchar": 5451100913
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 225280,
+        "rchar": 117669719,
+        "wchar": 9613
+      }
+    },
+    {
+      "t": 95.556,
+      "gui": {
+        "rss_kib": 188640,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1777664,
+        "rchar": 503067,
+        "wchar": 5460238257
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 225280,
+        "rchar": 118464343,
+        "wchar": 9613
+      }
+    },
+    {
+      "t": 96.069,
+      "gui": {
+        "rss_kib": 188640,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1777664,
+        "rchar": 503787,
+        "wchar": 5460238977
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 225280,
+        "rchar": 118464343,
+        "wchar": 9613
+      }
+    },
+    {
+      "t": 96.579,
+      "gui": {
+        "rss_kib": 188644,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1802240,
+        "rchar": 504483,
+        "wchar": 5464830345
+      },
+      "papersd": {
+        "rss_kib": 17740,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 233472,
+        "rchar": 118464343,
+        "wchar": 10708
+      }
+    },
+    {
+      "t": 97.091,
+      "gui": {
+        "rss_kib": 188020,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1802240,
+        "rchar": 505179,
+        "wchar": 5469399425
+      },
+      "papersd": {
+        "rss_kib": 17964,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 233472,
+        "rchar": 133115735,
+        "wchar": 10708
+      }
+    },
+    {
+      "t": 97.602,
+      "gui": {
+        "rss_kib": 188764,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1830912,
+        "rchar": 505875,
+        "wchar": 5473991123
+      },
+      "papersd": {
+        "rss_kib": 17964,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 233472,
+        "rchar": 133115735,
+        "wchar": 10708
+      }
+    },
+    {
+      "t": 98.111,
+      "gui": {
+        "rss_kib": 188764,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1830912,
+        "rchar": 506571,
+        "wchar": 5478560201
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 270336,
+        "rchar": 133115735,
+        "wchar": 12028
+      }
+    },
+    {
+      "t": 98.622,
+      "gui": {
+        "rss_kib": 188764,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1867776,
+        "rchar": 507315,
+        "wchar": 5478583579
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 270336,
+        "rchar": 133115735,
+        "wchar": 12028
+      }
+    },
+    {
+      "t": 99.133,
+      "gui": {
+        "rss_kib": 188656,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1867776,
+        "rchar": 507987,
+        "wchar": 5487721018
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 270336,
+        "rchar": 133312343,
+        "wchar": 12028
+      }
+    },
+    {
+      "t": 99.644,
+      "gui": {
+        "rss_kib": 188656,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1896448,
+        "rchar": 508683,
+        "wchar": 5492313062
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 274432,
+        "rchar": 133312343,
+        "wchar": 13588
+      }
+    },
+    {
+      "t": 100.154,
+      "gui": {
+        "rss_kib": 188656,
+        "cpu_s": 106.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1896448,
+        "rchar": 509427,
+        "wchar": 5492313806
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 274432,
+        "rchar": 133312343,
+        "wchar": 13588
+      }
+    },
+    {
+      "t": 100.667,
+      "gui": {
+        "rss_kib": 188780,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1929216,
+        "rchar": 510075,
+        "wchar": 5501474202
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 274432,
+        "rchar": 158850903,
+        "wchar": 13588
+      }
+    },
+    {
+      "t": 101.178,
+      "gui": {
+        "rss_kib": 188796,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1929216,
+        "rchar": 510795,
+        "wchar": 5501474930
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 282624,
+        "rchar": 158850903,
+        "wchar": 15373
+      }
+    },
+    {
+      "t": 101.687,
+      "gui": {
+        "rss_kib": 188784,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1953792,
+        "rchar": 511515,
+        "wchar": 5506067362
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 282624,
+        "rchar": 158850903,
+        "wchar": 15373
+      }
+    },
+    {
+      "t": 102.199,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1953792,
+        "rchar": 512163,
+        "wchar": 5515204778
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 282624,
+        "rchar": 162688855,
+        "wchar": 15373
+      }
+    },
+    {
+      "t": 102.709,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1982464,
+        "rchar": 512907,
+        "wchar": 5515229194
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 290816,
+        "rchar": 162688855,
+        "wchar": 17383
+      }
+    },
+    {
+      "t": 103.221,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 1982464,
+        "rchar": 513627,
+        "wchar": 5519798298
+      },
+      "papersd": {
+        "rss_kib": 17968,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 290816,
+        "rchar": 162688855,
+        "wchar": 17383
+      }
+    },
+    {
+      "t": 103.733,
+      "gui": {
+        "rss_kib": 187864,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2039808,
+        "rchar": 514323,
+        "wchar": 5524391075
+      },
+      "papersd": {
+        "rss_kib": 18016,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 290816,
+        "rchar": 162799447,
+        "wchar": 17383
+      }
+    },
+    {
+      "t": 104.246,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2039808,
+        "rchar": 515043,
+        "wchar": 5528960143
+      },
+      "papersd": {
+        "rss_kib": 18016,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 290816,
+        "rchar": 162799447,
+        "wchar": 17383
+      }
+    },
+    {
+      "t": 104.759,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2068480,
+        "rchar": 515739,
+        "wchar": 5533553248
+      },
+      "papersd": {
+        "rss_kib": 18016,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 299008,
+        "rchar": 162799447,
+        "wchar": 19412
+      }
+    },
+    {
+      "t": 105.27,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2068480,
+        "rchar": 516507,
+        "wchar": 5533554016
+      },
+      "papersd": {
+        "rss_kib": 18016,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 299008,
+        "rchar": 163196759,
+        "wchar": 19412
+      }
+    },
+    {
+      "t": 105.782,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 107.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2101248,
+        "rchar": 517155,
+        "wchar": 5542715782
+      },
+      "papersd": {
+        "rss_kib": 18016,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 299008,
+        "rchar": 163196759,
+        "wchar": 19412
+      }
+    },
+    {
+      "t": 106.295,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2101248,
+        "rchar": 517851,
+        "wchar": 5547284862
+      },
+      "papersd": {
+        "rss_kib": 18020,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 307200,
+        "rchar": 163196759,
+        "wchar": 21504
+      }
+    },
+    {
+      "t": 106.807,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2125824,
+        "rchar": 518595,
+        "wchar": 5547310001
+      },
+      "papersd": {
+        "rss_kib": 18020,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 307200,
+        "rchar": 163196759,
+        "wchar": 21504
+      }
+    },
+    {
+      "t": 107.318,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2125824,
+        "rchar": 519243,
+        "wchar": 5556447389
+      },
+      "papersd": {
+        "rss_kib": 17980,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 307200,
+        "rchar": 177839959,
+        "wchar": 21504
+      }
+    },
+    {
+      "t": 107.83,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2158592,
+        "rchar": 519963,
+        "wchar": 5561041224
+      },
+      "papersd": {
+        "rss_kib": 17980,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 315392,
+        "rchar": 177839959,
+        "wchar": 23654
+      }
+    },
+    {
+      "t": 108.346,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2158592,
+        "rchar": 520731,
+        "wchar": 5561041992
+      },
+      "papersd": {
+        "rss_kib": 17980,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 315392,
+        "rchar": 177839959,
+        "wchar": 23654
+      }
+    },
+    {
+      "t": 108.858,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2215936,
+        "rchar": 521379,
+        "wchar": 5570204156
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 315392,
+        "rchar": 178036567,
+        "wchar": 23654
+      }
+    },
+    {
+      "t": 109.368,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2215936,
+        "rchar": 522123,
+        "wchar": 5574773284
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 335872,
+        "rchar": 178036567,
+        "wchar": 25867
+      }
+    },
+    {
+      "t": 109.877,
+      "gui": {
+        "rss_kib": 188664,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2244608,
+        "rchar": 522867,
+        "wchar": 5574799128
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 335872,
+        "rchar": 178036567,
+        "wchar": 25867
+      }
+    },
+    {
+      "t": 110.388,
+      "gui": {
+        "rss_kib": 188784,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2244608,
+        "rchar": 523515,
+        "wchar": 5583936544
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 335872,
+        "rchar": 203575127,
+        "wchar": 25867
+      }
+    },
+    {
+      "t": 110.9,
+      "gui": {
+        "rss_kib": 188784,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2277376,
+        "rchar": 524235,
+        "wchar": 5588531086
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 348160,
+        "rchar": 203575127,
+        "wchar": 28139
+      }
+    },
+    {
+      "t": 111.415,
+      "gui": {
+        "rss_kib": 188784,
+        "cpu_s": 108.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2277376,
+        "rchar": 524979,
+        "wchar": 5588531830
+      },
+      "papersd": {
+        "rss_kib": 17976,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 348160,
+        "rchar": 203575127,
+        "wchar": 28139
+      }
+    },
+    {
+      "t": 111.926,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2306048,
+        "rchar": 525651,
+        "wchar": 5597694697
+      },
+      "papersd": {
+        "rss_kib": 18036,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 348160,
+        "rchar": 207413079,
+        "wchar": 28139
+      }
+    },
+    {
+      "t": 112.436,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2334720,
+        "rchar": 526347,
+        "wchar": 5602289586
+      },
+      "papersd": {
+        "rss_kib": 18036,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 356352,
+        "rchar": 207413079,
+        "wchar": 30469
+      }
+    },
+    {
+      "t": 112.945,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2334720,
+        "rchar": 527091,
+        "wchar": 5602290330
+      },
+      "papersd": {
+        "rss_kib": 18036,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 356352,
+        "rchar": 207413079,
+        "wchar": 30469
+      }
+    },
+    {
+      "t": 113.456,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2367488,
+        "rchar": 527763,
+        "wchar": 5611453915
+      },
+      "papersd": {
+        "rss_kib": 18036,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 356352,
+        "rchar": 207523671,
+        "wchar": 30469
+      }
+    },
+    {
+      "t": 113.97,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2367488,
+        "rchar": 528507,
+        "wchar": 5611454659
+      },
+      "papersd": {
+        "rss_kib": 18036,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 356352,
+        "rchar": 207523671,
+        "wchar": 30469
+      }
+    },
+    {
+      "t": 114.481,
+      "gui": {
+        "rss_kib": 188704,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2408448,
+        "rchar": 529203,
+        "wchar": 5616049902
+      },
+      "papersd": {
+        "rss_kib": 18040,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 393216,
+        "rchar": 207523671,
+        "wchar": 32818
+      }
+    },
+    {
+      "t": 114.992,
+      "gui": {
+        "rss_kib": 187896,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2408448,
+        "rchar": 529923,
+        "wchar": 5620619006
+      },
+      "papersd": {
+        "rss_kib": 18040,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 393216,
+        "rchar": 207920983,
+        "wchar": 32818
+      }
+    },
+    {
+      "t": 115.503,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2441216,
+        "rchar": 530619,
+        "wchar": 5625214584
+      },
+      "papersd": {
+        "rss_kib": 18040,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 393216,
+        "rchar": 207920983,
+        "wchar": 32818
+      }
+    },
+    {
+      "t": 116.013,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2441216,
+        "rchar": 531339,
+        "wchar": 5629783686
+      },
+      "papersd": {
+        "rss_kib": 18040,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 401408,
+        "rchar": 207920983,
+        "wchar": 35230
+      }
+    },
+    {
+      "t": 116.523,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2469888,
+        "rchar": 532067,
+        "wchar": 5629810945
+      },
+      "papersd": {
+        "rss_kib": 18040,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 401408,
+        "rchar": 207920983,
+        "wchar": 35230
+      }
+    },
+    {
+      "t": 117.032,
+      "gui": {
+        "rss_kib": 188820,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2469888,
+        "rchar": 532707,
+        "wchar": 5638948309
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 401408,
+        "rchar": 222564183,
+        "wchar": 35230
+      }
+    },
+    {
+      "t": 117.543,
+      "gui": {
+        "rss_kib": 188820,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2519040,
+        "rchar": 533427,
+        "wchar": 5643544281
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 438272,
+        "rchar": 222564183,
+        "wchar": 37700
+      }
+    },
+    {
+      "t": 118.052,
+      "gui": {
+        "rss_kib": 188820,
+        "cpu_s": 109.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2519040,
+        "rchar": 534195,
+        "wchar": 5643545049
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 438272,
+        "rchar": 222564183,
+        "wchar": 37700
+      }
+    },
+    {
+      "t": 118.562,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2551808,
+        "rchar": 534843,
+        "wchar": 5652709668
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 438272,
+        "rchar": 222760791,
+        "wchar": 37700
+      }
+    },
+    {
+      "t": 119.072,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2551808,
+        "rchar": 535563,
+        "wchar": 5657278772
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 446464,
+        "rchar": 222760791,
+        "wchar": 40233
+      }
+    },
+    {
+      "t": 119.582,
+      "gui": {
+        "rss_kib": 188708,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2613248,
+        "rchar": 536307,
+        "wchar": 5657306736
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 446464,
+        "rchar": 222760791,
+        "wchar": 40233
+      }
+    },
+    {
+      "t": 120.094,
+      "gui": {
+        "rss_kib": 188828,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2613248,
+        "rchar": 536955,
+        "wchar": 5666444152
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 446464,
+        "rchar": 248299351,
+        "wchar": 40233
+      }
+    },
+    {
+      "t": 120.604,
+      "gui": {
+        "rss_kib": 188828,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2650112,
+        "rchar": 537651,
+        "wchar": 5671040789
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 466944,
+        "rchar": 248299351,
+        "wchar": 42824
+      }
+    },
+    {
+      "t": 121.114,
+      "gui": {
+        "rss_kib": 188828,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2650112,
+        "rchar": 538395,
+        "wchar": 5671041533
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 466944,
+        "rchar": 248299351,
+        "wchar": 42824
+      }
+    },
+    {
+      "t": 121.635,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2682880,
+        "rchar": 539043,
+        "wchar": 5680206809
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 466944,
+        "rchar": 252137303,
+        "wchar": 42824
+      }
+    },
+    {
+      "t": 122.146,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2682880,
+        "rchar": 539739,
+        "wchar": 5684775887
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 475136,
+        "rchar": 252137303,
+        "wchar": 45473
+      }
+    },
+    {
+      "t": 122.656,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2711552,
+        "rchar": 540483,
+        "wchar": 5684804560
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 475136,
+        "rchar": 252137303,
+        "wchar": 45473
+      }
+    },
+    {
+      "t": 123.166,
+      "gui": {
+        "rss_kib": 188816,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2711552,
+        "rchar": 541155,
+        "wchar": 5693941972
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 475136,
+        "rchar": 252247895,
+        "wchar": 45473
+      }
+    },
+    {
+      "t": 123.676,
+      "gui": {
+        "rss_kib": 188816,
+        "cpu_s": 110.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2744320,
+        "rchar": 541899,
+        "wchar": 5693970981
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 475136,
+        "rchar": 252247895,
+        "wchar": 45473
+      }
+    },
+    {
+      "t": 124.187,
+      "gui": {
+        "rss_kib": 188816,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2744320,
+        "rchar": 542595,
+        "wchar": 5698540061
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 483328,
+        "rchar": 252247895,
+        "wchar": 48141
+      }
+    },
+    {
+      "t": 124.697,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2772992,
+        "rchar": 543267,
+        "wchar": 5707705755
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 483328,
+        "rchar": 252645207,
+        "wchar": 48141
+      }
+    },
+    {
+      "t": 125.207,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2772992,
+        "rchar": 544011,
+        "wchar": 5707706499
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 483328,
+        "rchar": 252645207,
+        "wchar": 48141
+      }
+    },
+    {
+      "t": 125.719,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2813952,
+        "rchar": 544707,
+        "wchar": 5712304215
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 528384,
+        "rchar": 252645207,
+        "wchar": 50872
+      }
+    },
+    {
+      "t": 126.23,
+      "gui": {
+        "rss_kib": 188164,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2813952,
+        "rchar": 545355,
+        "wchar": 5712304871
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 528384,
+        "rchar": 267288407,
+        "wchar": 50872
+      }
+    },
+    {
+      "t": 126.745,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2850816,
+        "rchar": 546027,
+        "wchar": 5721471276
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 528384,
+        "rchar": 267288407,
+        "wchar": 50872
+      }
+    },
+    {
+      "t": 127.257,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2850816,
+        "rchar": 546723,
+        "wchar": 5726040356
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 536576,
+        "rchar": 267288407,
+        "wchar": 53661
+      }
+    },
+    {
+      "t": 127.767,
+      "gui": {
+        "rss_kib": 188888,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2883584,
+        "rchar": 547467,
+        "wchar": 5726070090
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 536576,
+        "rchar": 267288407,
+        "wchar": 53661
+      }
+    },
+    {
+      "t": 128.278,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2883584,
+        "rchar": 548067,
+        "wchar": 5735207458
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 536576,
+        "rchar": 267485015,
+        "wchar": 53661
+      }
+    },
+    {
+      "t": 128.789,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2920448,
+        "rchar": 548763,
+        "wchar": 5739805865
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 540672,
+        "rchar": 267485015,
+        "wchar": 56513
+      }
+    },
+    {
+      "t": 129.299,
+      "gui": {
+        "rss_kib": 188776,
+        "cpu_s": 111.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2920448,
+        "rchar": 549507,
+        "wchar": 5739806609
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 1.0,
+        "read_bytes": 0,
+        "write_bytes": 540672,
+        "rchar": 267485015,
+        "wchar": 56513
+      }
+    },
+    {
+      "t": 129.81,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2957312,
+        "rchar": 550155,
+        "wchar": 5748973660
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 540672,
+        "rchar": 293023575,
+        "wchar": 56513
+      }
+    },
+    {
+      "t": 130.321,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 2957312,
+        "rchar": 550875,
+        "wchar": 5753542764
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 548864,
+        "rchar": 293023575,
+        "wchar": 59423
+      }
+    },
+    {
+      "t": 130.832,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3022848,
+        "rchar": 551619,
+        "wchar": 5753573207
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 548864,
+        "rchar": 293023575,
+        "wchar": 59423
+      }
+    },
+    {
+      "t": 131.343,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3022848,
+        "rchar": 552291,
+        "wchar": 5762710619
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 548864,
+        "rchar": 296861527,
+        "wchar": 59423
+      }
+    },
+    {
+      "t": 131.853,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3059712,
+        "rchar": 553035,
+        "wchar": 5762741398
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 548864,
+        "rchar": 296861527,
+        "wchar": 59423
+      }
+    },
+    {
+      "t": 132.37,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3059712,
+        "rchar": 553755,
+        "wchar": 5767310501
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 573440,
+        "rchar": 296861527,
+        "wchar": 62391
+      }
+    },
+    {
+      "t": 132.882,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3100672,
+        "rchar": 554403,
+        "wchar": 5776477969
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 573440,
+        "rchar": 296972119,
+        "wchar": 62391
+      }
+    },
+    {
+      "t": 133.392,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3100672,
+        "rchar": 555147,
+        "wchar": 5776478713
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 573440,
+        "rchar": 296972119,
+        "wchar": 62391
+      }
+    },
+    {
+      "t": 133.903,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3137536,
+        "rchar": 555843,
+        "wchar": 5781078178
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 577536,
+        "rchar": 296972119,
+        "wchar": 65378
+      }
+    },
+    {
+      "t": 134.414,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3137536,
+        "rchar": 556515,
+        "wchar": 5790215590
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 577536,
+        "rchar": 297369431,
+        "wchar": 65378
+      }
+    },
+    {
+      "t": 134.924,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3174400,
+        "rchar": 557259,
+        "wchar": 5790247074
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 577536,
+        "rchar": 297369431,
+        "wchar": 65378
+      }
+    },
+    {
+      "t": 135.434,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 112.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3174400,
+        "rchar": 557979,
+        "wchar": 5794816178
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 585728,
+        "rchar": 297369431,
+        "wchar": 68428
+      }
+    },
+    {
+      "t": 135.944,
+      "gui": {
+        "rss_kib": 188184,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3207168,
+        "rchar": 558699,
+        "wchar": 5799416039
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 585728,
+        "rchar": 312012631,
+        "wchar": 68428
+      }
+    },
+    {
+      "t": 136.454,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3207168,
+        "rchar": 559395,
+        "wchar": 5803985091
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 585728,
+        "rchar": 312012631,
+        "wchar": 68428
+      }
+    },
+    {
+      "t": 136.964,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3280896,
+        "rchar": 560115,
+        "wchar": 5808585288
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 598016,
+        "rchar": 312012631,
+        "wchar": 71536
+      }
+    },
+    {
+      "t": 137.474,
+      "gui": {
+        "rss_kib": 189072,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3313664,
+        "rchar": 560859,
+        "wchar": 5808617142
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 598016,
+        "rchar": 312012631,
+        "wchar": 71536
+      }
+    },
+    {
+      "t": 137.984,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3313664,
+        "rchar": 561507,
+        "wchar": 5817754530
+      },
+      "papersd": {
+        "rss_kib": 18176,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 598016,
+        "rchar": 312209239,
+        "wchar": 71536
+      }
+    },
+    {
+      "t": 138.495,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3350528,
+        "rchar": 562227,
+        "wchar": 5822355097
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 606208,
+        "rchar": 312209239,
+        "wchar": 74707
+      }
+    },
+    {
+      "t": 139.006,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3350528,
+        "rchar": 562947,
+        "wchar": 5822355817
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 606208,
+        "rchar": 312209239,
+        "wchar": 74707
+      }
+    },
+    {
+      "t": 139.52,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3387392,
+        "rchar": 563619,
+        "wchar": 5831525057
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 606208,
+        "rchar": 337747799,
+        "wchar": 74707
+      }
+    },
+    {
+      "t": 140.029,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3387392,
+        "rchar": 564315,
+        "wchar": 5836094136
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 618496,
+        "rchar": 337747799,
+        "wchar": 77936
+      }
+    },
+    {
+      "t": 140.541,
+      "gui": {
+        "rss_kib": 188928,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3420160,
+        "rchar": 565059,
+        "wchar": 5836126698
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 618496,
+        "rchar": 337747799,
+        "wchar": 77936
+      }
+    },
+    {
+      "t": 141.054,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3420160,
+        "rchar": 565707,
+        "wchar": 5845264086
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 618496,
+        "rchar": 341585751,
+        "wchar": 77936
+      }
+    },
+    {
+      "t": 141.564,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 113.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3485696,
+        "rchar": 566451,
+        "wchar": 5845296984
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 618496,
+        "rchar": 341585751,
+        "wchar": 77936
+      }
+    },
+    {
+      "t": 142.075,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3485696,
+        "rchar": 567171,
+        "wchar": 5849866088
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 638976,
+        "rchar": 341585751,
+        "wchar": 81223
+      }
+    },
+    {
+      "t": 142.585,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3518464,
+        "rchar": 567819,
+        "wchar": 5859035983
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 638976,
+        "rchar": 341696343,
+        "wchar": 81223
+      }
+    },
+    {
+      "t": 143.097,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3518464,
+        "rchar": 568563,
+        "wchar": 5859036727
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 638976,
+        "rchar": 341696343,
+        "wchar": 81223
+      }
+    },
+    {
+      "t": 143.608,
+      "gui": {
+        "rss_kib": 188848,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3551232,
+        "rchar": 569259,
+        "wchar": 5863638331
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 647168,
+        "rchar": 341696343,
+        "wchar": 84529
+      }
+    },
+    {
+      "t": 144.117,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3551232,
+        "rchar": 569883,
+        "wchar": 5872775695
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 647168,
+        "rchar": 342093655,
+        "wchar": 84529
+      }
+    },
+    {
+      "t": 144.627,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3596288,
+        "rchar": 570627,
+        "wchar": 5872809299
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 647168,
+        "rchar": 342093655,
+        "wchar": 84529
+      }
+    },
+    {
+      "t": 145.137,
+      "gui": {
+        "rss_kib": 188808,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3596288,
+        "rchar": 571347,
+        "wchar": 5877378403
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 655360,
+        "rchar": 342093655,
+        "wchar": 87898
+      }
+    },
+    {
+      "t": 145.649,
+      "gui": {
+        "rss_kib": 188184,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3633152,
+        "rchar": 572019,
+        "wchar": 5881980343
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 655360,
+        "rchar": 356736855,
+        "wchar": 87898
+      }
+    },
+    {
+      "t": 146.163,
+      "gui": {
+        "rss_kib": 188920,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3633152,
+        "rchar": 572739,
+        "wchar": 5886549411
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 655360,
+        "rchar": 356736855,
+        "wchar": 87898
+      }
+    },
+    {
+      "t": 146.674,
+      "gui": {
+        "rss_kib": 189064,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3670016,
+        "rchar": 573459,
+        "wchar": 5891151745
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 663552,
+        "rchar": 356736855,
+        "wchar": 91325
+      }
+    },
+    {
+      "t": 147.186,
+      "gui": {
+        "rss_kib": 189064,
+        "cpu_s": 114.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3670016,
+        "rchar": 574203,
+        "wchar": 5891152489
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 663552,
+        "rchar": 356736855,
+        "wchar": 91325
+      }
+    },
+    {
+      "t": 147.696,
+      "gui": {
+        "rss_kib": 188952,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3731456,
+        "rchar": 574851,
+        "wchar": 5900323443
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 663552,
+        "rchar": 356933463,
+        "wchar": 91325
+      }
+    },
+    {
+      "t": 148.208,
+      "gui": {
+        "rss_kib": 188952,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3731456,
+        "rchar": 575571,
+        "wchar": 5904892547
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 704512,
+        "rchar": 356933463,
+        "wchar": 94815
+      }
+    },
+    {
+      "t": 148.719,
+      "gui": {
+        "rss_kib": 188952,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3772416,
+        "rchar": 576315,
+        "wchar": 5904926874
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 704512,
+        "rchar": 356933463,
+        "wchar": 94815
+      }
+    },
+    {
+      "t": 149.231,
+      "gui": {
+        "rss_kib": 189072,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3772416,
+        "rchar": 576939,
+        "wchar": 5914064274
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 704512,
+        "rchar": 382472023,
+        "wchar": 94815
+      }
+    },
+    {
+      "t": 149.743,
+      "gui": {
+        "rss_kib": 189072,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3809280,
+        "rchar": 577659,
+        "wchar": 5918667290
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 712704,
+        "rchar": 382472023,
+        "wchar": 98363
+      }
+    },
+    {
+      "t": 150.261,
+      "gui": {
+        "rss_kib": 189072,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3809280,
+        "rchar": 578403,
+        "wchar": 5918668034
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 712704,
+        "rchar": 382472023,
+        "wchar": 98363
+      }
+    },
+    {
+      "t": 150.771,
+      "gui": {
+        "rss_kib": 189064,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3850240,
+        "rchar": 579051,
+        "wchar": 5927839723
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 712704,
+        "rchar": 386309975,
+        "wchar": 98363
+      }
+    },
+    {
+      "t": 151.282,
+      "gui": {
+        "rss_kib": 189064,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3850240,
+        "rchar": 579771,
+        "wchar": 5932408827
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 720896,
+        "rchar": 386309975,
+        "wchar": 101969
+      }
+    },
+    {
+      "t": 151.795,
+      "gui": {
+        "rss_kib": 189064,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3895296,
+        "rchar": 580491,
+        "wchar": 5932443838
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 720896,
+        "rchar": 386309975,
+        "wchar": 101969
+      }
+    },
+    {
+      "t": 152.309,
+      "gui": {
+        "rss_kib": 188992,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3895296,
+        "rchar": 581115,
+        "wchar": 5941581202
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 720896,
+        "rchar": 386420567,
+        "wchar": 101969
+      }
+    },
+    {
+      "t": 152.823,
+      "gui": {
+        "rss_kib": 188992,
+        "cpu_s": 115.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3964928,
+        "rchar": 581835,
+        "wchar": 5941616550
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 720896,
+        "rchar": 386420567,
+        "wchar": 101969
+      }
+    },
+    {
+      "t": 153.339,
+      "gui": {
+        "rss_kib": 188996,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 3964928,
+        "rchar": 582531,
+        "wchar": 5946185630
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 741376,
+        "rchar": 386420567,
+        "wchar": 105594
+      }
+    },
+    {
+      "t": 153.851,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4001792,
+        "rchar": 583155,
+        "wchar": 5955357638
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 741376,
+        "rchar": 386817879,
+        "wchar": 105594
+      }
+    },
+    {
+      "t": 154.361,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4001792,
+        "rchar": 583875,
+        "wchar": 5955358358
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 741376,
+        "rchar": 386817879,
+        "wchar": 105594
+      }
+    },
+    {
+      "t": 154.872,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4038656,
+        "rchar": 584571,
+        "wchar": 5959962438
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 749568,
+        "rchar": 386817879,
+        "wchar": 109282
+      }
+    },
+    {
+      "t": 155.383,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4038656,
+        "rchar": 585195,
+        "wchar": 5966943378
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 749568,
+        "rchar": 401461079,
+        "wchar": 109282
+      }
+    },
+    {
+      "t": 155.898,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4079616,
+        "rchar": 585915,
+        "wchar": 5969135886
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 749568,
+        "rchar": 401461079,
+        "wchar": 109282
+      }
+    },
+    {
+      "t": 156.408,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4079616,
+        "rchar": 586611,
+        "wchar": 5973704966
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 757760,
+        "rchar": 401461079,
+        "wchar": 113028
+      }
+    },
+    {
+      "t": 156.927,
+      "gui": {
+        "rss_kib": 188220,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4116480,
+        "rchar": 587331,
+        "wchar": 5978309424
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 757760,
+        "rchar": 401657687,
+        "wchar": 113028
+      }
+    },
+    {
+      "t": 157.437,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4116480,
+        "rchar": 588027,
+        "wchar": 5982878476
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 757760,
+        "rchar": 401657687,
+        "wchar": 113028
+      }
+    },
+    {
+      "t": 157.953,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4194304,
+        "rchar": 588723,
+        "wchar": 5987483246
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 774144,
+        "rchar": 401657687,
+        "wchar": 116837
+      }
+    },
+    {
+      "t": 158.462,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 116.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4194304,
+        "rchar": 589467,
+        "wchar": 5987483990
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 774144,
+        "rchar": 401657687,
+        "wchar": 116837
+      }
+    },
+    {
+      "t": 158.972,
+      "gui": {
+        "rss_kib": 189076,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4235264,
+        "rchar": 590115,
+        "wchar": 5996657425
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 774144,
+        "rchar": 427196247,
+        "wchar": 116837
+      }
+    },
+    {
+      "t": 159.485,
+      "gui": {
+        "rss_kib": 189076,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4235264,
+        "rchar": 590811,
+        "wchar": 6001226504
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 778240,
+        "rchar": 427196247,
+        "wchar": 120704
+      }
+    },
+    {
+      "t": 159.999,
+      "gui": {
+        "rss_kib": 189076,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4276224,
+        "rchar": 591555,
+        "wchar": 6001263311
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 778240,
+        "rchar": 427196247,
+        "wchar": 120704
+      }
+    },
+    {
+      "t": 160.51,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4276224,
+        "rchar": 592203,
+        "wchar": 6010400727
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 778240,
+        "rchar": 431034199,
+        "wchar": 120704
+      }
+    },
+    {
+      "t": 161.021,
+      "gui": {
+        "rss_kib": 189296,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4317184,
+        "rchar": 592947,
+        "wchar": 6010437870
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 778240,
+        "rchar": 431034199,
+        "wchar": 120704
+      }
+    },
+    {
+      "t": 161.532,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4317184,
+        "rchar": 593643,
+        "wchar": 6015006950
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 782336,
+        "rchar": 431034199,
+        "wchar": 124629
+      }
+    },
+    {
+      "t": 162.043,
+      "gui": {
+        "rss_kib": 188996,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4317184,
+        "rchar": 594243,
+        "wchar": 6024144289
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 782336,
+        "rchar": 431144791,
+        "wchar": 124629
+      }
+    },
+    {
+      "t": 162.562,
+      "gui": {
+        "rss_kib": 188996,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4358144,
+        "rchar": 594939,
+        "wchar": 6028750122
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 815104,
+        "rchar": 431144791,
+        "wchar": 128573
+      }
+    },
+    {
+      "t": 163.073,
+      "gui": {
+        "rss_kib": 188996,
+        "cpu_s": 117.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4358144,
+        "rchar": 595683,
+        "wchar": 6028750866
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 815104,
+        "rchar": 431144791,
+        "wchar": 128573
+      }
+    },
+    {
+      "t": 163.586,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4403200,
+        "rchar": 596307,
+        "wchar": 6037925001
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 815104,
+        "rchar": 431542103,
+        "wchar": 128573
+      }
+    },
+    {
+      "t": 164.101,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4403200,
+        "rchar": 597027,
+        "wchar": 6042494104
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 823296,
+        "rchar": 431542103,
+        "wchar": 132580
+      }
+    },
+    {
+      "t": 164.617,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4444160,
+        "rchar": 597747,
+        "wchar": 6042531948
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 823296,
+        "rchar": 431542103,
+        "wchar": 132580
+      }
+    },
+    {
+      "t": 165.128,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4444160,
+        "rchar": 598395,
+        "wchar": 6051669336
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 823296,
+        "rchar": 446185303,
+        "wchar": 132580
+      }
+    },
+    {
+      "t": 165.639,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4489216,
+        "rchar": 599139,
+        "wchar": 6051707540
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 831488,
+        "rchar": 446185303,
+        "wchar": 136645
+      }
+    },
+    {
+      "t": 166.149,
+      "gui": {
+        "rss_kib": 189068,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4489216,
+        "rchar": 599859,
+        "wchar": 6056276644
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 831488,
+        "rchar": 446185303,
+        "wchar": 136645
+      }
+    },
+    {
+      "t": 166.659,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4530176,
+        "rchar": 600507,
+        "wchar": 6065451509
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 831488,
+        "rchar": 446381911,
+        "wchar": 136645
+      }
+    },
+    {
+      "t": 167.17,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4530176,
+        "rchar": 601251,
+        "wchar": 6065452253
+      },
+      "papersd": {
+        "rss_kib": 18180,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 831488,
+        "rchar": 446381911,
+        "wchar": 136645
+      }
+    },
+    {
+      "t": 167.682,
+      "gui": {
+        "rss_kib": 188956,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4571136,
+        "rchar": 601963,
+        "wchar": 6070059188
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 843776,
+        "rchar": 446381911,
+        "wchar": 140773
+      }
+    },
+    {
+      "t": 168.199,
+      "gui": {
+        "rss_kib": 188336,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4571136,
+        "rchar": 602643,
+        "wchar": 6074628244
+      },
+      "papersd": {
+        "rss_kib": 18880,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 843776,
+        "rchar": 471650135,
+        "wchar": 140773
+      }
+    },
+    {
+      "t": 168.714,
+      "gui": {
+        "rss_kib": 189328,
+        "cpu_s": 118.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4644864,
+        "rchar": 603339,
+        "wchar": 6079235468
+      },
+      "papersd": {
+        "rss_kib": 18472,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 843776,
+        "rchar": 471920471,
+        "wchar": 140773
+      }
+    },
+    {
+      "t": 169.226,
+      "gui": {
+        "rss_kib": 189328,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4644864,
+        "rchar": 604035,
+        "wchar": 6083804548
+      },
+      "papersd": {
+        "rss_kib": 18472,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 864256,
+        "rchar": 471920471,
+        "wchar": 144959
+      }
+    },
+    {
+      "t": 169.737,
+      "gui": {
+        "rss_kib": 189336,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4685824,
+        "rchar": 604779,
+        "wchar": 6083843479
+      },
+      "papersd": {
+        "rss_kib": 18472,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 864256,
+        "rchar": 471920471,
+        "wchar": 144959
+      }
+    },
+    {
+      "t": 170.247,
+      "gui": {
+        "rss_kib": 189328,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4685824,
+        "rchar": 605451,
+        "wchar": 6092980919
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 864256,
+        "rchar": 475758423,
+        "wchar": 144959
+      }
+    },
+    {
+      "t": 170.761,
+      "gui": {
+        "rss_kib": 189340,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4730880,
+        "rchar": 606147,
+        "wchar": 6097588521
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 872448,
+        "rchar": 475758423,
+        "wchar": 149203
+      }
+    },
+    {
+      "t": 171.274,
+      "gui": {
+        "rss_kib": 189340,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4730880,
+        "rchar": 606867,
+        "wchar": 6097589241
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 872448,
+        "rchar": 475758423,
+        "wchar": 149203
+      }
+    },
+    {
+      "t": 171.787,
+      "gui": {
+        "rss_kib": 189268,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4771840,
+        "rchar": 607515,
+        "wchar": 6106765197
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 872448,
+        "rchar": 475869015,
+        "wchar": 149203
+      }
+    },
+    {
+      "t": 172.299,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 608187,
+        "wchar": 6111373146
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 172.811,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 608931,
+        "wchar": 6111373890
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 173.323,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 609651,
+        "wchar": 6111374610
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 173.836,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 610395,
+        "wchar": 6111375354
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 174.349,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 611139,
+        "wchar": 6111376098
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 174.864,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 611883,
+        "wchar": 6111376842
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 175.374,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 612603,
+        "wchar": 6111377562
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 175.888,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 613347,
+        "wchar": 6111378314
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 176.401,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 614115,
+        "wchar": 6111379074
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 176.932,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 614859,
+        "wchar": 6111379818
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 177.444,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 615603,
+        "wchar": 6111380562
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 177.956,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 616347,
+        "wchar": 6111381306
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 178.467,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 617067,
+        "wchar": 6111382026
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 178.978,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 617811,
+        "wchar": 6111382770
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 179.492,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 618555,
+        "wchar": 6111383514
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 180.003,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 619299,
+        "wchar": 6111384258
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 180.515,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 620043,
+        "wchar": 6111385002
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    },
+    {
+      "t": 181.026,
+      "gui": {
+        "rss_kib": 189280,
+        "cpu_s": 119.0,
+        "read_bytes": 6852608,
+        "write_bytes": 4812800,
+        "rchar": 620787,
+        "wchar": 6111385746
+      },
+      "papersd": {
+        "rss_kib": 18184,
+        "cpu_s": 2.0,
+        "read_bytes": 0,
+        "write_bytes": 884736,
+        "rchar": 475869015,
+        "wchar": 153466
+      }
+    }
+  ]
+}

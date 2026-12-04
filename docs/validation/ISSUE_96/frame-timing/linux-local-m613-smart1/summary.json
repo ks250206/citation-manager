@@ -1,0 +1,763 @@
+{
+  "quantile": "nearest rank sorted[ceil(p*N)-1]",
+  "budgets_ms": {
+    "60hz": 16.666666666666668,
+    "120hz": 8.333333333333334
+  },
+  "frame_count": 1365,
+  "recorded_frames": 1365,
+  "dropped_frames": 0,
+  "gpui_logged_frames": 1232,
+  "all_frames": {
+    "app_frame": {
+      "n": 1365,
+      "p50_ms": 11.131,
+      "p95_ms": 30.26,
+      "max_ms": 118.49,
+      "over_60hz": 236,
+      "over_60hz_share": 0.1728937728937729,
+      "over_120hz": 1080,
+      "over_120hz_share": 0.7912087912087912
+    },
+    "gpui_draw_present": {
+      "n": 1232,
+      "p50_ms": 35.057802,
+      "p95_ms": 55.873033,
+      "max_ms": 153.056816,
+      "over_60hz": 1232,
+      "over_60hz_share": 1.0,
+      "over_120hz": 1232,
+      "over_120hz_share": 1.0
+    }
+  },
+  "spans": {
+    "list_first_page": {
+      "completed": 49,
+      "incomplete": 0,
+      "duration": {
+        "n": 49,
+        "p50_ms": 79.511,
+        "p95_ms": 141.774,
+        "max_ms": 312.876
+      }
+    },
+    "list_scroll": {
+      "completed": 8,
+      "incomplete": 0,
+      "duration": {
+        "n": 8,
+        "p50_ms": 6466.173,
+        "p95_ms": 15695.241,
+        "max_ms": 15695.241
+      }
+    },
+    "tab_switch": {
+      "completed": 48,
+      "incomplete": 0,
+      "duration": {
+        "n": 48,
+        "p50_ms": 14.447,
+        "p95_ms": 24.537,
+        "max_ms": 28.899
+      }
+    }
+  },
+  "open_spans": 0,
+  "phases": {
+    "startup": {
+      "window_s": 15.541378259658813,
+      "app_frame": {
+        "n": 4,
+        "p50_ms": 7.833,
+        "p95_ms": 118.49,
+        "max_ms": 118.49,
+        "over_60hz": 2,
+        "over_60hz_share": 0.5,
+        "over_120hz": 2,
+        "over_120hz_share": 0.5
+      },
+      "gpui_draw_present": {
+        "n": 3,
+        "p50_ms": 151.015687,
+        "p95_ms": 153.056816,
+        "max_ms": 153.056816,
+        "over_60hz": 3,
+        "over_60hz_share": 1.0,
+        "over_120hz": 3,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_first_page": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 312.876,
+            "p95_ms": 312.876,
+            "max_ms": 312.876
+          }
+        }
+      },
+      "expected": null,
+      "observed": true
+    },
+    "list_wheel": {
+      "window_s": 11.362487316131592,
+      "app_frame": {
+        "n": 207,
+        "p50_ms": 7.618,
+        "p95_ms": 11.703,
+        "max_ms": 41.386,
+        "over_60hz": 2,
+        "over_60hz_share": 0.00966183574879227,
+        "over_120hz": 73,
+        "over_120hz_share": 0.3526570048309179
+      },
+      "gpui_draw_present": {
+        "n": 207,
+        "p50_ms": 27.973529,
+        "p95_ms": 35.784442,
+        "max_ms": 61.243157,
+        "over_60hz": 207,
+        "over_60hz_share": 1.0,
+        "over_120hz": 207,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 9846.652,
+            "p95_ms": 9846.652,
+            "max_ms": 9846.652
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_keys": {
+      "window_s": 12.957978010177612,
+      "app_frame": {
+        "n": 250,
+        "p50_ms": 11.299,
+        "p95_ms": 17.621,
+        "max_ms": 58.711,
+        "over_60hz": 16,
+        "over_60hz_share": 0.064,
+        "over_120hz": 218,
+        "over_120hz_share": 0.872
+      },
+      "gpui_draw_present": {
+        "n": 174,
+        "p50_ms": 35.115364,
+        "p95_ms": 44.686306,
+        "max_ms": 84.104994,
+        "over_60hz": 174,
+        "over_60hz_share": 1.0,
+        "over_120hz": 174,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 2,
+          "incomplete": 0,
+          "duration": {
+            "n": 2,
+            "p50_ms": 3881.659,
+            "p95_ms": 4426.149,
+            "max_ms": 4426.149
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_far_wheel": {
+      "window_s": 8.464246034622192,
+      "app_frame": {
+        "n": 128,
+        "p50_ms": 14.198,
+        "p95_ms": 24.125,
+        "max_ms": 37.217,
+        "over_60hz": 34,
+        "over_60hz_share": 0.265625,
+        "over_120hz": 127,
+        "over_120hz_share": 0.9921875
+      },
+      "gpui_draw_present": {
+        "n": 128,
+        "p50_ms": 41.97401,
+        "p95_ms": 52.998657,
+        "max_ms": 64.718203,
+        "over_60hz": 128,
+        "over_60hz_share": 1.0,
+        "over_120hz": 128,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 6466.173,
+            "p95_ms": 6466.173,
+            "max_ms": 6466.173
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_to_end": {
+      "window_s": 22.172980070114136,
+      "app_frame": {
+        "n": 306,
+        "p50_ms": 12.163,
+        "p95_ms": 36.745,
+        "max_ms": 43.104,
+        "over_60hz": 109,
+        "over_60hz_share": 0.3562091503267974,
+        "over_120hz": 278,
+        "over_120hz_share": 0.9084967320261438
+      },
+      "gpui_draw_present": {
+        "n": 277,
+        "p50_ms": 39.74132,
+        "p95_ms": 64.708587,
+        "max_ms": 80.673458,
+        "over_60hz": 277,
+        "over_60hz_share": 1.0,
+        "over_120hz": 277,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 15695.241,
+            "p95_ms": 15695.241,
+            "max_ms": 15695.241
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_compact": {
+      "window_s": 9.060031414031982,
+      "app_frame": {
+        "n": 158,
+        "p50_ms": 10.079,
+        "p95_ms": 15.729,
+        "max_ms": 20.837,
+        "over_60hz": 5,
+        "over_60hz_share": 0.03164556962025317,
+        "over_120hz": 141,
+        "over_120hz_share": 0.8924050632911392
+      },
+      "gpui_draw_present": {
+        "n": 158,
+        "p50_ms": 33.003168,
+        "p95_ms": 42.91757,
+        "max_ms": 60.283113,
+        "over_60hz": 158,
+        "over_60hz_share": 1.0,
+        "over_120hz": 158,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7543.061,
+            "p95_ms": 7543.061,
+            "max_ms": 7543.061
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "list_cards": {
+      "window_s": 8.985097885131836,
+      "app_frame": {
+        "n": 157,
+        "p50_ms": 11.501,
+        "p95_ms": 17.54,
+        "max_ms": 26.592,
+        "over_60hz": 14,
+        "over_60hz_share": 0.08917197452229299,
+        "over_120hz": 137,
+        "over_120hz_share": 0.8726114649681529
+      },
+      "gpui_draw_present": {
+        "n": 157,
+        "p50_ms": 36.46012,
+        "p95_ms": 44.943197,
+        "max_ms": 54.982023,
+        "over_60hz": 157,
+        "over_60hz_share": 1.0,
+        "over_120hz": 157,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_scroll": {
+          "completed": 1,
+          "incomplete": 0,
+          "duration": {
+            "n": 1,
+            "p50_ms": 7448.566,
+            "p95_ms": 7448.566,
+            "max_ms": 7448.566
+          }
+        }
+      },
+      "expected": "list_scroll",
+      "observed": true
+    },
+    "smart_switch": {
+      "window_s": 79.54972100257874,
+      "app_frame": {
+        "n": 144,
+        "p50_ms": 10.245,
+        "p95_ms": 31.891,
+        "max_ms": 47.136,
+        "over_60hz": 50,
+        "over_60hz_share": 0.3472222222222222,
+        "over_120hz": 95,
+        "over_120hz_share": 0.6597222222222222
+      },
+      "gpui_draw_present": {
+        "n": 120,
+        "p50_ms": 31.516415,
+        "p95_ms": 53.639559,
+        "max_ms": 67.843641,
+        "over_60hz": 120,
+        "over_60hz_share": 1.0,
+        "over_120hz": 120,
+        "over_120hz_share": 1.0
+      },
+      "spans": {
+        "list_first_page": {
+          "completed": 48,
+          "incomplete": 0,
+          "duration": {
+            "n": 48,
+            "p50_ms": 79.423,
+            "p95_ms": 141.685,
+            "max_ms": 144.91
+          }
+        },
+        "tab_switch": {
+          "completed": 48,
+          "incomplete": 0,
+          "duration": {
+            "n": 48,
+            "p50_ms": 14.447,
+            "p95_ms": 24.537,
+            "max_ms": 28.899
+          }
+        }
+      },
+      "expected": "list_first_page",
+      "observed": true
+    },
+    "idle": {
+      "window_s": 3.0004451274871826,
+      "app_frame": null,
+      "gpui_draw_present": null,
+      "spans": {},
+      "expected": null,
+      "observed": true
+    }
+  },
+  "notes": [
+    "window content origin (42, 20), size (1320, 860)",
+    "--list-only: PDF phases skipped"
+  ],
+  "driver": "xdotool",
+  "gui_exit_code": 0,
+  "environment_file": "environment.json",
+  "smart_switch": {
+    "rows": [
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 106.42,
+        "input_to_shown_ms": 136.37161254882812
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 77.875,
+        "input_to_shown_ms": 108.33287239074707
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 75.426,
+        "input_to_shown_ms": 104.87031936645508
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 139.459,
+        "input_to_shown_ms": 169.01230812072754
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 84.899,
+        "input_to_shown_ms": 114.03679847717285
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 76.404,
+        "input_to_shown_ms": 107.75065422058105
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 72.363,
+        "input_to_shown_ms": 102.28800773620605
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 76.255,
+        "input_to_shown_ms": 106.41360282897949
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 73.413,
+        "input_to_shown_ms": 103.0876636505127
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 141.774,
+        "input_to_shown_ms": 171.32234573364258
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 72.594,
+        "input_to_shown_ms": 102.61774063110352
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 77.212,
+        "input_to_shown_ms": 106.36544227600098
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 83.015,
+        "input_to_shown_ms": 113.51799964904785
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 89.957,
+        "input_to_shown_ms": 119.42100524902344
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 71.157,
+        "input_to_shown_ms": 100.60000419616699
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 141.685,
+        "input_to_shown_ms": 171.41389846801758
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 87.927,
+        "input_to_shown_ms": 124.27830696105957
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 76.586,
+        "input_to_shown_ms": 105.8952808380127
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 73.542,
+        "input_to_shown_ms": 102.75149345397949
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 73.337,
+        "input_to_shown_ms": 107.7735424041748
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 79.423,
+        "input_to_shown_ms": 109.36260223388672
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 144.91,
+        "input_to_shown_ms": 174.2725372314453
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 79.511,
+        "input_to_shown_ms": 108.60085487365723
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 70.886,
+        "input_to_shown_ms": 100.26931762695312
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 78.678,
+        "input_to_shown_ms": 107.63144493103027
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 78.767,
+        "input_to_shown_ms": 108.01935195922852
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 76.758,
+        "input_to_shown_ms": 105.68070411682129
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 123.029,
+        "input_to_shown_ms": 152.47559547424316
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 74.864,
+        "input_to_shown_ms": 107.42664337158203
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 75.057,
+        "input_to_shown_ms": 104.71653938293457
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 81.042,
+        "input_to_shown_ms": 113.21234703063965
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 78.991,
+        "input_to_shown_ms": 109.3742847442627
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 91.393,
+        "input_to_shown_ms": 121.29092216491699
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 137.552,
+        "input_to_shown_ms": 166.7776107788086
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 78.792,
+        "input_to_shown_ms": 110.02612113952637
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 102.065,
+        "input_to_shown_ms": 132.77482986450195
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 79.692,
+        "input_to_shown_ms": 111.60635948181152
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 99.902,
+        "input_to_shown_ms": 131.2575340270996
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 76.676,
+        "input_to_shown_ms": 108.45756530761719
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 130.518,
+        "input_to_shown_ms": 160.69483757019043
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 84.222,
+        "input_to_shown_ms": 113.88516426086426
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 83.214,
+        "input_to_shown_ms": 115.2031421661377
+      },
+      {
+        "tab": "collection:0",
+        "kind": "collection",
+        "span_ms": 82.088,
+        "input_to_shown_ms": 112.68186569213867
+      },
+      {
+        "tab": "smart:needle",
+        "kind": "smart:needle",
+        "span_ms": 75.086,
+        "input_to_shown_ms": 104.55965995788574
+      },
+      {
+        "tab": "collection:1",
+        "kind": "collection",
+        "span_ms": 83.733,
+        "input_to_shown_ms": 113.51466178894043
+      },
+      {
+        "tab": "smart:all",
+        "kind": "smart:all",
+        "span_ms": 134.293,
+        "input_to_shown_ms": 164.20531272888184
+      },
+      {
+        "tab": "smart:filters",
+        "kind": "smart:filters",
+        "span_ms": 74.799,
+        "input_to_shown_ms": 104.66647148132324
+      },
+      {
+        "tab": "library",
+        "kind": "library",
+        "span_ms": 87.168,
+        "input_to_shown_ms": 117.32792854309082
+      }
+    ],
+    "by_kind": {
+      "collection": {
+        "switches": 16,
+        "missing": 0,
+        "span": {
+          "n": 16,
+          "p50_ms": 78.678,
+          "p95_ms": 106.42,
+          "max_ms": 106.42
+        },
+        "input_to_shown": {
+          "n": 16,
+          "p50_ms": 108.45756530761719,
+          "p95_ms": 136.37161254882812,
+          "max_ms": 136.37161254882812
+        }
+      },
+      "library": {
+        "switches": 8,
+        "missing": 0,
+        "span": {
+          "n": 8,
+          "p50_ms": 76.586,
+          "p95_ms": 102.065,
+          "max_ms": 102.065
+        },
+        "input_to_shown": {
+          "n": 8,
+          "p50_ms": 106.36544227600098,
+          "p95_ms": 132.77482986450195,
+          "max_ms": 132.77482986450195
+        }
+      },
+      "smart:all": {
+        "switches": 8,
+        "missing": 0,
+        "span": {
+          "n": 8,
+          "p50_ms": 137.552,
+          "p95_ms": 144.91,
+          "max_ms": 144.91
+        },
+        "input_to_shown": {
+          "n": 8,
+          "p50_ms": 166.7776107788086,
+          "p95_ms": 174.2725372314453,
+          "max_ms": 174.2725372314453
+        }
+      },
+      "smart:filters": {
+        "switches": 8,
+        "missing": 0,
+        "span": {
+          "n": 8,
+          "p50_ms": 78.792,
+          "p95_ms": 87.927,
+          "max_ms": 87.927
+        },
+        "input_to_shown": {
+          "n": 8,
+          "p50_ms": 108.60085487365723,
+          "p95_ms": 124.27830696105957,
+          "max_ms": 124.27830696105957
+        }
+      },
+      "smart:needle": {
+        "switches": 8,
+        "missing": 0,
+        "span": {
+          "n": 8,
+          "p50_ms": 77.875,
+          "p95_ms": 99.902,
+          "max_ms": 99.902
+        },
+        "input_to_shown": {
+          "n": 8,
+          "p50_ms": 108.01935195922852,
+          "p95_ms": 131.2575340270996,
+          "max_ms": 131.2575340270996
+        }
+      }
+    }
+  }
+}

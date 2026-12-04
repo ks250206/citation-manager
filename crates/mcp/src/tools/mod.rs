@@ -1,4 +1,5 @@
-//! The 12 MCP tools of DESIGN §14.2, each a thin composition of #25 IPC commands.
+//! The 12 MCP tools of DESIGN §14.2 plus the two #96 smart collection read tools, each a
+//! thin composition of #25 IPC commands.
 //!
 //! Contract shared by every tool:
 //! - Arguments are validated against the tool's published `inputSchema` (count limits,
@@ -13,6 +14,7 @@
 mod errors;
 mod import;
 mod read;
+mod smart;
 pub mod source;
 mod write;
 
@@ -25,12 +27,15 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-/// Tool names exactly as DESIGN §14.2 lists them.
-pub const TOOL_NAMES: [&str; 12] = [
+/// Tool names: DESIGN §14.2's twelve, with the #96 smart collection read tools after the
+/// other read tools.
+pub const TOOL_NAMES: [&str; 14] = [
     "search_papers",
     "get_paper",
     "get_paper_fulltext",
     "get_paper_annotations",
+    "list_smart_collections",
+    "get_smart_collection",
     "add_paper_by_doi",
     "add_paper_from_url",
     "update_paper",
@@ -125,6 +130,26 @@ pub fn specs() -> Vec<ToolSpec> {
             idempotent: true,
             open_world: false,
             schema: read::annotations_schema,
+        },
+        ToolSpec {
+            name: "list_smart_collections",
+            title: "List smart collections",
+            description: smart::LIST_DESCRIPTION,
+            read_only: true,
+            destructive: None,
+            idempotent: true,
+            open_world: false,
+            schema: smart::list_schema,
+        },
+        ToolSpec {
+            name: "get_smart_collection",
+            title: "Get smart collection",
+            description: smart::GET_DESCRIPTION,
+            read_only: true,
+            destructive: None,
+            idempotent: true,
+            open_world: false,
+            schema: smart::get_schema,
         },
         ToolSpec {
             name: "add_paper_by_doi",
@@ -275,6 +300,8 @@ async fn dispatch(name: &str, ctx: &Ctx<'_>, args: &Args) -> Result<Value, ToolE
         "get_paper" => read::get_paper(ctx, args).await,
         "get_paper_fulltext" => read::get_paper_fulltext(ctx, args).await,
         "get_paper_annotations" => read::get_paper_annotations(ctx, args).await,
+        "list_smart_collections" => smart::list_smart_collections(ctx, args).await,
+        "get_smart_collection" => smart::get_smart_collection(ctx, args).await,
         "add_paper_by_doi" => import::add_paper_by_doi(ctx, args).await,
         "add_paper_from_url" => import::add_paper_from_url(ctx, args).await,
         "update_paper" => write::update_paper(ctx, args).await,
@@ -386,7 +413,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_twelve_design_tools_are_defined_with_closed_supported_schemas() {
+    fn the_design_and_smart_collection_tools_are_defined_with_closed_supported_schemas() {
         let specs = specs();
         let names: Vec<&str> = specs.iter().map(|s| s.name).collect();
         assert_eq!(names, TOOL_NAMES);
@@ -425,21 +452,25 @@ mod tests {
                 "search_papers",
                 "get_paper",
                 "get_paper_fulltext",
-                "get_paper_annotations"
+                "get_paper_annotations",
+                "list_smart_collections",
+                "get_smart_collection"
             ]
         );
-        assert_eq!(definitions().len(), 12);
+        assert_eq!(definitions().len(), 14);
     }
 
     #[test]
     fn every_tool_carries_truthful_mcp_annotations() {
         // (name, readOnlyHint, destructiveHint): writers that can overwrite or remove data
         // (update, move, and imports whose decision=merge overwrites fields) are destructive.
-        let expected: [(&str, bool, Option<bool>); 12] = [
+        let expected: [(&str, bool, Option<bool>); 14] = [
             ("search_papers", true, None),
             ("get_paper", true, None),
             ("get_paper_fulltext", true, None),
             ("get_paper_annotations", true, None),
+            ("list_smart_collections", true, None),
+            ("get_smart_collection", true, None),
             ("add_paper_by_doi", false, Some(true)),
             ("add_paper_from_url", false, Some(true)),
             ("update_paper", false, Some(true)),

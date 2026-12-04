@@ -159,20 +159,26 @@ impl Command {
                 LibraryRequest::Create(_) => O::PaperCreate,
                 LibraryRequest::Update(_) | LibraryRequest::Patch(..) => O::PaperUpdate,
             },
+            // #96 a smart collection's members are a full-text search over the sources its
+            // definition names (page text, annotations): reading them needs what the search
+            // needs, so a metadata-only token cannot probe content term by term.
+            Self::Query(q) if q.filter.smart_collection.is_some() => O::FulltextSearch,
             Self::Query(_) => O::LibraryQuery,
             Self::Organization(r) => match r {
                 OrganizationRequest::List => O::OrganizationList,
                 OrganizationRequest::ForPaper(_) => O::OrganizationForPaper,
-                OrganizationRequest::DeleteCollection(_) | OrganizationRequest::DeleteTag(_) => {
-                    O::OrganizationDelete
-                }
+                OrganizationRequest::DeleteCollection(_)
+                | OrganizationRequest::DeleteTag(_)
+                | OrganizationRequest::DeleteSmartCollection(_) => O::OrganizationDelete,
                 OrganizationRequest::CreateCollection(_)
                 | OrganizationRequest::UpdateCollection(..)
                 | OrganizationRequest::CollectionMember(..)
                 | OrganizationRequest::MoveCollectionMember(..)
                 | OrganizationRequest::CreateTag(_)
                 | OrganizationRequest::UpdateTag(..)
-                | OrganizationRequest::TagMember(..) => O::OrganizationWrite,
+                | OrganizationRequest::TagMember(..)
+                | OrganizationRequest::CreateSmartCollection(_)
+                | OrganizationRequest::UpdateSmartCollection(..) => O::OrganizationWrite,
             },
             Self::Lifecycle { deleted: true, .. } => O::PaperTrash,
             Self::Lifecycle { deleted: false, .. } => O::PaperRestore,
@@ -285,6 +291,37 @@ impl std::fmt::Display for WireError {
     }
 }
 impl std::error::Error for WireError {}
+#[cfg(test)]
+#[test]
+fn smart_collection_members_are_authorized_as_a_full_text_search() {
+    use crate::library_query::{LibraryFilter, LibraryQuery};
+    use cm_core::policy::{Capability, Operation};
+    let members = Command::Query(LibraryQuery {
+        filter: LibraryFilter {
+            smart_collection: Some(crate::domain::SmartCollectionId(uuid::Uuid::from_u128(7))),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    assert_eq!(members.operation(), Operation::FulltextSearch);
+    assert_eq!(
+        Command::Query(LibraryQuery::default()).operation(),
+        Operation::LibraryQuery
+    );
+    // Metadata (papers:read) and planting rights (papers:write) are not enough.
+    let metadata = [Capability::MetadataRead, Capability::LibraryWrite]
+        .into_iter()
+        .collect();
+    assert!(!members.operation().requirement().satisfied_by(&metadata));
+    let reader = [
+        Capability::MetadataRead,
+        Capability::ContentRead,
+        Capability::AnnotationsRead,
+    ]
+    .into_iter()
+    .collect();
+    assert!(members.operation().requirement().satisfied_by(&reader));
+}
 #[cfg(test)]
 #[test]
 fn wire_errors_display_for_users() {

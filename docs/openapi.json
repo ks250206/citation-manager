@@ -1783,6 +1783,139 @@
         ],
         "type": "object"
       },
+      "SmartCollection": {
+        "properties": {
+          "error": {
+            "description": "Present when the stored definition no longer evaluates (its members are then a 400)",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "$ref": "#/components/schemas/SmartQuery"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "sort_order": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "revision",
+          "query"
+        ],
+        "type": "object"
+      },
+      "SmartCollectionEnvelope": {
+        "properties": {
+          "smart_collection": {
+            "$ref": "#/components/schemas/SmartCollection"
+          }
+        },
+        "required": [
+          "smart_collection"
+        ],
+        "type": "object"
+      },
+      "SmartCollectionList": {
+        "properties": {
+          "smart_collections": {
+            "items": {
+              "$ref": "#/components/schemas/SmartCollection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "smart_collections"
+        ],
+        "type": "object"
+      },
+      "SmartFilter": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "collections": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "has_pdf": {
+            "type": "boolean"
+          },
+          "paper_type": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "year_from": {
+            "type": "integer"
+          },
+          "year_to": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "SmartQuery": {
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/SmartFilter"
+          },
+          "query": {
+            "description": "Canonical search DSL (docs/ADR/search-dsl.md); empty when only the filter applies",
+            "type": "string"
+          },
+          "sources": {
+            "properties": {
+              "annotations": {
+                "type": "boolean"
+              },
+              "bibliographic": {
+                "type": "boolean"
+              },
+              "pages": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "bibliographic",
+              "annotations",
+              "pages"
+            ],
+            "type": "object"
+          },
+          "version": {
+            "description": "Definition version (1); another version is reported in `error`",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "query",
+          "sources",
+          "filter"
+        ],
+        "type": "object"
+      },
       "Tag": {
         "properties": {
           "color": {
@@ -5358,6 +5491,335 @@
           }
         ],
         "summary": "Full-text search over bibliographic records, annotations and PDF pages",
+        "x-daemon-operations": [
+          "FulltextSearch"
+        ],
+        "x-required-scopes": [
+          "papers:read",
+          "files:read",
+          "annotations:read"
+        ]
+      }
+    },
+    "/smart-collections": {
+      "get": {
+        "operationId": "listSmartCollections",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartCollectionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input, JSON, query or Host header (code says which)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, unknown, revoked or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Scope missing, browser origin refused, elevation or export folder required"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Busy or unavailable (Retry-After)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request time limit reached"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "papers:read"
+            ]
+          }
+        ],
+        "summary": "All smart collections (saved searches) with their definitions",
+        "x-daemon-operations": [
+          "OrganizationList"
+        ],
+        "x-required-scopes": [
+          "papers:read"
+        ]
+      }
+    },
+    "/smart-collections/{id}": {
+      "get": {
+        "operationId": "getSmartCollection",
+        "parameters": [
+          {
+            "description": "Resource UUID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartCollectionEnvelope"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input, JSON, query or Host header (code says which)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, unknown, revoked or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Scope missing, browser origin refused, elevation or export folder required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Busy or unavailable (Retry-After)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request time limit reached"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "papers:read"
+            ]
+          }
+        ],
+        "summary": "One smart collection: name, revision and versioned definition",
+        "x-daemon-operations": [
+          "OrganizationList"
+        ],
+        "x-required-scopes": [
+          "papers:read"
+        ]
+      }
+    },
+    "/smart-collections/{id}/papers": {
+      "get": {
+        "operationId": "listSmartCollectionPapers",
+        "parameters": [
+          {
+            "description": "Page size: papers 1..=500 (default 50); search 1..=100 (default 20)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque next_cursor from the previous page (repeat the same filters)",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort field (default id)",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "id",
+                "title",
+                "year",
+                "created_at",
+                "updated_at"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sort direction (default asc)",
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input, JSON, query or Host header (code says which)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, unknown, revoked or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Scope missing, browser origin refused, elevation or export folder required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Busy or unavailable (Retry-After)"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request time limit reached"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "papers:read",
+              "files:read",
+              "annotations:read"
+            ]
+          }
+        ],
+        "summary": "Current members of a smart collection (evaluated per page; 400 when the definition no longer evaluates)",
         "x-daemon-operations": [
           "FulltextSearch"
         ],

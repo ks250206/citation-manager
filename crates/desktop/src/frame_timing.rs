@@ -21,6 +21,10 @@
 //! - `tab_switch` (#94): the active object tab changed → the end of the first frame drawn
 //!   after it (the new tab's content laid out and painted; a PDF tab's page images arrive later
 //!   and are its `pdf_first_page`).
+//! - `list_first_page` (#96): a new paper list was requested (a tab switch to a collection or a
+//!   smart collection, a sort change) → the end of the first frame drawn after its first page
+//!   arrived (or its query failed). For a smart collection this includes evaluating its saved
+//!   search in papersd: the collection-switch latency the issue budgets (p95 < 100 ms).
 //!
 //! Every timestamp is microseconds since a monotonic origin whose Unix time is recorded, so an
 //! external driver can line the frames up with the input it sent.
@@ -50,6 +54,8 @@ pub enum Span {
     PageTurn,
     /// #94 (M6-11) a tab switch, to the first frame of the new tab.
     TabSwitch,
+    /// #96 (M6-13) a new list's first page, from its request to the frame that shows it.
+    ListFirstPage,
 }
 
 impl Span {
@@ -60,6 +66,7 @@ impl Span {
             Span::PdfFirstPage => "pdf_first_page",
             Span::PageTurn => "page_turn",
             Span::TabSwitch => "tab_switch",
+            Span::ListFirstPage => "list_first_page",
         }
     }
 }
@@ -295,6 +302,16 @@ impl Recorder {
         }
     }
 
+    /// #96 the open `kind` span's condition holds now (a list's first page arrived): the next
+    /// frame drawn completes it.
+    pub fn satisfy(&mut self, kind: Span) {
+        for target in &mut self.targets {
+            if target.record.kind == kind {
+                target.satisfied = true;
+            }
+        }
+    }
+
     pub fn drain(&mut self, now: Instant) -> Delta {
         if self.frame_open.is_none() {
             self.close_idle_motions(now);
@@ -482,6 +499,12 @@ pub fn begin(kind: Span, page: Option<u32>) {
     with(|r| r.begin(kind, page, Instant::now()));
 }
 
+/// #96 see [`Recorder::satisfy`].
+#[inline]
+pub fn satisfy(kind: Span) {
+    with(|r| r.satisfy(kind));
+}
+
 #[inline]
 pub fn pdf_painted(visible: Range<u32>, painted: &[u32]) {
     with(|r| r.pdf_painted(visible, painted));
@@ -530,6 +553,35 @@ mod tests {
         frame_start();
         frame_end();
         assert!(!enabled());
+    }
+
+    #[test]
+    fn a_list_first_page_ends_with_the_frame_after_the_page_arrived() {
+        let o = Instant::now();
+        let mut r = Recorder::new(o, 0);
+        r.begin(Span::ListFirstPage, None, at(o, 0));
+        // Frames drawn while the page is still on its way do not end it.
+        r.frame_start(at(o, 2));
+        r.frame_end(at(o, 4));
+        r.satisfy(Span::PageTurn);
+        r.frame_start(at(o, 10));
+        r.frame_end(at(o, 12));
+        assert_eq!(r.drain(at(o, 13)).spans, vec![]);
+        r.satisfy(Span::ListFirstPage);
+        r.frame_start(at(o, 30));
+        r.frame_end(at(o, 35));
+        let d = r.drain(at(o, 40));
+        assert_eq!(d.spans.len(), 1);
+        let s = &d.spans[0];
+        assert_eq!((s.kind, s.completed), (Span::ListFirstPage, true));
+        assert_eq!((s.start_us, s.end_us), (0, Some(35_000)));
+        assert_eq!(Span::ListFirstPage.name(), "list_first_page");
+        // A newer list replaces one still loading (not completed).
+        r.begin(Span::ListFirstPage, None, at(o, 50));
+        r.begin(Span::ListFirstPage, None, at(o, 60));
+        let d = r.drain(at(o, 61));
+        assert_eq!(d.spans.len(), 1);
+        assert!(!d.spans[0].completed);
     }
 
     #[test]

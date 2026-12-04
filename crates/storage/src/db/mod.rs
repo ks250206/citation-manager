@@ -1,4 +1,5 @@
 pub mod paths;
+use crate::fts::{Deadline, interruptible};
 use crate::{
     StorageError,
     migrations::{self, MigrationBackup},
@@ -8,12 +9,25 @@ use crate::{
 };
 use paths::LibraryDirectory;
 use rusqlite::{Connection, OpenFlags};
+use std::sync::Arc;
 
 /// Owns one worker-side connection. Never opens the default user library implicitly.
 pub struct LibraryDb {
     pub(crate) connection: Connection,
+    /// #96 the connection's interrupt deadline (progress handler), set only while a smart
+    /// collection's members are evaluated, so a broad saved query ends with the timeout error
+    /// instead of holding the worker. Unset, it never interrupts anything.
+    pub(crate) deadline: Arc<Deadline>,
 }
 impl LibraryDb {
+    /// Wraps a configured, migrated connection and installs its interrupt handler.
+    pub(crate) fn wrap(mut connection: Connection) -> Result<Self, StorageError> {
+        let deadline = interruptible(&mut connection)?;
+        Ok(Self {
+            connection,
+            deadline,
+        })
+    }
     pub fn open(directory: &LibraryDirectory) -> Result<Self, StorageError> {
         Self::open_inner(directory, None)
     }
@@ -40,7 +54,7 @@ impl LibraryDb {
         directory.check()?;
         crate::backup::ensure_initial(&connection, directory)?;
         directory.check()?;
-        Ok(Self { connection })
+        Self::wrap(connection)
     }
     /// SQLite in-memory databases use journal_mode=memory; WAL is disk-only.
     /// Foreign keys and identical schema/repositories remain enabled.
@@ -48,7 +62,7 @@ impl LibraryDb {
         let mut connection = Connection::open_in_memory()?;
         configure(&connection, false)?;
         migrations::run(&mut connection, None)?;
-        Ok(Self { connection })
+        Self::wrap(connection)
     }
     pub fn papers(&mut self) -> SqlitePapers<'_> {
         SqlitePapers {
@@ -75,9 +89,16 @@ impl LibraryDb {
             connection: &mut self.connection,
         }
     }
+    /// #96 smart collection definitions (members: `library_query` with `smart_collection`).
+    pub fn smart_collections(&mut self) -> crate::repositories::SqliteSmartCollections<'_> {
+        crate::repositories::SqliteSmartCollections {
+            connection: &mut self.connection,
+        }
+    }
     pub fn library_query(&self) -> SqliteLibraryQuery<'_> {
         SqliteLibraryQuery {
             connection: &self.connection,
+            deadline: &self.deadline,
         }
     }
     pub fn journal_mode(&self) -> Result<String, StorageError> {

@@ -19,13 +19,17 @@ use cm_protocol::{
     exchange::{ExportRequest, ExportSelection, Format, ImportRequestUi},
     import::{ImportDestination, ImportRequest, PaperDraft},
     ipc::{
-        Command, Credential, Denial, GrantCommand, GrantReply, HandshakeRejection, Operation,
-        PdfCommand, Reply, WireError,
+        Capability, Command, Credential, Denial, GrantCommand, GrantReply, HandshakeRejection,
+        Operation, PdfCommand, Reply, WireError,
     },
     jobs::{JobCommand, JobReply, JobState, JobSubmit, kinds},
     library::{LibraryReply, LibraryRequest, NewPaper},
     library_query::LibraryQuery,
-    organization::{CollectionInput, OrganizationRequest, TagInput},
+    organization::{
+        CollectionInput, OrganizationRequest, SmartCollectionInput, SmartFilter, SmartQuery,
+        TagInput,
+    },
+    search::SourceSet,
 };
 use serde_json::{Value, json};
 use std::{
@@ -476,6 +480,103 @@ fn denied(result: Result<Result<Reply, WireError>, ClientError>) -> Operation {
     }
 }
 
+/// Issues a grant holding exactly `capabilities` (what a scoped token holds).
+fn issue(fx: &Fixture, label: &str, capabilities: &[Capability]) -> Credential {
+    match ok(fx.owner().call(Command::Grants(GrantCommand::Issue {
+        label: label.into(),
+        capabilities: capabilities.iter().copied().collect(),
+        expires_at_ms: None,
+    }))) {
+        Reply::Grants(GrantReply::Issued { credential, .. }) => credential,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// #96 security: a smart collection's members are a full-text search over page text and
+/// annotations, so reading them needs what `search_fulltext` needs. A grant with the
+/// `papers:read` + `papers:write` capabilities (metadata, plus planting definitions) can list
+/// the definitions but is refused the members with the full-text search's own refusal, so it
+/// cannot probe content term by term. papers-mcp narrows every session to its `LibraryRead`
+/// ceiling, so such a grant reaches papersd only as a direct IPC client: the daemon decides.
+#[test]
+fn smart_collection_members_need_the_full_text_read_scopes() {
+    let fx = Fixture::new();
+    let seeded = seed(&fx);
+    let smart_id = match ok(fx.owner().call(Command::Organization(
+        OrganizationRequest::CreateSmartCollection(SmartCollectionInput::new(
+            "Interfaces",
+            SmartQuery::new("interfacial", SourceSet::default(), SmartFilter::default()).unwrap(),
+        )),
+    ))) {
+        Reply::Organization(o) => o.smart_collections[0].id,
+        other => panic!("{other:?}"),
+    };
+    let members = || {
+        Command::Query(LibraryQuery {
+            filter: cm_protocol::library_query::LibraryFilter {
+                smart_collection: Some(smart_id),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+    };
+
+    let metadata = issue(
+        &fx,
+        "mcp metadata and write",
+        &[Capability::MetadataRead, Capability::LibraryWrite],
+    );
+    let mut direct = fx.direct(metadata).unwrap();
+    match ok(direct.call(Command::Organization(OrganizationRequest::List))) {
+        Reply::Organization(o) => assert_eq!(o.smart_collections[0].query.query, "interfacial"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(denied(direct.call(members())), Operation::FulltextSearch);
+    let search = Command::Search(Box::new(cm_protocol::search::SearchRequest::new(
+        "interfacial",
+    )));
+    assert_eq!(
+        denied(direct.call(search)),
+        Operation::FulltextSearch,
+        "the same refusal as the full-text search"
+    );
+    // A plain library query stays metadata.
+    assert!(matches!(
+        ok(direct.call(Command::Query(LibraryQuery::default()))),
+        Reply::Page(_)
+    ));
+
+    let reader = issue(
+        &fx,
+        "mcp full read",
+        &[
+            Capability::MetadataRead,
+            Capability::ContentRead,
+            Capability::AnnotationsRead,
+        ],
+    );
+    let mut direct = fx.direct(reader).unwrap();
+    match ok(direct.call(members())) {
+        Reply::Page(page) => assert_eq!(page.papers[0].id, seeded.paper.id),
+        other => panic!("{other:?}"),
+    }
+
+    // The tool itself, with papers-mcp's default read grant (LibraryRead holds all three).
+    fx.grant(&[]);
+    let mut mcp = Mcp::spawn(&fx, &[]);
+    mcp.initialize();
+    let got = mcp.ok(
+        "get_smart_collection",
+        json!({"smart_collection_id": smart_id.0.to_string()}),
+    );
+    assert_eq!(
+        got["members"][0]["source"]["paper_id"],
+        seeded.paper.id.0.to_string().as_str()
+    );
+    let (status, stderr) = mcp.finish();
+    assert!(status.success(), "{stderr}");
+}
+
 #[test]
 fn read_tools_over_stdio_with_a_lazily_started_daemon() {
     let fx = Fixture::new();
@@ -511,7 +612,7 @@ fn read_tools_over_stdio_with_a_lazily_started_daemon() {
     for tool in tools.as_array().unwrap() {
         assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false, "{tool}");
-        let read_only = names[..4].contains(&tool["name"].as_str().unwrap());
+        let read_only = names[..6].contains(&tool["name"].as_str().unwrap());
         assert_eq!(tool["annotations"]["readOnlyHint"], read_only, "{tool}");
     }
 
@@ -616,6 +717,38 @@ fn read_tools_over_stdio_with_a_lazily_started_daemon() {
     assert_eq!(note["source"]["page_index"], 0);
     assert_eq!(note["source"]["page_label"], "1");
     assert_eq!(note["source"]["authors"], json!(["Doe, Jane"]));
+
+    // #96 smart collections: created by the owner (desktop IPC), read over MCP.
+    let mut owner = fx.owner();
+    let smart = match ok(owner.call(Command::Organization(
+        OrganizationRequest::CreateSmartCollection(SmartCollectionInput::new(
+            "Interfaces",
+            SmartQuery::new("interfacial", SourceSet::default(), SmartFilter::default()).unwrap(),
+        )),
+    ))) {
+        Reply::Organization(o) => o.smart_collections[0].id.0.to_string(),
+        other => panic!("{other:?}"),
+    };
+    let listed = mcp.ok("list_smart_collections", json!({}));
+    assert_eq!(listed["returned"], 1);
+    let item = &listed["smart_collections"][0];
+    assert_eq!(item["smart_collection_id"], smart.as_str());
+    assert_eq!(item["name"], "Interfaces");
+    assert_eq!(item["query"], "interfacial");
+    assert_eq!(item["revision"], 1);
+    assert_eq!(item["error"], Value::Null);
+    let got = mcp.ok(
+        "get_smart_collection",
+        json!({"smart_collection_id": smart, "limit": 5}),
+    );
+    assert_eq!(got["returned"], 1);
+    assert_eq!(got["members"][0]["source"]["paper_id"], paper.as_str());
+    assert_eq!(got["next_cursor"], Value::Null);
+    let missing = mcp.err(
+        "get_smart_collection",
+        json!({"smart_collection_id": "019a0000-0000-7000-8000-0000000000ff"}),
+    );
+    assert_eq!(missing["kind"], "not_found", "{missing}");
 
     let (status, stderr) = mcp.finish();
     assert!(status.success(), "{stderr}");

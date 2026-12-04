@@ -52,6 +52,9 @@ _papers() {
             papers,show)
                 cmd="papers__subcmd__show"
                 ;;
+            papers,smart)
+                cmd="papers__subcmd__smart"
+                ;;
             papers__subcmd__add,doi)
                 cmd="papers__subcmd__add__subcmd__doi"
                 ;;
@@ -106,6 +109,9 @@ _papers() {
             papers__subcmd__help,show)
                 cmd="papers__subcmd__help__subcmd__show"
                 ;;
+            papers__subcmd__help,smart)
+                cmd="papers__subcmd__help__subcmd__smart"
+                ;;
             papers__subcmd__help__subcmd__add,doi)
                 cmd="papers__subcmd__help__subcmd__add__subcmd__doi"
                 ;;
@@ -120,6 +126,12 @@ _papers() {
                 ;;
             papers__subcmd__help__subcmd__server,stop)
                 cmd="papers__subcmd__help__subcmd__server__subcmd__stop"
+                ;;
+            papers__subcmd__help__subcmd__smart,list)
+                cmd="papers__subcmd__help__subcmd__smart__subcmd__list"
+                ;;
+            papers__subcmd__help__subcmd__smart,show)
+                cmd="papers__subcmd__help__subcmd__smart__subcmd__show"
                 ;;
             papers__subcmd__server,help)
                 cmd="papers__subcmd__server__subcmd__help"
@@ -145,6 +157,24 @@ _papers() {
             papers__subcmd__server__subcmd__help,stop)
                 cmd="papers__subcmd__server__subcmd__help__subcmd__stop"
                 ;;
+            papers__subcmd__smart,help)
+                cmd="papers__subcmd__smart__subcmd__help"
+                ;;
+            papers__subcmd__smart,list)
+                cmd="papers__subcmd__smart__subcmd__list"
+                ;;
+            papers__subcmd__smart,show)
+                cmd="papers__subcmd__smart__subcmd__show"
+                ;;
+            papers__subcmd__smart__subcmd__help,help)
+                cmd="papers__subcmd__smart__subcmd__help__subcmd__help"
+                ;;
+            papers__subcmd__smart__subcmd__help,list)
+                cmd="papers__subcmd__smart__subcmd__help__subcmd__list"
+                ;;
+            papers__subcmd__smart__subcmd__help,show)
+                cmd="papers__subcmd__smart__subcmd__help__subcmd__show"
+                ;;
             *)
                 ;;
         esac
@@ -152,7 +182,7 @@ _papers() {
 
     case "${cmd}" in
         papers)
-            opts="-h -V --library --runtime-dir --json --text --read-only --credential-file --no-start --daemon-idle-timeout-ms --help --version add import search list show fulltext annotations export server mcp completions help"
+            opts="-h -V --library --runtime-dir --json --text --read-only --credential-file --no-start --daemon-idle-timeout-ms --help --version add import search list show smart fulltext annotations export server mcp completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -552,7 +582,7 @@ _papers() {
             return 0
             ;;
         papers__subcmd__help)
-            opts="add import search list show fulltext annotations export server mcp completions help"
+            opts="add import search list show smart fulltext annotations export server mcp completions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -792,6 +822,48 @@ _papers() {
         papers__subcmd__help__subcmd__show)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__help__subcmd__smart)
+            opts="list show"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__help__subcmd__smart__subcmd__list)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__help__subcmd__smart__subcmd__show)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
@@ -1204,6 +1276,164 @@ _papers() {
                 return 0
             fi
             case "${prev}" in
+                --library)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --runtime-dir)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --credential-file)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --daemon-idle-timeout-ms)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart)
+            opts="-h -V --library --runtime-dir --json --text --read-only --credential-file --no-start --daemon-idle-timeout-ms --help --version list show help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --library)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --runtime-dir)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --credential-file)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --daemon-idle-timeout-ms)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__help)
+            opts="list show help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__help__subcmd__help)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__help__subcmd__list)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__help__subcmd__show)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__list)
+            opts="-h -V --library --runtime-dir --json --text --read-only --credential-file --no-start --daemon-idle-timeout-ms --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --library)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --runtime-dir)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --credential-file)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --daemon-idle-timeout-ms)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        papers__subcmd__smart__subcmd__show)
+            opts="-h -V --sort --desc --limit --cursor --library --runtime-dir --json --text --read-only --credential-file --no-start --daemon-idle-timeout-ms --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --sort)
+                    COMPREPLY=($(compgen -W "id title year created updated" -- "${cur}"))
+                    return 0
+                    ;;
+                --limit)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --cursor)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
                 --library)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0

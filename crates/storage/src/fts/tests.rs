@@ -1276,3 +1276,68 @@ fn an_interrupted_scan_chunk_keeps_its_examined_rows() {
     assert_eq!((examined, matched), (rows, rows));
     assert!(requests > 1);
 }
+
+/// #96 the unranked membership port returns exactly the papers of every row `fts` matches
+/// (no cap, no duplicates), for both tokenizers, sources and the filter.
+#[test]
+fn unranked_fts_papers_are_the_papers_of_every_fts_row() {
+    let mut db = LibraryDb::in_memory().unwrap();
+    let a = paper(&mut db, "Lithium metal anodes", 2020, "lithium lithium");
+    let b = paper(&mut db, "Interfaces in batteries", 2025, "No match here");
+    let c = paper(&mut db, "Sodium anodes", 2018, "lithium-free");
+    let att = attachment(&db, b, 7);
+    page(&db, att, 0, "1", "lithium plating at the interface");
+    page(&db, att, 1, "2", "more lithium");
+    let all = [
+        DocumentSource::Paper,
+        DocumentSource::Annotation,
+        DocumentSource::Page,
+    ];
+    let index = db.search_index();
+    for (text, sources, filter) in [
+        ("lithium", &all[..], ResolvedFilter::default()),
+        ("anodes", &all[..], ResolvedFilter::default()),
+        ("lithium", &all[..1], ResolvedFilter::default()),
+        (
+            "lithium",
+            &all[..],
+            ResolvedFilter {
+                years: vec![(2019, 2030)],
+                ..Default::default()
+            },
+        ),
+    ] {
+        for tokenizer in [Tokenizer::Words, Tokenizer::Trigram] {
+            let mut ranked: Vec<PaperId> = index
+                .fts(
+                    tokenizer,
+                    text,
+                    &filter,
+                    sources,
+                    &Weights::default(),
+                    u32::MAX,
+                )
+                .unwrap()
+                .into_iter()
+                .map(|c| c.paper_id)
+                .collect();
+            ranked.sort_by_key(|p| p.0);
+            ranked.dedup();
+            let mut unranked = index.fts_papers(tokenizer, text, &filter, sources).unwrap();
+            unranked.sort_by_key(|p| p.0);
+            assert_eq!(unranked, ranked, "{text} {tokenizer:?} {sources:?}");
+        }
+    }
+    let mut lithium = index
+        .fts_papers(
+            Tokenizer::Trigram,
+            "lithium",
+            &ResolvedFilter::default(),
+            &all,
+        )
+        .unwrap();
+    lithium.sort_by_key(|p| p.0);
+    let mut expected = vec![a, b, c];
+    expected.sort_by_key(|p| p.0);
+    assert_eq!(lithium, expected, "page hits count for their paper, once");
+}

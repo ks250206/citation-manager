@@ -97,6 +97,8 @@ go to stderr (`PAPERS_MCP_LOG`), never secrets or library text.
 | get_paper | Library Get, Pdf List, Fulltext Status, Organization ForPaper | read |
 | get_paper_fulltext | Library Get, Fulltext Status/Pages | read |
 | get_paper_annotations | Library Get, Annotations ForPaper | read |
+| list_smart_collections | Organization List | read |
+| get_smart_collection | Organization List, Query (`LibraryFilter::smart_collection`, authorized as FulltextSearch) | read (the search scopes) |
 | add_paper_by_doi | Resolve, Import Preview/Commit | write (NetworkLookup + LibraryWrite) |
 | add_paper_from_url | (Resolve if a DOI is given/in the URL), Import Preview/Commit | write |
 | update_paper | Library Get/Update | write |
@@ -108,7 +110,7 @@ go to stderr (`PAPERS_MCP_LOG`), never secrets or library text.
 
 Common contract:
 
-- MCP annotations: the four read tools are `readOnlyHint: true`. Writers are
+- MCP annotations: the read tools (four, plus #96's two smart collection tools) are `readOnlyHint: true`. Writers are
   `readOnlyHint: false` with a truthful `destructiveHint`: `true` for update_paper,
   move_paper_to_collection (mode=move removes memberships) and the two add_paper tools
   (decision=merge overwrites fields); `false` for create_collection, add_tag_to_paper,
@@ -150,6 +152,21 @@ Common contract:
   the alternatives an MCP grant can carry and the cheapest grant flags; the structured
   `required_capabilities` carries `all_of`, `any_of` and the complete `alternatives`; `Revoked`/`Expired` say a new grant is needed. Delete/trash and bulk
   operations have no tool and LibraryDelete is never requested (elevation is out of scope).
+
+#96 added two read tools for smart collections (saved searches). Their members are evaluated by
+papersd on every page, through the same search compilation as the desktop Search tab.
+
+- `list_smart_collections` returns each definition: `smart_collection_id`, `name`, `revision`,
+  `version`, the canonical DSL `query`, `sources`, `filter` (by ID) and `error`.
+- `get_smart_collection` returns the definition and one page of members, each with a `source`
+  block. `limit` is 1–50 (default 20) and `cursor` is `next_cursor`. The members are a
+  full-text search over page text and annotations, so papersd authorizes them as
+  `FulltextSearch` (`papers:read + files:read + annotations:read`, as `search_fulltext`); a
+  metadata-only grant is refused (`permission_denied`) but can still list the definitions.
+- A definition that no longer evaluates is an `invalid_input` tool error carrying the reason;
+  the tool never returns the whole library.
+- Names are untrusted user content (`"untrusted": true`).
+- No tool creates, edits or deletes a smart collection: that happens in the desktop only.
 
 ## Lifecycle, cancellation, restart
 

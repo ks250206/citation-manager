@@ -32,6 +32,9 @@ mod pdf_viewer_ui;
 mod search_ui;
 mod settings_ui;
 mod shell_ui;
+/// #96 (M6-13) smart collections: tree rows, the smart tab, Save / Edit Query / Rename /
+/// Delete, drop refusal and the reconcile after an organization reply.
+mod smart_ui;
 mod split_ui;
 pub(crate) mod text_input;
 mod unified_search_ui;
@@ -320,6 +323,8 @@ struct LibraryView {
     pdf_destination: Option<ImportDestination>,
     /// #108 the Inspector's sections, inline edit and jump.
     inspector: inspector_ui::InspectorState,
+    /// #96 the smart collection dialogs, Edit Query and the last member query failure.
+    smart: smart_ui::SmartState,
 }
 /// #88 What a toast's Undo runs: only requests the daemon already offers.
 #[derive(Debug, Clone, PartialEq)]
@@ -457,7 +462,9 @@ impl LibraryView {
             add: add_ui::AddState::new(cx),
             pdf_destination: None,
             inspector: inspector_ui::InspectorState::new(cx),
+            smart: smart_ui::SmartState::new(cx),
         };
+        view.subscribe_smart_inputs(cx);
         view.subscribe_viewer_inputs(window, cx);
         // The resolver belongs to the table focus owner: a prefix never survives focus loss.
         cx.on_blur(&view.table_focus, window, |this, _, _| {
@@ -606,6 +613,7 @@ impl LibraryView {
                         view.save_drafts_if_due();
                         view.list_tick(cx);
                         view.add_tick(cx);
+                        view.smart_tick(cx);
                         view.release_page_memory(cx);
                     })
                     .is_err()
@@ -742,6 +750,10 @@ impl LibraryView {
             Event::Query(result) => match result {
                 Ok(page) => {
                     self.library.complete(self.library.generation, page);
+                    self.smart_query_loaded();
+                    if !self.library.loading() {
+                        crate::frame_timing::satisfy(crate::frame_timing::Span::ListFirstPage);
+                    }
                     self.remember_names();
                     self.sync_list_editor(cx);
                     // #93 a refresh's next page, or the pages a saved position needs.
@@ -762,6 +774,19 @@ impl LibraryView {
                 Err(e) => {
                     self.library.fail(self.library.generation);
                     self.lists.restore = None;
+                    crate::frame_timing::satisfy(crate::frame_timing::Span::ListFirstPage);
+                    // #96 a smart collection whose members cannot be listed shows why and no
+                    // rows (never every paper, never an older definition's rows).
+                    if let Some(reason) = self.smart_query_failed(&e) {
+                        self.status(
+                            format!("This smart collection cannot list its papers: {reason}"),
+                            true,
+                            cx,
+                        );
+                        self.lock_fields(cx);
+                        cx.notify();
+                        return;
+                    }
                     self.status(
                         format!("Library query failed: {e}. Retry the page or Reload"),
                         true,
@@ -853,15 +878,21 @@ impl LibraryView {
                     )
                 }
             },
-            Event::Organization(result) => match result {
-                Ok(org) => {
-                    self.organization = org;
-                    self.shell_organization(cx);
-                    self.reload(cx);
-                    self.load_membership();
+            Event::Organization(result) => {
+                // #96 a smart collection write closes its dialog only with its own reply.
+                self.smart_reply(message.ticket, &result, cx);
+                match result {
+                    Ok(org) => {
+                        let before = std::mem::replace(&mut self.organization, org);
+                        self.shell_organization(cx);
+                        // #96 one routine for every change of what a smart tab shows.
+                        self.smart_reconcile(&before.smart_collections, cx);
+                        self.reload(cx);
+                        self.load_membership();
+                    }
+                    Err(e) => self.status(format!("Organization failed: {e}"), true, cx),
                 }
-                Err(e) => self.status(format!("Organization failed: {e}"), true, cx),
-            },
+            }
             Event::Membership(result) => match result {
                 Ok(org) => {
                     self.membership = org;
@@ -985,6 +1016,8 @@ impl LibraryView {
             self.lists.visible = 0..0;
             self.lists.restore = None;
             self.scroll_to_top_row(0);
+            // #96 timed to the frame that shows its first page (`list_first_page`).
+            crate::frame_timing::begin(crate::frame_timing::Span::ListFirstPage, None);
             self.library.reload()
         };
         self.call(Lane::Query, Event::Query, |c, done| c.query(query, done));
@@ -1802,6 +1835,7 @@ impl Render for LibraryView {
         let draft_dialog = self.draft_dialog_overlay(cx);
         self.add_sync_input(cx);
         let add_dialog = self.add_dialog_overlay(cx);
+        let smart_dialog = self.smart_dialog_overlay(cx);
         div()
             .size_full()
             .relative()
@@ -1821,6 +1855,7 @@ impl Render for LibraryView {
             .when(self.palette_open, |el| el.child(self.palette_overlay(cx)))
             .children(draft_dialog)
             .children(add_dialog)
+            .children(smart_dialog)
             .children(menu)
             .when(timing, |el| el.child(frame_probe::end_marker()))
     }

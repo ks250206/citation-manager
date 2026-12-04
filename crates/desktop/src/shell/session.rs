@@ -46,7 +46,7 @@ impl Recents {
     /// Whether opening `object` is recorded.
     pub fn records(object: &ObjectRef) -> bool {
         match object {
-            ObjectRef::List(scope) => matches!(scope, Scope::Collection(_)),
+            ObjectRef::List(scope) => matches!(scope, Scope::Collection(_) | Scope::Smart(_)),
             ObjectRef::Search(_) | ObjectRef::Settings => false,
             _ => true,
         }
@@ -93,7 +93,10 @@ impl Favorites {
     pub fn allowed(object: &ObjectRef) -> bool {
         matches!(
             object,
-            ObjectRef::Paper(_) | ObjectRef::List(Scope::Collection(_))
+            ObjectRef::Paper(_)
+                | ObjectRef::List(Scope::Collection(_))
+                // #96 a smart collection is starred by ID, like a collection.
+                | ObjectRef::List(Scope::Smart(_))
         )
     }
     pub fn entries(&self) -> &[ObjectRef] {

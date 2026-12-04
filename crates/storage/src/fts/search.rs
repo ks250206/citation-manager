@@ -129,13 +129,11 @@ pub(crate) fn filter(b: &mut Sql, f: &ResolvedFilter) {
         ));
     }
     if !f.papers.is_empty() {
-        let list = f
-            .papers
-            .iter()
-            .map(|p| b.bind(p.0.to_string()))
-            .collect::<Vec<_>>()
-            .join(",");
-        b.and(&format!("p.id IN ({list})"));
+        // One JSON array parameter: a smart collection's chip scope can hold every paper of
+        // the library, more than SQLite's parameter limit.
+        let ids: Vec<String> = f.papers.iter().map(|p| p.0.to_string()).collect();
+        let v = b.bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()));
+        b.and(&format!("p.id IN (SELECT value FROM json_each({v}))"));
     }
 }
 
@@ -175,6 +173,28 @@ pub(crate) fn phrase(text: &str) -> String {
 }
 
 impl SqliteSearch<'_> {
+    /// The FTS table of `tokenizer` for the active normalization, and its ranked fields.
+    fn fts_table(
+        &self,
+        tokenizer: Tokenizer,
+    ) -> Result<(&'static str, Vec<SearchField>), ServiceError> {
+        let normalized = self.active_normalization()? == normalize::VERSION;
+        Ok(match tokenizer {
+            Tokenizer::Words if normalized => ("search_fts_words_v1", SearchField::ALL.to_vec()),
+            Tokenizer::Words => ("search_fts_words", SearchField::ALL.to_vec()),
+            Tokenizer::Trigram => (
+                if normalized {
+                    "search_fts_trigram_v1"
+                } else {
+                    "search_fts_trigram"
+                },
+                SearchField::ALL
+                    .into_iter()
+                    .filter(|f| *f != SearchField::Identifiers)
+                    .collect(),
+            ),
+        })
+    }
     fn candidates(&self, b: &Sql) -> Result<Vec<Candidate>, ServiceError> {
         self.connection
             .prepare(&b.sql)
@@ -237,22 +257,7 @@ impl SearchIndex for SqliteSearch<'_> {
         if source_set.is_empty() {
             return Ok(Vec::new());
         }
-        let normalized = self.active_normalization()? == normalize::VERSION;
-        let (table, fields): (&str, Vec<SearchField>) = match tokenizer {
-            Tokenizer::Words if normalized => ("search_fts_words_v1", SearchField::ALL.to_vec()),
-            Tokenizer::Words => ("search_fts_words", SearchField::ALL.to_vec()),
-            Tokenizer::Trigram => (
-                if normalized {
-                    "search_fts_trigram_v1"
-                } else {
-                    "search_fts_trigram"
-                },
-                SearchField::ALL
-                    .into_iter()
-                    .filter(|f| *f != SearchField::Identifiers)
-                    .collect(),
-            ),
-        };
+        let (table, fields) = self.fts_table(tokenizer)?;
         let mut b = Sql::default();
         let w = fields
             .iter()
@@ -272,6 +277,38 @@ impl SearchIndex for SqliteSearch<'_> {
         b.sql
             .push_str(&format!(" ORDER BY score DESC, d.id LIMIT {limit}"));
         self.candidates(&b)
+    }
+    fn fts_papers(
+        &self,
+        tokenizer: Tokenizer,
+        text: &str,
+        f: &ResolvedFilter,
+        source_set: &[DocumentSource],
+    ) -> Result<Vec<PaperId>, ServiceError> {
+        if source_set.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (table, _) = self.fts_table(tokenizer)?;
+        let mut b = Sql::default();
+        let m = b.bind(phrase(text));
+        // The rows of `fts` without the bm25 score, its sort and the per-document columns.
+        b.sql = format!(
+            "SELECT DISTINCT d.paper_id
+             FROM {table} JOIN search_documents d ON d.id={table}.rowid
+             JOIN papers p ON p.id=d.paper_id
+             WHERE {table} MATCH {m}"
+        );
+        sources(&mut b, source_set);
+        filter(&mut b, f);
+        self.connection
+            .prepare(&b.sql)
+            .map_err(|e| self.err(e))?
+            .query_map(params_from_iter(b.values.iter()), |row| {
+                Ok(PaperId(uuid(row, 0)?))
+            })
+            .map_err(|e| self.err(e))?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(|e| self.err(e))
     }
     fn filtered(&self, f: &ResolvedFilter, max: u32) -> Result<Vec<Candidate>, ServiceError> {
         let mut b = Sql {

@@ -109,6 +109,23 @@ Limits: `search --limit` 1–100 (default 20), `list --limit` 1–500 (default 5
 `import --batch` 1–100. Pages are reported as 0-based `page_index` plus 1-based `page_number`
 and `paper://<paper>/attachment/<attachment>?page=N` URIs.
 
+## Smart collections (#96, read-only)
+
+`papers smart list` prints every saved definition: ID, name, revision, the canonical DSL
+query, sources, filter by ID, and `error` when the stored definition no longer evaluates.
+
+`papers smart show NAME|ID [--sort --desc --limit 1..=500 --cursor]` prints the definition and
+one page of current members. papersd evaluates the members for every page
+(`LibraryFilter::smart_collection`).
+
+- A whitespace-collapsed name must match exactly one smart collection. If it matches more, the
+  command fails with `conflict` and lists the IDs.
+- A definition that does not evaluate is an error with its reason, never the whole library.
+- `smart show` reads members, a full-text search over page text and annotations: papersd
+  authorizes it as `FulltextSearch`, so it needs what `papers search` needs (exit 5
+  `permission_denied` otherwise). `smart list` needs `papers:read` only.
+- There is no create, edit or delete subcommand: smart collections are edited in the desktop.
+
 ## Write discipline
 
 - `add doi`: `Resolve` → (blank title → exit 4 `unresolved`, `--title` completes it) → common

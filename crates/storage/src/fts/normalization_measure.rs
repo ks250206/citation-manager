@@ -75,7 +75,7 @@ fn legacy_corpus() -> LibraryDb {
     let mut connection = Connection::open_in_memory().unwrap();
     configure(&connection, false).unwrap();
     migrations::run_until(&mut connection, BEFORE_91).unwrap();
-    let mut db = LibraryDb { connection };
+    let mut db = LibraryDb::wrap(connection).unwrap();
     for i in 0..PAPERS {
         let (_, spellings) = CONCEPTS[i % CONCEPTS.len()];
         let spelling = spellings[(i / CONCEPTS.len()) % spellings.len()];

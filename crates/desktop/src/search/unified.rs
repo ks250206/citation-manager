@@ -546,8 +546,9 @@ impl ScopeChip {
         use crate::shell::ObjectRef;
         match active {
             ObjectRef::Search(Scope::Library) if self.all => {}
+            // #96 a smart collection is a search itself: the box searches the library.
             ObjectRef::List(scope) | ObjectRef::Search(scope) => {
-                self.local = *scope;
+                self.local = scope.searchable();
                 self.all = false;
             }
             _ => *self = Self::default(),
