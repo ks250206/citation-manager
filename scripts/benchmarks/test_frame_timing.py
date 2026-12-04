@@ -1,5 +1,7 @@
 """#86 frame-timing harness: GPUI log parsing, pairing and per-phase summary (no build, no GUI)."""
+import json
 import unittest
+import uuid
 
 from benchmarks import frame_timing as ft
 
@@ -93,3 +95,49 @@ class TabLinks(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SmartCollections(unittest.TestCase):
+    """#96 the smart collection switch phase: its library rows, its session and the pairing."""
+
+    def test_rows_are_canonical_version_1_definitions_with_ids(self):
+        rows = ft.smart_rows()
+        self.assertEqual(len({r[0] for r in rows}), 3)
+        for id_, name, query, options in rows:
+            options = json.loads(options)
+            self.assertEqual(set(options), {'sources', 'filter'})
+            self.assertEqual(query, query.strip())
+            self.assertTrue(query or options['filter'], 'never a definition without conditions')
+        filters = json.loads(rows[2][3])['filter']
+        self.assertEqual(filters['tags'], [str(uuid.UUID(int=(3 << 96) | 2))])
+
+    def test_the_session_opens_every_tab_with_the_library_active(self):
+        session = ft.smart_session()
+        tabs = [t['object'] for t in session['workspace']['tabs']]
+        self.assertEqual(len(tabs), len(ft.SMART_TABS))
+        self.assertEqual(tabs[0], {'List': 'Library'})
+        self.assertEqual(tabs[2], {'List': {'Smart': ft.SMART_IDS['smart:needle']}})
+        self.assertEqual(tabs[1], {'List': {'Collection': str(uuid.UUID(int=(2 << 96) | 1))}})
+        self.assertEqual(session['workspace']['active'], 0)
+        # Neighbours differ, so every switch loads a new list.
+        for a, b in zip(ft.SMART_TABS, ft.SMART_TABS[1:] + ft.SMART_TABS[:1]):
+            self.assertNotEqual(a, b)
+
+    def test_switches_pair_with_the_next_list_first_page_only(self):
+        origin = 1_000_000_000
+        doc = dict(origin_unix_us=origin, spans=[
+            span('list_first_page', 100_000, 140_000),            # switch 1 (collection)
+            span('list_first_page', 1_050_000, 1_120_000),        # switch 2 (smart)
+            span('list_first_page', 1_200_000, 1_210_000, completed=False),
+            span('tab_switch', 2_000_000, 2_001_000),
+        ])
+        switches = [dict(unix=1000.05, tab='collection:0'), dict(unix=1001.0, tab='smart:needle'),
+                    dict(unix=1002.0, tab='smart:needle')]
+        result = ft.switch_latencies(doc, switches)
+        rows = result['rows']
+        self.assertAlmostEqual(rows[0]['span_ms'], 40.0)
+        self.assertAlmostEqual(rows[0]['input_to_shown_ms'], 90.0, places=3)
+        self.assertAlmostEqual(rows[1]['span_ms'], 70.0)
+        self.assertIsNone(rows[2]['span_ms'], 'a span of an earlier switch is never reused')
+        self.assertEqual(result['by_kind']['smart:needle']['missing'], 1)
+        self.assertEqual(result['by_kind']['collection']['span']['n'], 1)

@@ -41,6 +41,15 @@ second PDF and the first). Each side is then paged through every page with vim `
 scroll sync on (Ctrl/⌘+Alt+S) the left side is wheeled up and down while the right follows
 (`split_sync_wheel`). `rss.json` adds the RSS with two PDF tabs, the split just opened, both
 sides paged and after the synced scrolling.
+
+#96 (M6-13) `--smart`: three smart collections are added to the library (`smart_rows`: the
+"needle" titles, ~1/7 of the papers; "transport", which every paper matches; a filter-only one,
+years 2010-2014 with one tag) and the window session opens tabs Library, two normal collections
+and the three smart collections (`smart_session`). After the list phases, `smart_switch` cycles
+through those tabs with Ctrl+Tab; every switch loads a new list, timed by the `list_first_page`
+span (request to the frame that shows its first page, the smart collection's saved search
+evaluated by papersd included). `summary.json` `smart_switch` has the per-tab-kind p50/p95/max
+(`switch_latencies`).
 """
 import argparse
 import ctypes
@@ -83,6 +92,8 @@ SPLIT_LEFT = (420, 520)
 SPLIT_RIGHT = (805, 520)
 PAGE_FIELD = (72, 123)  # #94 the PDF tab's page number field in Focus mode
 PALETTE_FIRST = (0.5, 147)  # first Command Palette row (centred overlay)
+# #96 Ctrl+Tab rounds through `SMART_TABS` in the smart_switch phase.
+SMART_CYCLES = 8
 # Far jumps through the page field: mostly pages outside the render cache and prefetch.
 JUMPS = (10, 20, 5, 15, 1, 12, 18, 3)
 GPUI_FRAME = re.compile(r'^frame duration: ([0-9.]+)(ns|µs|us|ms|s)$')
@@ -157,6 +168,93 @@ def summarize(doc, gpui, phases, budgets=BUDGETS_MS):
         spans={k: span_stats([s for s in spans if s['kind'] == k]) for k in kinds},
         open_spans=len(doc.get('open_spans', [])),
         phases=by_phase)
+
+
+# ---------------------------------------------------------------- #96 smart collections
+
+# Fixed IDs, so a reused library is recognised (inserted once).
+SMART_IDS = {
+    'smart:needle': '00000000-0000-7000-8000-00000000a961',
+    'smart:all': '00000000-0000-7000-8000-00000000a962',
+    'smart:filters': '00000000-0000-7000-8000-00000000a963',
+}
+ALL_SOURCES = dict(bibliographic=True, annotations=True, pages=True)
+
+
+def bench_id(kind, index):
+    """`representative_seed::id`: collections are kind 2, tags kind 3."""
+    return str(uuid.UUID(int=(kind << 96) | (index + 1)))
+
+
+def smart_rows():
+    """Rows of `smart_collections` (definition version 1, canonical query text, options JSON
+    as papersd stores them): `(id, name, query, options_json)`."""
+    def options(**filter_):
+        return json.dumps(dict(sources=ALL_SOURCES, filter=filter_), separators=(',', ':'))
+    return [
+        (SMART_IDS['smart:needle'], 'Bench smart needle', 'needle', options()),
+        (SMART_IDS['smart:all'], 'Bench smart transport (every paper)', 'transport', options()),
+        (SMART_IDS['smart:filters'], 'Bench smart 2010-2014 tag 1', '',
+         options(year_from=2010, year_to=2014, tags=[bench_id(3, 1)])),
+    ]
+
+
+def seed_smart(library):
+    """Adds the `smart_rows` to the library database (papersd not running); idempotent."""
+    import sqlite3
+    db = sqlite3.connect(str(Path(library) / 'library.sqlite'))
+    try:
+        with db:
+            for row in smart_rows():
+                db.execute("INSERT OR IGNORE INTO smart_collections(id,name,sort_order,revision,query_version,"
+                           "query,options_json,created_at,updated_at) VALUES (?,?,0,1,1,?,?,"
+                           "'2026-12-04T00:00:00.000Z','2026-12-04T00:00:00.000Z')", row)
+    finally:
+        db.close()
+
+
+# Ctrl+Tab order of the session's tabs; each neighbour lists other papers, so every switch
+# loads a new list.
+SMART_TABS = ('library', 'collection:0', 'smart:needle', 'collection:1', 'smart:all', 'smart:filters')
+
+
+def smart_session():
+    """`ui-session.json` (UiSession version 1) with the `SMART_TABS` open, the Library active."""
+    def obj(tab):
+        if tab == 'library':
+            return {'List': 'Library'}
+        if tab.startswith('collection:'):
+            return {'List': {'Collection': bench_id(2, int(tab.split(':')[1]))}}
+        return {'List': {'Smart': SMART_IDS[tab]}}
+    tabs = [dict(object=obj(t), pinned=False) for t in SMART_TABS]
+    return dict(version=1, workspace=dict(version=1, tabs=tabs, active=0, history=[obj('library')],
+                                          history_index=0))
+
+
+def switch_latencies(doc, switches):
+    """Pairs each Ctrl+Tab (`switches`: [{'unix', 'tab'}], in order) with the first completed
+    `list_first_page` span that starts after it and before the next switch; reports per tab
+    kind ('collection', each smart tab) the span durations and input-to-shown times (ms)."""
+    origin = doc['origin_unix_us']
+    spans = sorted(((origin + s['start_us']) / 1e6, (origin + s['end_us']) / 1e6, s['duration_us'] / 1000)
+                   for s in doc['spans']
+                   if s['kind'] == 'list_first_page' and s['completed'] and s['end_us'] is not None)
+    rows = []
+    for i, switch in enumerate(switches):
+        until = switches[i + 1]['unix'] if i + 1 < len(switches) else float('inf')
+        found = next(((start, end, ms) for start, end, ms in spans if switch['unix'] <= start < until), None)
+        kind = 'collection' if switch['tab'].startswith('collection') else switch['tab']
+        rows.append(dict(tab=switch['tab'], kind=kind, span_ms=found[2] if found else None,
+                         input_to_shown_ms=(found[1] - switch['unix']) * 1000 if found else None))
+    by_kind = {}
+    for kind in sorted({r['kind'] for r in rows}):
+        mine = [r for r in rows if r['kind'] == kind]
+        by_kind[kind] = dict(
+            switches=len(mine), missing=sum(1 for r in mine if r['span_ms'] is None),
+            span=stats([r['span_ms'] for r in mine if r['span_ms'] is not None], budgets={}),
+            input_to_shown=stats([r['input_to_shown_ms'] for r in mine if r['input_to_shown_ms'] is not None],
+                                 budgets={}))
+    return dict(rows=rows, by_kind=by_kind)
 
 
 # ---------------------------------------------------------------- input drivers
@@ -535,8 +633,11 @@ def open_link(driver, frames_path, link, entry):
 
 
 def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), library_path=None,
-          split_link=None):
+          split_link=None, smart=False):
     frames_path = out / 'frames.json'
+    if smart:
+        # #96 the session opens the collection and smart collection tabs (`smart_session`).
+        (out / 'ui-session.json').write_text(json.dumps(smart_session()) + '\n')
     runtime = Path(tempfile.mkdtemp(prefix='cmf-', dir='/tmp'))
     env = dict(os.environ, CM_FRAME_TIMING=str(frames_path), ZED_MEASUREMENTS='1', XDG_RUNTIME_DIR=str(runtime))
     log = (out / 'gui.log').open('w')
@@ -638,6 +739,20 @@ def drive(bin_dir, library, out, link, settle_s, list_only=False, links=(), libr
         driver.primary_alt(LIST_FORMS['table'])
         time.sleep(1)
         driver.screenshot(out / 'shot-list.png')
+        if smart:
+            # #96 every tab switch loads another list: Library, collections, smart collections.
+            with phase('smart_switch', expect='list_first_page', tail_s=2) as entry:
+                entry['switches'] = []
+                at = 0
+                for _ in range(SMART_CYCLES * len(SMART_TABS)):
+                    at = (at + 1) % len(SMART_TABS)
+                    entry['switches'].append(dict(unix=time.time(), tab=SMART_TABS[at]))
+                    driver.next_tab()
+                    time.sleep(1.5)
+                    if SMART_TABS[at] == 'smart:needle' and not (out / 'shot-smart.png').exists():
+                        driver.screenshot(out / 'shot-smart.png')
+            driver.screenshot(out / 'shot-smart-end.png')
+            rss_now('after_smart_switches')
         if list_only:
             with phase('idle', tail_s=0):
                 time.sleep(3)
@@ -778,6 +893,8 @@ def main():
                         help='#94: PDF tabs open for the tab-switch phase (1 = no extra tabs)')
     parser.add_argument('--split', action='store_true',
                         help='#95: Split View phases (a second PDF beside the first) after the PDF phases')
+    parser.add_argument('--smart', action='store_true',
+                        help='#96: smart collection tab switches (list_first_page) after the list phases')
     args = parser.parse_args()
     if args.small:
         args.papers, args.pdfs, args.pages = 200, 20, 4
@@ -790,7 +907,8 @@ def main():
     env = rep.environment()
     env['parameters'] = dict(papers=args.papers, pdfs=args.pdfs, pages_per_pdf=args.pages, seed=30,
                              reuse=args.reuse, xvfb=args.xvfb, settle_s=args.settle,
-                             list_only=args.list_only, split=args.split, tabs=args.tabs)
+                             list_only=args.list_only, split=args.split, tabs=args.tabs,
+                             smart=args.smart)
     if args.reuse:
         source = PARENT / args.reuse
         bin_dir = next(p for p in (source / 'prefix/bin', source / 'Bench.app/Contents/MacOS') if p.exists())
@@ -813,13 +931,15 @@ def main():
         env['vulkan_icds'] = sorted(p.name for p in Path('/usr/share/vulkan/icd.d').glob('*.json')) \
             if Path('/usr/share/vulkan/icd.d').exists() else []
     (out / 'environment.json').write_text(json.dumps(env, indent=2) + '\n')
+    if args.smart:
+        seed_smart(library)
     print('driving the GUI', flush=True)
     with xvfb(args.xvfb):
         env['display'] = os.environ.get('DISPLAY')
         split_link = split_partner_link(seed, env['parameters']['papers'], env['parameters']['pdfs']) \
             if args.split else None
         run, gpui = drive(bin_dir, library, out, link, args.settle, args.list_only, links, library,
-                          split_link)
+                          split_link, args.smart)
     (out / 'environment.json').write_text(json.dumps(env, indent=2) + '\n')
     (out / 'phases.json').write_text(json.dumps(run, indent=2) + '\n')
     (out / 'gpui-frames.json').write_text(json.dumps(dict(
@@ -831,6 +951,8 @@ def main():
     summary = summarize(doc, gpui, run['phases'])
     summary.update(notes=run['notes'], driver=run['driver'], gui_exit_code=run['exit_code'],
                    environment_file='environment.json')
+    if 'smart_switch' in run['phases']:
+        summary['smart_switch'] = switch_latencies(doc, run['phases']['smart_switch'].get('switches', []))
     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     for name, entry in summary['phases'].items():
         frame = entry['app_frame'] or {}
